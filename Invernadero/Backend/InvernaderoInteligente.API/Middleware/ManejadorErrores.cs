@@ -15,6 +15,10 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         var (status, titulo) = ex switch
         {
             RegistroDuplicadoException => (StatusCodes.Status409Conflict, "Registro duplicado"),
+            ImagenInvalidaException => (StatusCodes.Status400BadRequest, "Imagen no válida"),
+            ServicioIaNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Servicio de IA no disponible"),
+            DispositivoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Raspberry no disponible"),
+            DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
             _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
         };
 

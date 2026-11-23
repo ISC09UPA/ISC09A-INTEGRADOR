@@ -12,4 +12,7 @@ public interface ILecturaDao
         FiltroExportacionLecturasDto filtro,
         CancellationToken ct = default);
     Task<LecturaSensor?> ObtenerPorIdAsync(int id, CancellationToken ct = default);
+
+    /// <summary>Lectura más reciente de un tipo (ej. "humedad_suelo"), o null si no hay.</summary>
+    Task<LecturaSensor?> ObtenerUltimaAsync(string tipo, int? invernaderoId, CancellationToken ct = default);
 }

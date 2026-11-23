@@ -22,6 +22,61 @@ namespace InvernaderoInteligente.Infrastructure.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("InvernaderoInteligente.Domain.Entities.Diagnostico", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Especie")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Estado")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("FechaHora")
+                        .HasColumnType("datetime2");
+
+                    b.Property<double?>("HumedadSuelo")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("InvernaderoId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Nivel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<double?>("ProbabilidadEspecie")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("ProbabilidadEstado")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Recomendacion")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FechaHora");
+
+                    b.HasIndex("InvernaderoId");
+
+                    b.ToTable("Diagnosticos", (string)null);
+                });
+
             modelBuilder.Entity("InvernaderoInteligente.Domain.Entities.LecturaSensor", b =>
                 {
                     b.Property<int>("Id")

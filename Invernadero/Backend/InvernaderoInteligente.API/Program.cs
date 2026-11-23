@@ -1,4 +1,7 @@
 using InvernaderoInteligente.API.Middleware;
+using InvernaderoInteligente.Application.DTOs;
+using InvernaderoInteligente.Application.Interfaces;
+using InvernaderoInteligente.Infrastructure.Services;
 using InvernaderoInteligente.Infrastructure;
 using InvernaderoInteligente.Infrastructure.Data;
 
@@ -36,6 +39,24 @@ builder.Services.AddCors(options =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ManejadorErrores>();
 
+// Custom Vision (SCRUM-49): app settings CustomVision__PredictionEndpoint, CustomVision__PredictionKey,
+// CustomVision__Especies__ProjectId/PublishedName y CustomVision__Estado__ProjectId/PublishedName.
+var customVision = builder.Configuration.GetSection("CustomVision").Get<CustomVisionOpciones>()
+    ?? new CustomVisionOpciones();
+builder.Services.AddSingleton(customVision);
+builder.Services.AddHttpClient<IClasificadorImagenes, CustomVisionClasificador>(c => c.Timeout = TimeSpan.FromSeconds(30));
+
+// Azure ML (endpoint invernadero-prediccion): app settings AzureMl__ScoringUri y AzureMl__Key.
+builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMl").Get<AzureMlOpciones>()
+    ?? new AzureMlOpciones());
+builder.Services.AddHttpClient<IPrediccionService, AzureMlPrediccionService>(c => c.Timeout = TimeSpan.FromSeconds(60));
+
+// Comandos a la Raspberry por IoT Hub (métodos directos): app setting IoTHub__Key
+// (llave de la directiva "service"); HostName y DeviceId ya tienen el valor del contrato.
+builder.Services.AddSingleton(builder.Configuration.GetSection("IoTHub").Get<IoTHubOpciones>()
+    ?? new IoTHubOpciones());
+builder.Services.AddHttpClient<IComandosDispositivo, IoTHubComandos>(c => c.Timeout = TimeSpan.FromSeconds(30));
+
 builder.Services.AddInfrastructure(
     connectionString ?? "Data Source=invernadero.db",
     usarSqlServer);
@@ -46,12 +67,15 @@ app.UseExceptionHandler();
 app.UseCors("MobileWeb");
 app.UseMiddleware<ApiKeyMiddleware>();
 
-// SQLite local sigue usando EnsureCreated; SQL Server se actualiza con el paso de migración del despliegue.
+// SQLite local usa EnsureCreated (si tu invernadero.db es viejo, bórralo para que se cree Diagnosticos).
+// En Azure SQL se crean al arrancar las tablas nuevas que falten (idempotente, ver EsquemaSqlServer).
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<InvernaderoDbContext>();
     if (app.Environment.IsDevelopment() && !usarSqlServer)
         db.Database.EnsureCreated();
+    else if (usarSqlServer)
+        await EsquemaSqlServer.AsegurarAsync(db, app.Logger);
 }
 
 if (app.Environment.IsDevelopment())

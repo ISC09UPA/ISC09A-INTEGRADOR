@@ -79,3 +79,54 @@ Content-Type: application/json
 ### 9) Consultar historial de riegos
 GET {{host}}/api/Riegos?invernaderoId=1&limite=20
 Accept: application/json
+
+### Diagnóstico con Custom Vision (sube una foto de la planta)
+POST {{host}}/api/Diagnosticos
+Content-Type: multipart/form-data; boundary=limite
+
+--limite
+Content-Disposition: form-data; name="invernaderoId"
+
+1
+--limite
+Content-Disposition: form-data; name="foto"; filename="planta.jpg"
+Content-Type: image/jpeg
+
+< ./planta.jpg
+--limite--
+
+### Último diagnóstico
+GET {{host}}/api/Diagnosticos/ultimo?invernaderoId=1
+
+### Comandos a la Raspberry (necesita IoTHub__Key y la Raspberry conectada; si no, 503)
+POST {{host}}/api/Comandos
+Content-Type: application/json
+
+{ "accion": "estado" }
+
+### Riego manual desde la app
+POST {{host}}/api/Comandos
+Content-Type: application/json
+
+{ "accion": "regar" }
+
+### Ventilador: true enciende, false apaga, null vuelve a automático
+POST {{host}}/api/Comandos
+Content-Type: application/json
+
+{ "accion": "ventilador", "encender": true }
+
+### ¿Está configurado Azure ML?
+GET {{host}}/api/Predicciones/estado
+
+### Predicción (la API agrega lecturas y riegos de los últimos 10 días; 422 si faltan datos)
+POST {{host}}/api/Predicciones
+Content-Type: application/json
+
+{
+  "invernaderoId": 1,
+  "mediciones": [
+    { "fecha": "2026-11-18", "alturaCm": 31.5, "hojas": 38 },
+    { "fecha": "2026-11-25", "alturaCm": 34.0, "hojas": 44 }
+  ]
+}
