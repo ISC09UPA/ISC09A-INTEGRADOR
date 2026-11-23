@@ -45,3 +45,10 @@ INTERVALO_FOTO_S = 3600
 
 # Base de datos local
 RUTA_DB_LOCAL = os.getenv("RUTA_DB_LOCAL", "riego.db")
+
+# Nube (Azure IoT Hub). La cadena de conexión NO va aquí: va en .env como
+# IOTHUB_DEVICE_CONNECTION_STRING (ver .env.example)
+DISPOSITIVO_ID = "rpi-invernadero-01"
+INVERNADERO_ID = int(os.getenv("INVERNADERO_ID", "1"))
+ZONA_RIEGO = os.getenv("ZONA_RIEGO", "Zona A")
+INTERVALO_ENVIO_S = 30   # cada cuánto se mandan a la nube las lecturas pendientes
