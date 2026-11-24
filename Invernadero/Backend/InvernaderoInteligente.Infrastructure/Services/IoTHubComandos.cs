@@ -53,8 +53,8 @@ public sealed class IoTHubComandos(
         var cuerpo = JsonSerializer.Serialize(new
         {
             methodName = comando.Accion,
-            responseTimeoutInSeconds = 15,
-            connectTimeoutInSeconds = 5,
+            responseTimeoutInSeconds = 10,
+            connectTimeoutInSeconds = 3,
             payload = datos
         });
 

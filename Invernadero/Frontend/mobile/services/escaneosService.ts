@@ -1,10 +1,35 @@
-import type { EscaneoPlanta } from '../types';
+import { Platform } from 'react-native';
+
+import type { EscaneoPlanta, EstadoSaludEscaneo } from '../types';
+import { backendApiEnabled, solicitarApi } from './backendApi';
 import { espera, escribir, leer } from './bd';
 import { nuevoIdEscaneo } from './ids';
 import { IMG_VISTA_VIVA, PLANTAS_SEMILLA } from '@/mocks/datos';
 
+// Identificación de plantas con foto. Con la API configurada usa Custom Vision
+// (POST /api/Diagnosticos: especie + estado + humedad de suelo real); sin API, el catálogo de ejemplo.
 
-// Identificación de plantas con foto (mock de Azure AI Vision).
+const INVERNADERO_ID = process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1';
+
+/** Respuesta de POST /api/Diagnosticos. */
+interface DiagnosticoApi {
+  id: number;
+  fechaHora: string;
+  especie?: string | null;
+  probabilidadEspecie?: number | null;
+  estado?: string | null;
+  probabilidadEstado?: number | null;
+  humedadSuelo?: number | null;
+  nivel: 'ok' | 'atencion' | 'critico' | 'sin_datos';
+  recomendacion: string;
+}
+
+const SALUD_POR_NIVEL: Record<DiagnosticoApi['nivel'], EstadoSaludEscaneo> = {
+  ok: 'vigorosa_sana',
+  atencion: 'observar',
+  critico: 'plaga_detectada',
+  sin_datos: 'observar',
+};
 
 const CATALOGO_MOCK: Omit<EscaneoPlanta, 'id' | 'fecha' | 'imagenUrl'>[] = [
   {
@@ -60,8 +85,58 @@ const CATALOGO_MOCK: Omit<EscaneoPlanta, 'id' | 'fecha' | 'imagenUrl'>[] = [
   },
 ];
 
-/** Análisis "IA": latencia + selección seudoaleatoria consistente por imagen. */
+/** Arma el multipart con la foto (en web la URI es un blob; en el teléfono, un archivo local). */
+async function formularioFoto(uri: string): Promise<FormData> {
+  const datos = new FormData();
+  datos.append('invernaderoId', INVERNADERO_ID);
+  datos.append('origen', 'app');
+  if (Platform.OS === 'web') {
+    const archivo = await (await fetch(uri)).blob();
+    datos.append('foto', archivo, 'planta.jpg');
+  } else {
+    const tipo = uri.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    // React Native acepta { uri, name, type } como archivo en FormData
+    datos.append('foto', { uri, name: tipo === 'image/png' ? 'planta.png' : 'planta.jpg', type: tipo } as unknown as Blob);
+  }
+  return datos;
+}
+
+/** Diagnóstico real con Custom Vision a través de la API. */
+async function diagnosticarConApi(uri: string): Promise<EscaneoPlanta> {
+  const d = await solicitarApi<DiagnosticoApi>('/api/Diagnosticos', {
+    method: 'POST',
+    body: await formularioFoto(uri),
+  });
+  const conocida = CATALOGO_MOCK.find(
+    (c) => d.especie && c.especie.toLowerCase().includes(d.especie.toLowerCase()),
+  );
+  const humedad = d.humedadSuelo != null ? ` · Humedad de suelo ${d.humedadSuelo.toFixed(0)}%` : '';
+  const escaneo: EscaneoPlanta = {
+    id: `diag-${d.id}`,
+    fecha: d.fechaHora,
+    especie: d.especie ?? 'Especie no identificada',
+    nombreCientifico: conocida?.nombreCientifico ?? '',
+    confianzaPct: Math.round((d.probabilidadEspecie ?? d.probabilidadEstado ?? 0) * 1000) / 10,
+    salud: SALUD_POR_NIVEL[d.nivel] ?? 'observar',
+    descripcionSalud: `${d.estado ? `${d.estado} · ` : ''}${d.recomendacion}${humedad}`,
+    imagenUrl: uri,
+    condicionesOptimas: conocida?.condicionesOptimas ?? {
+      humedadSustrato: '—',
+      temperatura: '—',
+      fotoperiodo: '—',
+      riegoSugerido: '—',
+    },
+    perfilAgronomico: conocida?.perfilAgronomico ?? 'Diagnóstico generado con Azure Custom Vision.',
+  };
+  await escribir((bd) => {
+    bd.escaneos.unshift(escaneo);
+  });
+  return escaneo;
+}
+
+/** Análisis "IA": con API usa Custom Vision; sin API, latencia + selección del catálogo de ejemplo. */
 export async function identificarPlanta(urImagenLocal: string | null): Promise<EscaneoPlanta> {
+  if (backendApiEnabled && urImagenLocal) return diagnosticarConApi(urImagenLocal);
   await espera(1400); // análisis simulado
   const indice = Math.floor(Math.random() * CATALOGO_MOCK.length);
   const base = CATALOGO_MOCK[indice];
