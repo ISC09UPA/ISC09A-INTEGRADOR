@@ -5,6 +5,7 @@ import time
 import config
 from actuadores.bomba import Bomba
 from actuadores.indicadores import Indicadores
+from actuadores.lampara import Lampara
 from actuadores.ventilador import Ventilador
 from almacenamiento.db_local import BaseLocal, fecha_actual
 from comunicacion.iot_hub import EnlaceNube
@@ -127,6 +128,7 @@ def main():
     caudalimetro = Caudalimetro(config.PIN_CAUDALIMETRO)
     bomba = Bomba()
     ventilador = Ventilador()
+    lampara = Lampara()  # empieza apagada
     indicadores = Indicadores()
     db = BaseLocal()
     control = ControlRiego(bomba, caudalimetro, indicadores, db)
@@ -193,11 +195,11 @@ def main():
             humedad = sensor_humedad.leer()
             nivel = sensor_nivel.porcentaje()
             luz = sensor_luz.leer()
-            flotador_vacio = sensor_nivel.flotador_vacio
-            sin_agua = flotador_vacio or (nivel is not None and nivel < config.NIVEL_MINIMO)
+            sin_agua = sensor_nivel.sin_agua(nivel)
 
-            # LED rojo si falla algún sensor
+            # LED rojo si falla algún sensor; LED AGUA si el depósito está vacío
             indicadores.error.value = sensor_temp.error or humedad is None
+            indicadores.sin_agua.value = sin_agua
 
             # Controlar bomba y ventilador
             control.actualizar(humedad, sin_agua)
@@ -211,7 +213,7 @@ def main():
                 "fechaHora": fecha_actual(), "humedadSuelo": humedad, "temperatura": temperatura,
                 "humedadAire": sensor_temp.humedad, "luz": luz, "nivelDeposito": nivel,
                 "caudal": caudal, "sinAgua": bool(sin_agua), "bomba": bomba.encendida,
-                "ventilador": ventilador.encendido,
+                "ventilador": ventilador.encendido, "lampara": lampara.encendida,
                 "ventiladorModo": "auto" if ventilador_forzado[0] is None else "manual",
                 "riegoAutomatico": control.automatico, "nubeConectada": nube.conectado,
             })
@@ -222,14 +224,15 @@ def main():
                 print(f"Hum {texto(humedad)}% | Nivel {texto(nivel)}% | Luz {texto(luz, '.0f')} lx"
                       f" | Temp {texto(temperatura, '.1f', sensor_temp.error)}C"
                       f" | Caudal {caudal:.2f} L/min"
-                      f" | Flotador {'VACIO' if flotador_vacio else 'OK'}"
+                      f" | Agua {'SIN AGUA' if sin_agua else 'OK'}"
                       f" | Bomba {'ON' if bomba.encendida else 'off'}"
                       f" | Vent {'ON' if ventilador.encendido else 'off'}")
 
             # Guardar lecturas en la base de datos
             if ahora - ultimo_envio >= config.INTERVALO_LECTURA_S:
                 ultimo_envio = ahora
-                db.guardar_lectura(humedad, temperatura, luz, nivel, flotador_vacio, caudal,
+                # La columna flotador_vacio guarda "depósito sin agua" (ya no hay flotador en la PCB)
+                db.guardar_lectura(humedad, temperatura, luz, nivel, sin_agua, caudal,
                                    bomba.encendida, ventilador.encendido,
                                    humedad_aire=sensor_temp.humedad)
 
@@ -253,6 +256,7 @@ def main():
         db.cerrar()
         bomba.apagar()
         ventilador.apagar()
+        lampara.apagar()
         indicadores.apagar_todo()
         sensor_temp.cerrar()
         sensor_luz.cerrar()

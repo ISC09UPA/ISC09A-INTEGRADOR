@@ -87,13 +87,26 @@ def temperatura():
     raise RuntimeError("5 lecturas fallidas; revisa cableado y resistencia pull-up de 10k")
 
 
-# Revisa el flotador del depósito
-def flotador():
+# Lee el nivel del depósito (sensor analógico en el ADS1115 y, si hay, flotador)
+def nivel_agua():
+    from sensores import adc
     from sensores.nivel_agua import SensorNivel
     sensor = SensorNivel()
-    nivel = sensor.porcentaje()
-    estado = "VACIO (cerrado)" if sensor.flotador_vacio else "OK (abierto)"
-    return estado if nivel is None else f"{estado}, nivel {nivel} %"
+    partes = []
+    nivel = None
+    if config.ADS1115_CANAL_NIVEL is not None:
+        voltaje = sensor.voltaje()
+        if voltaje is None:
+            raise RuntimeError(f"el canal A{config.ADS1115_CANAL_NIVEL} del ADS1115 no responde")
+        nivel = adc.a_porcentaje(voltaje, config.NIVEL_V_VACIO, config.NIVEL_V_LLENO)
+        partes.append(f"{nivel} % en A{config.ADS1115_CANAL_NIVEL} ({voltaje:.2f} V; "
+                      "úsalo para calibrar NIVEL_V_VACIO / LLENO)")
+    if sensor.flotador_vacio is not None:
+        partes.append("flotador " + ("VACIO (cerrado)" if sensor.flotador_vacio else "OK (abierto)"))
+    if not partes:
+        raise RuntimeError("no hay sensor de nivel configurado (PIN_NIVEL_AGUA y ADS1115_CANAL_NIVEL)")
+    partes.append("SIN AGUA" if sensor.sin_agua(nivel) else "hay agua")
+    return "; ".join(partes)
 
 
 # Cuenta los pulsos del caudalímetro durante 5 s
@@ -128,14 +141,20 @@ def base_datos():
     return f"{config.RUTA_DB_LOCAL} abierta; pendientes de enviar: {conteo}"
 
 
-# Prende LEDs, ventilador y bomba unos segundos
+# Prende LEDs, ventilador, lámpara y bomba unos segundos
 def actuadores():
     from actuadores.bomba import Bomba
     from actuadores.indicadores import Indicadores
+    from actuadores.lampara import Lampara
     from actuadores.ventilador import Ventilador
+    print(f"        Relés activos en {'BAJO' if config.RELES_ACTIVOS_EN_BAJO else 'ALTO'}: "
+          "si un relé hace lo contrario, cambia RELES_ACTIVOS_EN_BAJO")
     # LEDs, uno por uno
     indicadores = Indicadores()
-    for nombre in ("funcionando", "error", "regando"):
+    nombres = ["funcionando", "error", "regando"]
+    if config.PIN_LED_AGUA is not None:
+        nombres.append("sin_agua")
+    for nombre in nombres:
         print(f"        Encendiendo {nombre} 1 s")
         salida = getattr(indicadores, nombre)
         salida.on()
@@ -147,6 +166,13 @@ def actuadores():
     ventilador.encender()
     time.sleep(2)
     ventilador.apagar()
+    # Lámpara (relé 3)
+    if config.PIN_RELE_LAMPARA is not None:
+        lampara = Lampara()
+        print("        Lámpara 2 s")
+        lampara.encender()
+        time.sleep(2)
+        lampara.apagar()
     # Bomba, solo si el usuario confirma
     if input("        ¿Probar la bomba 2 s? Debe haber agua en el depósito (s/n): ").lower() == "s":
         bomba = Bomba()
@@ -164,7 +190,7 @@ if __name__ == "__main__":
     probar("Humedad (ADS1115)", humedad)
     probar("Luz (BH1750)", luz)
     probar("Temperatura (DHT22)", temperatura)
-    probar("Flotador", flotador)
+    probar("Nivel de agua", nivel_agua)
     probar("Caudalímetro", caudal)
     probar("Cámara", camara)
     probar("Base de datos", base_datos)
