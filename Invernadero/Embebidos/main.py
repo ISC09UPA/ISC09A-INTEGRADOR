@@ -7,6 +7,7 @@ from actuadores.bomba import Bomba
 from actuadores.indicadores import Indicadores
 from actuadores.ventilador import Ventilador
 from almacenamiento.db_local import BaseLocal, fecha_actual
+from comunicacion.iot_hub import EnlaceNube
 from sensores.caudal import Caudalimetro
 from sensores.humedad_suelo import SensorHumedad
 from sensores.luz import SensorLuz
@@ -27,6 +28,8 @@ class ControlRiego:
         self.indicadores = indicadores
         self.db = db
         self.riego_manual = False
+        self.automatico = True         # False = no riega solo (desde la app: modo_auto)
+        self._detener = False          # la app pidió detener el riego en curso
         self._inicio_riego = 0.0
         self._inicio_fecha = ""
         self._humedad_inicio = None
@@ -35,7 +38,14 @@ class ControlRiego:
 
     # Pide un riego manual (desde la terminal o la app)
     def solicitar_riego_manual(self):
-        self.riego_manual = True
+        if not self.bomba.encendida:
+            self.riego_manual = True
+
+    # Pide detener el riego en curso (desde la app)
+    def solicitar_detener(self):
+        self.riego_manual = False
+        if self.bomba.encendida:
+            self._detener = True
 
     # Revisa las condiciones y enciende o apaga la bomba
     def actualizar(self, humedad, sin_agua):
@@ -45,7 +55,9 @@ class ControlRiego:
             tiempo_agotado = ahora - self._inicio_riego >= config.TIEMPO_MAX_BOMBA_S
             listo = (not self.riego_manual and humedad is not None
                      and humedad >= config.HUMEDAD_OBJETIVO)
-            if sin_agua:
+            if self._detener:
+                self._apagar(ahora, humedad, "detenido")
+            elif sin_agua:
                 self._apagar(ahora, humedad, "sin_agua")
             elif tiempo_agotado:
                 self._apagar(ahora, humedad, "tiempo_maximo")
@@ -56,7 +68,7 @@ class ControlRiego:
             espera_cumplida = (self._fin_ultimo_riego is None
                                or ahora - self._fin_ultimo_riego >= config.ESPERA_ENTRE_RIEGOS_S)
             seco = humedad is not None and humedad < config.HUMEDAD_MINIMA
-            if self.riego_manual or (seco and espera_cumplida):
+            if self.riego_manual or (self.automatico and seco and espera_cumplida):
                 self._encender(ahora, humedad)
         # Sin agua no se puede hacer el riego manual
         elif self.riego_manual:
@@ -89,6 +101,7 @@ class ControlRiego:
         self.db.guardar_riego(self._inicio_fecha, duracion, agua_ml, self.riego_manual, motivo,
                               self._humedad_inicio, humedad)
         self.riego_manual = False
+        self._detener = False
 
 
 # Escucha la terminal: r + Enter pide un riego manual
@@ -117,7 +130,42 @@ def main():
     indicadores = Indicadores()
     db = BaseLocal()
     control = ControlRiego(bomba, caudalimetro, indicadores, db)
-    print(f"Modo local: los datos se guardan en {config.RUTA_DB_LOCAL}")
+    print(f"Los datos se guardan en {config.RUTA_DB_LOCAL} y se mandan a la nube cuando hay red")
+
+    # Lo que la app puede consultar o cambiar con comandos
+    estado = {}                     # última foto del sistema (comando "estado")
+    ventilador_forzado = [None]     # None = automático por temperatura; True/False = la app manda
+
+    # Atiende un comando de la app; corre en el hilo de la nube, por eso solo cambia banderas
+    def atender_comando(nombre, datos):
+        if nombre == "regar":
+            if estado.get("sinAgua"):
+                return 409, {"ok": False, "mensaje": "No hay agua en el depósito"}
+            control.solicitar_riego_manual()
+            return 200, {"ok": True, "mensaje": "Riego manual iniciado"}
+        if nombre == "detener_riego":
+            control.solicitar_detener()
+            return 200, {"ok": True, "mensaje": "Riego detenido"}
+        if nombre == "ventilador":
+            encender = datos.get("encender")  # true, false o null (volver a automático)
+            ventilador_forzado[0] = None if encender is None else bool(encender)
+            texto_modo = "automático" if encender is None else ("encendido" if encender else "apagado")
+            return 200, {"ok": True, "mensaje": f"Ventilador {texto_modo}"}
+        if nombre == "modo_auto":
+            control.automatico = bool(datos.get("activo", True))
+            return 200, {"ok": True, "mensaje": "Riego automático " +
+                         ("activado" if control.automatico else "pausado")}
+        if nombre == "paro_emergencia":
+            control.automatico = False
+            control.solicitar_detener()
+            ventilador_forzado[0] = False
+            return 200, {"ok": True, "mensaje": "Paro de emergencia: bomba y ventilador apagados"}
+        if nombre == "estado":
+            return 200, {"ok": True, **estado}
+        return 404, {"ok": False, "mensaje": f"Comando desconocido: {nombre}"}
+
+    nube = EnlaceNube(atender_comando)
+    nube.iniciar()
 
     # Iniciar la cámara (si falla, el sistema sigue sin ella)
     try:
@@ -153,7 +201,20 @@ def main():
 
             # Controlar bomba y ventilador
             control.actualizar(humedad, sin_agua)
-            ventilador.actualizar(temperatura)
+            if ventilador_forzado[0] is None:
+                ventilador.actualizar(temperatura)
+            elif ventilador_forzado[0] and not ventilador.encendido:
+                ventilador.encender()
+            elif not ventilador_forzado[0] and ventilador.encendido:
+                ventilador.apagar()
+            estado.update({
+                "fechaHora": fecha_actual(), "humedadSuelo": humedad, "temperatura": temperatura,
+                "humedadAire": sensor_temp.humedad, "luz": luz, "nivelDeposito": nivel,
+                "caudal": caudal, "sinAgua": bool(sin_agua), "bomba": bomba.encendida,
+                "ventilador": ventilador.encendido,
+                "ventiladorModo": "auto" if ventilador_forzado[0] is None else "manual",
+                "riegoAutomatico": control.automatico, "nubeConectada": nube.conectado,
+            })
 
             # Mostrar lecturas en pantalla
             if ahora - ultimo_reporte >= PERIODO_REPORTE_S:
@@ -169,7 +230,8 @@ def main():
             if ahora - ultimo_envio >= config.INTERVALO_LECTURA_S:
                 ultimo_envio = ahora
                 db.guardar_lectura(humedad, temperatura, luz, nivel, flotador_vacio, caudal,
-                                   bomba.encendida, ventilador.encendido)
+                                   bomba.encendida, ventilador.encendido,
+                                   humedad_aire=sensor_temp.humedad)
 
             # Tomar foto de la planta
             if camara and (ultima_foto is None or ahora - ultima_foto >= config.INTERVALO_FOTO_S):
@@ -186,6 +248,7 @@ def main():
         print("\nDeteniendo...")
     # Al salir: apagar todo y cerrar conexiones
     finally:
+        nube.detener()
         control.detener()
         db.cerrar()
         bomba.apagar()

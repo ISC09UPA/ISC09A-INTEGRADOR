@@ -56,6 +56,18 @@ public sealed class LecturaDao(InvernaderoDbContext db) : ILecturaDao
     public Task<LecturaSensor?> ObtenerPorIdAsync(int id, CancellationToken ct = default) =>
         db.Lecturas.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, ct);
 
+    public Task<LecturaSensor?> ObtenerUltimaAsync(
+        string tipo,
+        int? invernaderoId,
+        CancellationToken ct = default)
+    {
+        var query = db.Lecturas.AsNoTracking().Where(l => l.Tipo == tipo);
+        if (invernaderoId.HasValue)
+            query = query.Where(l => l.InvernaderoId == invernaderoId);
+
+        return query.OrderByDescending(l => l.FechaHora).FirstOrDefaultAsync(ct);
+    }
+
     private IQueryable<LecturaSensor> AplicarFiltros(FiltroExportacionLecturasDto filtro)
     {
         var query = db.Lecturas.AsNoTracking().AsQueryable();

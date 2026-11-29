@@ -9,6 +9,7 @@ public class InvernaderoDbContext : DbContext
 
     public DbSet<LecturaSensor> Lecturas => Set<LecturaSensor>();
     public DbSet<Riego> Riegos => Set<Riego>();
+    public DbSet<Diagnostico> Diagnosticos => Set<Diagnostico>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,6 +28,13 @@ public class InvernaderoDbContext : DbContext
             e.HasIndex(x => new { x.InvernaderoId, x.Zona });
             // Un mismo riego no puede guardarse dos veces (reintentos de la Function)
             e.HasIndex(x => new { x.InvernaderoId, x.Zona, x.FechaHoraInicio }).IsUnique();
+        });
+
+        modelBuilder.Entity<Diagnostico>(e =>
+        {
+            e.ToTable("Diagnosticos");
+            e.HasIndex(x => x.FechaHora);
+            e.HasIndex(x => x.InvernaderoId);
         });
     }
 }

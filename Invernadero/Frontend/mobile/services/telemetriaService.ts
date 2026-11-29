@@ -30,6 +30,31 @@ export async function exportarLecturasBackend(): Promise<string> {
   return descargarCsvApi('/api/Lecturas/exportar.csv');
 }
 
+/** Respuesta de POST /api/Comandos (lo que contestó la Raspberry). */
+interface RespuestaComando {
+  accion: string;
+  status: number;
+  respuesta?: { ok?: boolean; mensaje?: string } | null;
+}
+
+/**
+ * Manda un comando a la Raspberry: app -> API -> IoT Hub (método directo) -> Raspberry.
+ * Si la Raspberry no está conectada, la API responde 503 y aquí se lanza el error con el mensaje.
+ */
+async function comandoRaspberry(
+  accion: 'regar' | 'detener_riego' | 'ventilador' | 'modo_auto' | 'paro_emergencia' | 'estado',
+  extra: Record<string, unknown> = {},
+): Promise<RespuestaComando> {
+  const resultado = await solicitarApi<RespuestaComando>('/api/Comandos', {
+    method: 'POST',
+    body: JSON.stringify({ accion, ...extra }),
+  });
+  if (resultado.status >= 300 || resultado.respuesta?.ok === false) {
+    throw new Error(resultado.respuesta?.mensaje ?? `La Raspberry rechazó el comando (${resultado.status}).`);
+  }
+  return resultado;
+}
+
 export async function lecturaActual(): Promise<LecturaSensor> {
   await espera(120);
   return simulador.lecturas();
@@ -51,7 +76,8 @@ export function subscribirCambios(fn: () => void): () => void {
 }
 
 export async function alternarBomba(activa: boolean): Promise<EstadoDispositivo> {
-  await espera(250);
+  if (backendApiEnabled) await comandoRaspberry(activa ? 'regar' : 'detener_riego');
+  else await espera(250);
   if (activa) {
     simulador.regarHasta('albahaca-1', UMBRALES_SEMILLA.humedadObjetivoPct);
   } else {
@@ -61,7 +87,8 @@ export async function alternarBomba(activa: boolean): Promise<EstadoDispositivo>
 }
 
 export async function alternarVentilador(activa: boolean): Promise<EstadoDispositivo> {
-  await espera(250);
+  if (backendApiEnabled) await comandoRaspberry('ventilador', { encender: activa });
+  else await espera(250);
   simulador.establecerVentilador(activa);
   return simulador.dispositivo();
 }
@@ -79,13 +106,15 @@ export async function alternarValvula(activa: boolean): Promise<EstadoDispositiv
 }
 
 export async function establecerModoAuto(modo: boolean): Promise<EstadoDispositivo> {
-  await espera(200);
+  if (backendApiEnabled) await comandoRaspberry('modo_auto', { activo: modo });
+  else await espera(200);
   simulador.establecerModoAuto(modo);
   return simulador.dispositivo();
 }
 
 export async function paradaEmergencia(): Promise<EstadoDispositivo> {
-  await espera(300);
+  if (backendApiEnabled) await comandoRaspberry('paro_emergencia');
+  else await espera(300);
   simulador.paradaEmergencia();
   return simulador.dispositivo();
 }
@@ -137,14 +166,26 @@ export async function prediccion(plantaId: string): Promise<{
 }
 
 /**
- * Riego manual desde la app. Pendiente: endpoint de la API que mande el comando
- * a la Raspberry por IoT Hub (SCRUM-58/59). Mientras no exista, avisa claramente
- * en vez de simular un riego que no ocurrió.
+ * Riego manual desde la app (SCRUM-58/59): manda "regar" a la Raspberry por la API.
+ * La Raspberry riega hasta la humedad objetivo o el tiempo máximo y el riego real llega
+ * después por la telemetría (IoT Hub -> Function -> API), con su duración y agua medidas.
  */
 export async function regarAhora(
-  _plantaId: string,
-  _volumenMl: number,
-  _nombreOperador: string,
+  plantaId: string,
+  volumenMl: number,
+  nombreOperador: string,
 ): Promise<Riego> {
-  throw new Error('El riego manual desde la app todavía no está disponible (pendiente SCRUM-59).');
+  if (!backendApiEnabled) {
+    throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para regar desde la app.');
+  }
+  await comandoRaspberry('regar');
+  return {
+    id: `comando-${Date.now()}`,
+    plantaId,
+    inicio: new Date().toISOString(),
+    duracionSeg: 0,
+    volumenMl,
+    origen: 'manual',
+    operadorNombre: nombreOperador,
+  };
 }

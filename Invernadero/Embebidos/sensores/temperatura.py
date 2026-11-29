@@ -19,6 +19,7 @@ class SensorTemperatura:
             # Si ese programa no arranca (p. ej. versión de libgpiod distinta), leer por software
             self._dht = adafruit_dht.DHT22(pin, use_pulseio=False)
         self.temperatura = None  # °C; None hasta la primera lectura buena o si hay error
+        self.humedad = None      # % de humedad del aire (el DHT22 mide las dos cosas)
         self._fallos = 0
         self._ultima_lectura = None
 
@@ -35,14 +36,17 @@ class SensorTemperatura:
         self._ultima_lectura = ahora
         try:
             temperatura = self._dht.temperature
+            humedad = self._dht.humidity
         except RuntimeError:  # checksum o sensor sin contestar
-            temperatura = None
+            temperatura = humedad = None
         if temperatura is None:
             self._fallos += 1
             if self.error:
                 self.temperatura = None
+                self.humedad = None
         else:
             self.temperatura = temperatura
+            self.humedad = humedad
             self._fallos = 0
         return self.temperatura
 

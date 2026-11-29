@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS lecturas (
     fecha          TEXT    NOT NULL,          -- ISO 8601 con zona horaria
     humedad        INTEGER,                   -- %; NULL si falló el sensor
     temperatura    REAL,                      -- °C; NULL si falló el DHT22
+    humedad_aire   REAL,                      -- %; NULL si falló el DHT22
     luz            REAL,                      -- lux; NULL si falló el BH1750
     nivel          INTEGER,                   -- %; NULL si solo hay flotador
     flotador_vacio INTEGER NOT NULL CHECK (flotador_vacio IN (0, 1)),
@@ -62,16 +63,22 @@ class BaseLocal:
         self._conexion.row_factory = sqlite3.Row
         self._conexion.execute("PRAGMA journal_mode=WAL")  # aguanta mejor un corte de luz
         self._conexion.executescript(ESQUEMA)
+        # Bases creadas antes de guardar la humedad del aire: se agrega la columna
+        columnas = [c["name"] for c in self._conexion.execute("PRAGMA table_info(lecturas)")]
+        if "humedad_aire" not in columnas:
+            with self._conexion:
+                self._conexion.execute("ALTER TABLE lecturas ADD COLUMN humedad_aire REAL")
 
     # Guarda una lectura de sensores
     def guardar_lectura(self, humedad, temperatura, luz, nivel, flotador_vacio, caudal_lmin,
-                        bomba, ventilador):
+                        bomba, ventilador, humedad_aire=None):
         with self._conexion:
             self._conexion.execute(
-                "INSERT INTO lecturas (fecha, humedad, temperatura, luz, nivel, flotador_vacio,"
-                " caudal_lmin, bomba, ventilador) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (fecha_actual(), humedad, temperatura, luz, nivel, int(flotador_vacio),
-                 caudal_lmin, int(bomba), int(ventilador)))
+                "INSERT INTO lecturas (fecha, humedad, temperatura, humedad_aire, luz, nivel,"
+                " flotador_vacio, caudal_lmin, bomba, ventilador)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (fecha_actual(), humedad, temperatura, humedad_aire, luz, nivel,
+                 int(flotador_vacio), caudal_lmin, int(bomba), int(ventilador)))
 
     # Guarda un riego terminado
     def guardar_riego(self, inicio, duracion_s, agua_ml, manual, motivo_fin,

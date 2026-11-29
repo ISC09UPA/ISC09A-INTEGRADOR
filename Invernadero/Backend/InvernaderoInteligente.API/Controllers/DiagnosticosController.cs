@@ -1,0 +1,89 @@
+using Microsoft.AspNetCore.Mvc;
+using InvernaderoInteligente.Application.DTOs;
+using InvernaderoInteligente.Application.Interfaces;
+
+namespace InvernaderoInteligente.API.Controllers;
+
+/// <summary>
+/// Diagnóstico de plantas con Custom Vision (SCRUM-49) + fusión con humedad de suelo (SCRUM-70).
+/// La app manda una foto y recibe especie, estado, nivel (ok/atencion/critico) y recomendación.
+/// </summary>
+[ApiController]
+[Route("api/[controller]")]
+public class DiagnosticosController(IDiagnosticoService service) : ControllerBase
+{
+    /// <summary>Custom Vision acepta hasta 4 MB por imagen en predicción.</summary>
+    private const long MaxImagenBytes = 4 * 1024 * 1024;
+    private const long MaxSolicitudBytes = MaxImagenBytes + 64 * 1024;
+
+    private static readonly HashSet<string> TiposPermitidos = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/jpeg", "image/jpg", "image/png", "image/bmp", "image/gif", "application/octet-stream"
+    };
+
+    /// <summary>Analiza una foto (campo "foto", JPG/PNG de hasta 4 MB) y guarda el diagnóstico.</summary>
+    [HttpPost]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxSolicitudBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxSolicitudBytes)]
+    [ProducesResponseType(typeof(DiagnosticoDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DiagnosticoDto>> Post(
+        [FromForm(Name = "foto")] IFormFile? foto,
+        [FromForm] CrearDiagnosticoDto dto,
+        CancellationToken ct)
+    {
+        if (foto is null || foto.Length == 0)
+            return Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Se requiere una foto en el campo 'foto'.");
+
+        if (foto.Length > MaxImagenBytes)
+            return Problem(statusCode: StatusCodes.Status413PayloadTooLarge,
+                title: "La foto no puede superar 4 MB.");
+
+        if (!TiposPermitidos.Contains(foto.ContentType))
+            return Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "La foto debe ser JPG, PNG, BMP o GIF.");
+
+        byte[] imagen;
+        await using (var flujo = foto.OpenReadStream())
+        using (var memoria = new MemoryStream())
+        {
+            await flujo.CopyToAsync(memoria, ct);
+            imagen = memoria.ToArray();
+        }
+
+        var creado = await service.AnalizarAsync(imagen, dto, ct);
+        return CreatedAtAction(nameof(GetPorId), new { id = creado.Id }, creado);
+    }
+
+    /// <summary>Historial de diagnósticos (más recientes primero).</summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(IEnumerable<DiagnosticoDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<DiagnosticoDto>>> Get(
+        [FromQuery] FiltroDiagnosticosDto filtro,
+        CancellationToken ct) =>
+        Ok(await service.ObtenerAsync(filtro, ct));
+
+    /// <summary>Último diagnóstico (para "estado de la planta" en la app, SCRUM-51).</summary>
+    [HttpGet("ultimo")]
+    [ProducesResponseType(typeof(DiagnosticoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DiagnosticoDto>> GetUltimo([FromQuery] int? invernaderoId, CancellationToken ct)
+    {
+        var ultimo = await service.ObtenerUltimoAsync(invernaderoId, ct);
+        return ultimo is null ? NotFound() : Ok(ultimo);
+    }
+
+    /// <summary>Consulta un diagnóstico por su Id.</summary>
+    [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(DiagnosticoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DiagnosticoDto>> GetPorId(int id, CancellationToken ct)
+    {
+        var diagnostico = await service.ObtenerPorIdAsync(id, ct);
+        return diagnostico is null ? NotFound() : Ok(diagnostico);
+    }
+}

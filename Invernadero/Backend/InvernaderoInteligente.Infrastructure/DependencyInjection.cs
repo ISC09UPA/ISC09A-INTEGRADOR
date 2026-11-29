@@ -28,6 +28,8 @@ public static class DependencyInjection
         services.AddScoped<IRiegoDao, RiegoDao>();
         services.AddScoped<ILecturaService, LecturaService>();
         services.AddScoped<IRiegoService, RiegoService>();
+        services.AddScoped<IDiagnosticoDao, DiagnosticoDao>();
+        services.AddScoped<IDiagnosticoService, DiagnosticoService>();
 
         return services;
     }
