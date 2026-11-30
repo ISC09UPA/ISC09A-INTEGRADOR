@@ -121,7 +121,7 @@ def texto(valor, formato="", error=False):
 
 def main():
     # Crear sensores, actuadores y base de datos
-    sensor_temp = SensorTemperatura(config.PIN_DHT22)
+    sensor_temp = SensorTemperatura(config.PIN_DHT)
     sensor_humedad = SensorHumedad()
     sensor_nivel = SensorNivel()
     sensor_luz = SensorLuz()

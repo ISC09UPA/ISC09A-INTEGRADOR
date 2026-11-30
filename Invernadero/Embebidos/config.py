@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Entradas
-PIN_DHT22 = 4
+PIN_DHT = 4              # DHT11 (DATA, pull-up R3)
 PIN_CAUDALIMETRO = 17
 PIN_NIVEL_AGUA = None    # flotador a GND (pull-up interna): cerrado = sin agua; None = la PCB no tiene
 ADS1115_CANAL_HUMEDAD = 0  # el ADS1115 y el BH1750 van por I2C (GPIO 2 y 3)

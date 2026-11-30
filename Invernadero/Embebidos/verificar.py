@@ -76,9 +76,9 @@ def luz():
 # Lee la temperatura, con varios intentos
 def temperatura():
     from sensores.temperatura import SensorTemperatura
-    sensor = SensorTemperatura(config.PIN_DHT22)
+    sensor = SensorTemperatura(config.PIN_DHT)
     try:
-        for _ in range(5):  # el DHT22 falla seguido
+        for _ in range(5):  # el DHT11 falla seguido
             if sensor.actualizar() is not None:
                 return f"{sensor.temperatura:.1f} °C"
             time.sleep(2.1)
@@ -189,7 +189,7 @@ if __name__ == "__main__":
     probar("I2C", i2c)
     probar("Humedad (ADS1115)", humedad)
     probar("Luz (BH1750)", luz)
-    probar("Temperatura (DHT22)", temperatura)
+    probar("Temperatura (DHT11)", temperatura)
     probar("Nivel de agua", nivel_agua)
     probar("Caudalímetro", caudal)
     probar("Cámara", camara)
