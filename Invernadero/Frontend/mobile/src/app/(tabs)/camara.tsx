@@ -7,7 +7,6 @@ import {
   useActuador,
   useDispositivo,
   useRegarAhora,
-  useSimuladorInvalidador,
 } from '@/hooks/useTelemetria';
 import { useTema } from '@/hooks/useTema';
 import { escaneosService } from '@/services';
@@ -40,8 +39,6 @@ const IMAGEN_PREDETERMINADA =
   'https://lh3.googleusercontent.com/aida-public/AB6AXuCEEDiT32I33dn49coYdCDPASJuFq1S9endItkzyLqhs-dM7kQhWH_KtfOPQNxdrCwHioPWip-YmtI6l78XajbwB7qvuvqlt4JyKtgE3oamhfH_V_56lgftT1-D246Z3AYbBVvHUHRHiWl0Ao9Gbt25tMEffj0pLj3C00FsJ-AU5KfiD_zvxKkMrP1SgBonnLjjoGe-unTTUmKIsui69SpWM7TAXPtVcDytwMe7GZhBDFGJPrxQQb_8';
 
 export default function Camara() {
-  useSimuladorInvalidador();
-
   const dispositivo = useDispositivo();
   const actuador = useActuador();
   const regar = useRegarAhora();
@@ -272,7 +269,7 @@ export default function Camara() {
                         .then(() =>
                           actuador.mutateAsync({
                             tipo: 'ventilador',
-                            valor: false,
+                            valor: null,
                           }),
                         )
                         .then(() => hapticoExito())

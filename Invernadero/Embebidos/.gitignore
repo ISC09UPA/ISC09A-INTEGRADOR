@@ -9,6 +9,8 @@ __pycache__/
 *.pyc
 
 # Datos que se generan en la Raspberry
+ajustes.json
+ajustes.json.tmp
 riego.db
 riego.db-wal
 riego.db-shm
