@@ -2,12 +2,11 @@
 import { Boton } from '@/components/ui/Botones';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Link, Redirect } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   Text,
   TextInput,
   View,
@@ -60,12 +59,6 @@ export default function Login() {
     }
   }
 
-  const rellenarDemo = (demoCorreo: string) => {
-    setCorreo(demoCorreo);
-    setContrasena('demo123');
-    setErrores({});
-  };
-
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -98,7 +91,7 @@ export default function Login() {
             <TextInput
               value={correo}
               onChangeText={setCorreo}
-              placeholder="admin@demo.com"
+              placeholder="correo@ejemplo.com"
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
@@ -151,62 +144,11 @@ export default function Login() {
             className="mt-2"
           />
 
-          <Link href="/(auth)/registro" asChild>
-            <Pressable
-              className="min-h-[44px] items-center justify-center"
-              accessibilityRole="button"
-            >
-              <Text
-                className="text-label-lg text-primary"
-                style={{ fontWeight: '600' }}
-              >
-                ¿No tienes cuenta? Regístrate
-              </Text>
-            </Pressable>
-          </Link>
+          <Text className="text-center text-body-sm text-on-surface-variant">
+            ¿No tienes cuenta? Pídela a un administrador.
+          </Text>
         </View>
 
-        {__DEV__ && (
-          <View className="mt-6 gap-3">
-            <Text className="text-center text-label-md text-on-surface-variant">
-              Usuarios demo (contraseña: demo123)
-            </Text>
-
-            <View className="flex-row gap-2">
-              <Pressable
-                onPress={() => rellenarDemo('admin@demo.com')}
-                className="min-h-[44px] flex-1 items-center justify-center rounded-xl bg-surface-container-low py-2.5"
-                accessibilityRole="button"
-              >
-                <Text
-                  className="text-label-lg text-on-surface"
-                  style={{ fontWeight: '600' }}
-                >
-                  Admin
-                </Text>
-                <Text className="text-label-sm text-on-surface-variant">
-                  admin@demo.com
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => rellenarDemo('operador@demo.com')}
-                className="min-h-[44px] flex-1 items-center justify-center rounded-xl bg-surface-container-low py-2.5"
-                accessibilityRole="button"
-              >
-                <Text
-                  className="text-label-lg text-on-surface"
-                  style={{ fontWeight: '600' }}
-                >
-                  Operador
-                </Text>
-                <Text className="text-label-sm text-on-surface-variant">
-                  operador@demo.com
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
       </View>
     </KeyboardAvoidingView>
   );

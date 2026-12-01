@@ -5,6 +5,10 @@ using InvernaderoInteligente.Application.Interfaces;
 using InvernaderoInteligente.Infrastructure.Services;
 using InvernaderoInteligente.Infrastructure;
 using InvernaderoInteligente.Infrastructure.Data;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 var apiKey = builder.Configuration["TelemetriaApi:ApiKey"];
@@ -78,11 +82,37 @@ builder.Services.AddSingleton<ColaAlertas>();
 builder.Services.AddHostedService<EnvioAlertasWorker>();
 builder.Services.AddHostedService<RevisionSinDatosWorker>();
 
+// Usuarios y JWT (Bloque 7): app settings Auth__JwtKey y Auth__AdminPassword.
+var auth = builder.Configuration.GetSection("Auth").Get<AuthOpciones>() ?? new AuthOpciones();
+var llaveJwtFaltante = string.IsNullOrWhiteSpace(auth.JwtKey) || Encoding.UTF8.GetByteCount(auth.JwtKey) < 32;
+// Sin llave válida se usa una temporal: la API sigue funcionando, pero las sesiones se pierden al reiniciar
+auth.Llave = llaveJwtFaltante ? RandomNumberGenerator.GetBytes(32) : Encoding.UTF8.GetBytes(auth.JwtKey!);
+builder.Services.AddSingleton(auth);
+builder.Services.AddSingleton<IGeneradorToken, GeneradorTokenJwt>();
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = AuthOpciones.Emisor,
+            ValidAudience = AuthOpciones.Audiencia,
+            IssuerSigningKey = new SymmetricSecurityKey(auth.Llave),
+            NameClaimType = "name",
+            RoleClaimType = "role",
+            ClockSkew = TimeSpan.FromMinutes(2)
+        };
+    });
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseCors("MobileWeb");
 app.UseMiddleware<ApiKeyMiddleware>();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // SQLite local usa EnsureCreated (si tu invernadero.db es viejo, bórralo para que se cree Diagnosticos).
 // En Azure SQL se crean al arrancar las tablas nuevas que falten (idempotente, ver EsquemaSqlServer).
@@ -93,6 +123,27 @@ using (var scope = app.Services.CreateScope())
         db.Database.EnsureCreated();
     else if (usarSqlServer)
         await EsquemaSqlServer.AsegurarAsync(db, app.Logger);
+
+    if (llaveJwtFaltante)
+        app.Logger.LogError("Falta Auth__JwtKey (≥ 32 bytes): se usa una llave temporal y las sesiones se pierden al reiniciar.");
+
+    // Admin inicial (solo si no existe una cuenta con ese correo)
+    if (!string.IsNullOrWhiteSpace(auth.AdminPassword))
+    {
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<IUsuarioService>()
+                .AsegurarAdminAsync(auth.AdminEmail, auth.AdminNombre, auth.AdminPassword);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogError(ex, "No se pudo crear el admin inicial");
+        }
+    }
+    else
+    {
+        app.Logger.LogWarning("Falta Auth__AdminPassword: no se crea el admin inicial.");
+    }
 }
 
 if (app.Environment.IsDevelopment())

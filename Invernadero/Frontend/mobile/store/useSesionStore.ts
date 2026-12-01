@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import * as authService from '../services/authService';
+import { siNoAutorizado } from '../services/backendApi';
 import { desregistrarPush } from '../services/notificacionesServices';
 import type { Usuario } from '../types';
 
@@ -48,3 +49,9 @@ export const useSesion = create<EstadoSesion>((set) => ({
 
   fijarUsuario: (usuario) => set({ usuario }),
 }));
+
+// Si la API responde 401 (token vencido o cuenta desactivada) se cierra la sesión y la app vuelve al login.
+siNoAutorizado(() => {
+  void authService.cerrarSesion();
+  useSesion.setState({ usuario: null });
+});

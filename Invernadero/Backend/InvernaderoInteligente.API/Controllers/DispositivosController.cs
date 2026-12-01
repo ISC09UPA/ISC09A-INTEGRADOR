@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +7,7 @@ namespace InvernaderoInteligente.API.Controllers;
 
 /// <summary>Teléfonos que reciben las alertas por push.</summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class DispositivosController(IAlertaService alertas) : ControllerBase
 {

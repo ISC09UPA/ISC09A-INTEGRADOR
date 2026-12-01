@@ -13,6 +13,7 @@ public class InvernaderoDbContext : DbContext
     public DbSet<Medicion> Mediciones => Set<Medicion>();
     public DbSet<Alerta> Alertas => Set<Alerta>();
     public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -58,6 +59,12 @@ public class InvernaderoDbContext : DbContext
         {
             e.ToTable("DispositivosPush");
             e.HasIndex(x => x.Token).IsUnique();
+        });
+
+        modelBuilder.Entity<Usuario>(e =>
+        {
+            e.ToTable("Usuarios");
+            e.HasIndex(x => x.Email).IsUnique();
         });
     }
 }

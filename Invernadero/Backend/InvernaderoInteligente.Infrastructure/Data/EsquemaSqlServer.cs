@@ -89,6 +89,24 @@ public static class EsquemaSqlServer
         END;
         """;
 
+    private const string Usuarios = """
+        IF OBJECT_ID(N'[Usuarios]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [Usuarios] (
+                [Id] int NOT NULL IDENTITY(1, 1),
+                [Nombre] nvarchar(80) NOT NULL,
+                [Email] nvarchar(120) NOT NULL,
+                [PasswordHash] nvarchar(200) NOT NULL,
+                [Rol] nvarchar(20) NOT NULL,
+                [Activo] bit NOT NULL,
+                [CreadoEn] datetime2 NOT NULL,
+                CONSTRAINT [PK_Usuarios] PRIMARY KEY ([Id]),
+                CONSTRAINT [CK_Usuarios_Rol] CHECK ([Rol] IN (N'admin', N'operador'))
+            );
+            EXEC(N'CREATE UNIQUE INDEX [IX_Usuarios_Email] ON [Usuarios] ([Email])');
+        END;
+        """;
+
     public static async Task AsegurarAsync(InvernaderoDbContext db, ILogger logger, CancellationToken ct = default)
     {
         try
@@ -117,6 +135,15 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudieron verificar las tablas Alertas y DispositivosPush en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(Usuarios, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar la tabla Usuarios en Azure SQL");
         }
     }
 }

@@ -1,38 +1,45 @@
-import { espera, escribir, leer } from './bd';
-import { nuevoIdUsuario } from './ids';
 import type { Rol, Usuario } from '../types';
+import { solicitarApi } from './backendApi';
 
-// Gestión de usuarios (solo admin).
+// Gestión de usuarios (solo admin): /api/Usuarios. La API responde 403 si el rol no es admin.
 
-export async function listarUsuarios(): Promise<Usuario[]> {
-  await espera(280);
-  const bd = await leer();
-  return [...bd.usuarios];
+interface UsuarioApi {
+  id: number;
+  nombre: string;
+  email: string;
+  rol: Rol;
+  activo: boolean;
 }
 
-export async function crearUsuario(nombre: string, email: string, rol: Rol): Promise<Usuario> {
-  await espera(400);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Correo inválido');
-  const bd = await leer();
-  if (bd.usuarios.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
-    throw new Error('Ya existe un usuario con ese correo');
-  }
-  const usuario: Usuario = { id: nuevoIdUsuario(), nombre, email, rol };
-  await escribir((bd2) => bd2.usuarios.push(usuario));
-  return usuario;
+function aUsuario(u: UsuarioApi): Usuario {
+  return { id: String(u.id), nombre: u.nombre, email: u.email, rol: u.rol };
+}
+
+export async function listarUsuarios(): Promise<Usuario[]> {
+  const usuarios = await solicitarApi<UsuarioApi[]>('/api/Usuarios');
+  return usuarios.filter((u) => u.activo).map(aUsuario);
+}
+
+export async function crearUsuario(
+  nombre: string,
+  email: string,
+  contrasena: string,
+  rol: Rol,
+): Promise<Usuario> {
+  const creado = await solicitarApi<UsuarioApi>('/api/Usuarios', {
+    method: 'POST',
+    body: JSON.stringify({ nombre, email, password: contrasena, rol }),
+  });
+  return aUsuario(creado);
 }
 
 export async function editarRol(usuarioId: string, rol: Rol): Promise<void> {
-  await espera(250);
-  await escribir((bd) => {
-    const u = bd.usuarios.find((x) => x.id === usuarioId);
-    if (u) u.rol = rol;
+  await solicitarApi<UsuarioApi>(`/api/Usuarios/${encodeURIComponent(usuarioId)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ rol }),
   });
 }
 
 export async function eliminarUsuario(usuarioId: string): Promise<void> {
-  await espera(250);
-  await escribir((bd) => {
-    bd.usuarios = bd.usuarios.filter((u) => u.id !== usuarioId);
-  });
+  await solicitarApi<void>(`/api/Usuarios/${encodeURIComponent(usuarioId)}`, { method: 'DELETE' });
 }
