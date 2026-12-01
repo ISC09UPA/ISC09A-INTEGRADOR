@@ -30,11 +30,12 @@ public static class EsquemaSqlServer
             EXEC(N'CREATE INDEX [IX_Diagnosticos_FechaHora] ON [Diagnosticos] ([FechaHora])');
             EXEC(N'CREATE INDEX [IX_Diagnosticos_InvernaderoId] ON [Diagnosticos] ([InvernaderoId])');
         END;
+        -- Dentro de EXEC: si la base no tiene __EFMigrationsHistory, el lote no falla al compilarse
         IF OBJECT_ID(N'[__EFMigrationsHistory]', N'U') IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory]
-                            WHERE [MigrationId] = N'20261123180000_AgregarDiagnosticos')
-            INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-            VALUES (N'20261123180000_AgregarDiagnosticos', N'10.0.14');
+            EXEC(N'IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory]
+                                  WHERE [MigrationId] = N''20261123180000_AgregarDiagnosticos'')
+                      INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+                      VALUES (N''20261123180000_AgregarDiagnosticos'', N''10.0.14'')');
         """;
 
     private const string Mediciones = """
