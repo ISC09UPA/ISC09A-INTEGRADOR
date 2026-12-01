@@ -49,6 +49,12 @@
           "imageWidth": 76
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "RiegoSmart IA usa tu ubicación para mostrarte viveros cercanos."
+        }
+      ],
       "expo-sharing",
       "expo-secure-store",
       "expo-status-bar",
