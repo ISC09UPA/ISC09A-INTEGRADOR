@@ -39,7 +39,7 @@ interface RespuestaComando {
  * Si la Raspberry no está conectada, la API responde 503 y aquí se lanza el error con el mensaje.
  */
 async function comandoRaspberry(
-  accion: 'regar' | 'detener_riego' | 'ventilador' | 'modo_auto' | 'paro_emergencia' | 'estado',
+  accion: 'regar' | 'detener_riego' | 'ventilador' | 'modo_auto' | 'paro_emergencia' | 'estado' | 'umbral',
   extra: Record<string, unknown> = {},
 ): Promise<RespuestaComando> {
   const resultado = await solicitarApi<RespuestaComando>('/api/Comandos', {
@@ -72,6 +72,8 @@ interface EstadoRaspberry {
   lampara?: boolean;
   riegoAutomatico?: boolean;
   sinAgua?: boolean;
+  humedadMinima?: number;
+  humedadObjetivo?: number;
 }
 
 /** Última lectura real (la más reciente de cada sensor). */
@@ -122,6 +124,8 @@ export async function estadoDispositivo(): Promise<EstadoDispositivo> {
     modoAuto: rpi?.riegoAutomatico ?? true,
     respondeComandos: rpi !== null,
     sinAgua,
+    humedadMinima: rpi?.humedadMinima,
+    humedadObjetivo: rpi?.humedadObjetivo,
   };
 }
 
@@ -155,6 +159,43 @@ export async function paradaEmergencia(): Promise<EstadoDispositivo> {
   exigirApi();
   await comandoRaspberry('paro_emergencia');
   return estadoDispositivo();
+}
+
+/**
+ * Riego adaptativo: cambia en la Raspberry la humedad mínima para empezar a regar
+ * (normalmente el umbral que sugiere el modelo). La Raspberry lo guarda y sobrevive a reinicios.
+ */
+export async function aplicarUmbral(humedadMinima: number): Promise<string> {
+  exigirApi();
+  const resultado = await comandoRaspberry('umbral', { humedadMinima: Math.round(humedadMinima) });
+  return resultado.respuesta?.mensaje ?? `Umbral aplicado: ${Math.round(humedadMinima)} %`;
+}
+
+/** Medición manual de la planta (POST/GET /api/Mediciones). */
+export interface Medicion {
+  id: number;
+  fecha: string; // yyyy-MM-dd
+  alturaCm: number;
+  hojas: number;
+  observaciones?: string | null;
+}
+
+export async function listarMediciones(): Promise<Medicion[]> {
+  exigirApi();
+  return solicitarApi<Medicion[]>(`/api/Mediciones?invernaderoId=${INVERNADERO_ID}&limite=60`);
+}
+
+export async function registrarMedicion(datos: {
+  fecha: string;
+  alturaCm: number;
+  hojas: number;
+  observaciones?: string;
+}): Promise<Medicion> {
+  exigirApi();
+  return solicitarApi<Medicion>('/api/Mediciones', {
+    method: 'POST',
+    body: JSON.stringify({ invernaderoId: INVERNADERO_ID, ...datos }),
+  });
 }
 
 /** Un día del historial: promedios de los sensores y agua de los riegos de ese día. */
@@ -242,6 +283,7 @@ export interface PrediccionApi {
   horasDeDatos: number;
   riegosUsados: number;
   fuente?: 'real' | 'demostracion';
+  diasReales?: number;
 }
 
 export type ResultadoPrediccion =
@@ -265,7 +307,7 @@ export async function prediccion(): Promise<ResultadoPrediccion> {
     if (error instanceof BackendApiError && (error.status === 400 || error.status === 422)) {
       return {
         estado: 'faltan_datos',
-        mensaje: 'Faltan datos: se necesitan ~8 días de lecturas y 2 mediciones de la planta.',
+        mensaje: 'Faltan datos (se necesitan ~8 días de lecturas y 2 mediciones de la planta).',
       };
     }
     if (error instanceof BackendApiError && error.status === 503) {

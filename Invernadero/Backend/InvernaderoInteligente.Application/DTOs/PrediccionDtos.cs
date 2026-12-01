@@ -24,8 +24,10 @@ public class SolicitarPrediccionDto
     [Range(1, int.MaxValue)]
     public int? InvernaderoId { get; set; }
 
-    /// <summary>Al menos 2 mediciones (altura y hojas) de días distintos.</summary>
-    [Required, MinLength(2)]
+    /// <summary>
+    /// Opcional: mediciones (altura y hojas). Si no se mandan, se usan las guardadas con
+    /// POST /api/Mediciones.
+    /// </summary>
     public List<MedicionPlantaDto> Mediciones { get; set; } = [];
 }
 
@@ -46,4 +48,10 @@ public class PrediccionDto
     /// <summary>Cuántas horas de lecturas y cuántos riegos se mandaron al modelo.</summary>
     public int HorasDeDatos { get; set; }
     public int RiegosUsados { get; set; }
+
+    /// <summary>"real" o "demostracion" (menos de 8 días de lecturas o de 2 mediciones reales).</summary>
+    public string Fuente { get; set; } = "real";
+
+    /// <summary>Días distintos con lecturas reales en los últimos 10 días.</summary>
+    public int DiasReales { get; set; }
 }

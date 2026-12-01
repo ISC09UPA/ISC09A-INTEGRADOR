@@ -37,6 +37,23 @@ public static class EsquemaSqlServer
             VALUES (N'20261123180000_AgregarDiagnosticos', N'10.0.14');
         """;
 
+    private const string Mediciones = """
+        IF OBJECT_ID(N'[Mediciones]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [Mediciones] (
+                [Id] int NOT NULL IDENTITY(1, 1),
+                [InvernaderoId] int NULL,
+                [Fecha] datetime2 NOT NULL,
+                [AlturaCm] float NOT NULL,
+                [Hojas] int NOT NULL,
+                [Observaciones] nvarchar(200) NULL,
+                [CreadaEn] datetime2 NOT NULL,
+                CONSTRAINT [PK_Mediciones] PRIMARY KEY ([Id])
+            );
+            EXEC(N'CREATE UNIQUE INDEX [IX_Mediciones_InvernaderoId_Fecha] ON [Mediciones] ([InvernaderoId], [Fecha]) WHERE [InvernaderoId] IS NOT NULL');
+        END;
+        """;
+
     public static async Task AsegurarAsync(InvernaderoDbContext db, ILogger logger, CancellationToken ct = default)
     {
         try
@@ -47,6 +64,15 @@ public static class EsquemaSqlServer
         {
             // No se detiene la API: lecturas y riegos siguen funcionando aunque falle esto
             logger.LogError(ex, "No se pudo verificar la tabla Diagnosticos en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(Mediciones, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar la tabla Mediciones en Azure SQL");
         }
     }
 }

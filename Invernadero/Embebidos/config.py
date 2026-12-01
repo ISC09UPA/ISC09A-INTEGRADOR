@@ -29,8 +29,10 @@ NIVEL_V_LLENO = 3.3
 HUMEDAD_MINIMA = 35      # % para empezar a regar
 HUMEDAD_OBJETIVO = 60    # % para dejar de regar
 NIVEL_MINIMO = 10        # % de depósito para considerar "sin agua"
-TIEMPO_MAX_BOMBA_S = 10
-ESPERA_ENTRE_RIEGOS_S = 300
+TIEMPO_MAX_BOMBA_S = 10       # duración de cada pulso de la bomba
+ESPERA_ENTRE_PULSOS_S = 30    # pausa entre pulsos para que el agua llegue al sensor
+MAX_PULSOS_RIEGO = 6          # pulsos máximos por sesión de riego automático
+ESPERA_ENTRE_RIEGOS_S = 300   # descanso entre sesiones de riego
 INTERVALO_LECTURA_S = 60
 PULSOS_POR_LITRO = 5880  # YF-S401 (F = 98 × L/min)
 

@@ -1,7 +1,11 @@
+import { Confirmar } from '@/components/Confirmar';
+import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
-import { usePrediccion } from '@/hooks/useTelemetria';
+import { useAplicarUmbral, useDispositivo, usePrediccion } from '@/hooks/useTelemetria';
 import { useTema } from '@/hooks/useTema';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { proximoRelativo } from '../../../utils/formato';
 
@@ -9,7 +13,16 @@ import { proximoRelativo } from '../../../utils/formato';
 export function PrediccionCard() {
   const tema = useTema();
   const consulta = usePrediccion();
+  const dispositivo = useDispositivo();
+  const aplicar = useAplicarUmbral();
+  const [confirmar, setConfirmar] = useState(false);
+  const [mensaje, setMensaje] = useState<string | null>(null);
   const resultado = consulta.data;
+  const umbral =
+    resultado?.estado === 'ok' && resultado.prediccion.umbralSugeridoPct != null
+      ? Math.round(resultado.prediccion.umbralSugeridoPct)
+      : null;
+  const umbralActual = dispositivo.data?.humedadMinima;
 
   return (
     <Card className="gap-2">
@@ -59,13 +72,59 @@ export function PrediccionCard() {
             etiqueta={`Crecimiento en ${resultado.prediccion.horizonteDias} días`}
             valor={`+${resultado.prediccion.crecimientoEstimadoCm.toFixed(1)} cm · ${resultado.prediccion.hojasNuevasEstimadas.toFixed(0)} hojas`}
           />
-          {resultado.prediccion.umbralSugeridoPct != null && (
-            <Fila
-              etiqueta="Umbral de humedad sugerido"
-              valor={`${Math.round(resultado.prediccion.umbralSugeridoPct)} %`}
-            />
+          {umbral !== null && (
+            <View className="gap-2 rounded-xl bg-surface-container-low p-3">
+              <Fila
+                etiqueta="Umbral de humedad sugerido"
+                valor={`${umbral} %`}
+              />
+              <Text className="text-[11px] text-on-surface-variant">
+                Riego adaptativo: la Raspberry empezará a regar cuando la humedad baje de este valor.
+                {umbralActual != null ? ` Hoy riega abajo de ${Math.round(umbralActual)} %.` : ''}
+              </Text>
+              <Boton
+                texto="Aplicar a la Raspberry"
+                variante="secundario"
+                onPress={() => setConfirmar(true)}
+                cargando={aplicar.isPending}
+                deshabilitado={umbralActual != null && Math.round(umbralActual) === umbral}
+              />
+              {mensaje && <Text className="text-[11px] text-primary">{mensaje}</Text>}
+              {aplicar.error && (
+                <Text className="text-[11px] text-error">{aplicar.error.message}</Text>
+              )}
+            </View>
           )}
         </>
+      )}
+
+      <Pressable
+        onPress={() => router.push('/mediciones')}
+        accessibilityRole="button"
+        className="flex-row items-center justify-between pt-1"
+      >
+        <Text className="text-body-sm text-primary" style={{ fontWeight: '600' }}>
+          Registrar medición de la planta
+        </Text>
+        <MaterialCommunityIcons name="chevron-right" size={18} color={tema.primary} />
+      </Pressable>
+
+      {umbral !== null && (
+        <Confirmar
+          visible={confirmar}
+          titulo="Aplicar umbral"
+          descripcion={`La Raspberry regará cuando la humedad del suelo baje de ${umbral} %. ¿Continuar?`}
+          textoConfirmar="Aplicar"
+          onCancelar={() => setConfirmar(false)}
+          onConfirmar={() => {
+            setConfirmar(false);
+            setMensaje(null);
+            aplicar
+              .mutateAsync(umbral)
+              .then(setMensaje)
+              .catch(() => undefined);
+          }}
+        />
       )}
     </Card>
   );

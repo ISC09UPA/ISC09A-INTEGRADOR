@@ -16,6 +16,15 @@
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
   </ItemGroup>
 
+  <!-- Historial de demostración para la predicción (se publica junto a la API en DatosDemo/) -->
+  <ItemGroup>
+    <Content Include="..\..\ML\datos\lecturas.csv;..\..\ML\datos\riegos.csv;..\..\ML\datos\mediciones.csv">
+      <Link>DatosDemo\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\InvernaderoInteligente.Application\InvernaderoInteligente.Application.csproj" />
     <ProjectReference Include="..\InvernaderoInteligente.Infrastructure\InvernaderoInteligente.Infrastructure.csproj" />
