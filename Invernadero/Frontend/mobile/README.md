@@ -33,6 +33,36 @@ la API key de telemetría en `.env.local` ni en ninguna variable `EXPO_PUBLIC_*`
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## Build instalable para Android (EAS)
+
+`eas.json` tiene dos perfiles; los dos ya apuntan a la API de Azure
+(`EXPO_PUBLIC_TELEMETRIA_API_URL=https://api-invernadero-kevin.azurewebsites.net`, `EXPO_PUBLIC_INVERNADERO_ID=1`):
+
+| Perfil | Resultado | Para qué |
+|---|---|---|
+| `preview` | **APK** (instalación directa) | El celular de la demo |
+| `production` | AAB | Solo si se sube a Play Store |
+
+Pasos (una sola vez):
+
+1. `npx eas-cli@latest login` y `npx eas-cli@latest init` → escribe `extra.eas.projectId` en `app.json`
+   (lo necesita `getExpoPushTokenAsync` para las notificaciones push). Haz commit de ese cambio.
+2. Firebase: crea el proyecto → agrega la app Android **`com.riegosmartia.app`** → descarga
+   `google-services.json` y ponlo en esta carpeta (`Invernadero/Frontend/mobile/`). No es secreto: va al repo.
+   **Sin este archivo el build falla** (`app.json` → `android.googleServicesFile`).
+3. Firebase → Configuración del proyecto → Cuentas de servicio → "Generar nueva clave privada" (JSON de FCM v1).
+   Súbelo a Expo con `npx eas-cli@latest credentials` → Android → `com.riegosmartia.app` →
+   Push Notifications (FCM V1) → Upload. **Ese JSON NO va al repo.**
+
+Build:
+
+```bash
+npx eas-cli@latest build -p android --profile preview
+```
+
+Al terminar, EAS da un enlace/QR para descargar el APK en el celular (activar "instalar apps desconocidas").
+Las notificaciones push solo funcionan en el APK (no en Expo Go) y en un teléfono físico.
+
 ## Get started
 
 1. Install dependencies
