@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +7,7 @@ namespace InvernaderoInteligente.API.Controllers;
 
 /// <summary>Alertas del invernadero (sin agua, humedad baja, temperatura alta, riego, Raspberry sin datos).</summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class AlertasController(IAlertaService alertas, INotificadorCorreo correo) : ControllerBase
 {
@@ -16,6 +18,7 @@ public class AlertasController(IAlertaService alertas, INotificadorCorreo correo
         Ok(await alertas.ObtenerAsync(filtro, ct));
 
     /// <summary>¿El correo está configurado?</summary>
+    [AllowAnonymous]
     [HttpGet("estado")]
     public ActionResult<object> Estado() => Ok(new { correoConfigurado = correo.Configurado });
 

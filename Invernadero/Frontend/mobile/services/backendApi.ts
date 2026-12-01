@@ -8,6 +8,20 @@ const baseUrl = configuredBaseUrl?.replace(/\/+$/, '');
 export const urlBaseApi = baseUrl;
 
 const TIMEOUT_CONSULTA_MS = 15_000;
+
+// ── Sesión: el JWT de /api/Auth/login va en cada petición ────────────────
+let tokenSesion: string | null = null;
+let alNoAutorizado: (() => void) | null = null;
+
+/** Lo llama authService al iniciar/restaurar/cerrar sesión. */
+export function fijarTokenSesion(token: string | null): void {
+  tokenSesion = token;
+}
+
+/** Se ejecuta cuando la API responde 401 con un token (sesión vencida o cuenta desactivada). */
+export function siNoAutorizado(fn: () => void): void {
+  alNoAutorizado = fn;
+}
 const TIMEOUT_SUBIDA_MS = 60_000;
 
 export class BackendApiError extends Error {
@@ -69,8 +83,8 @@ async function detalleDeError(response: Response): Promise<string> {
     // Cuerpo ilegible: se conserva el mensaje con el código HTTP.
   }
 
-  if (response.status === 401 || response.status === 403) {
-    detalle += ' La app móvil no debe contener la API key del servidor.';
+  if (response.status === 403) {
+    detalle = 'Tu rol no tiene permiso para esta acción.';
   }
   return detalle;
 }
@@ -84,6 +98,7 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
       ...init,
       headers: {
         Accept: 'application/json',
+        ...(tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {}),
         ...(init?.body && !esSubida ? { 'Content-Type': 'application/json' } : {}),
         ...init?.headers,
       },
@@ -92,6 +107,10 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
   );
 
   if (!response.ok) {
+    if (response.status === 401 && tokenSesion && !path.startsWith('/api/Auth/login')) {
+      alNoAutorizado?.();
+      throw new BackendApiError('Tu sesión expiró. Vuelve a iniciar sesión.', 401);
+    }
     throw new BackendApiError(await detalleDeError(response), response.status);
   }
 

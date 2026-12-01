@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
@@ -9,6 +10,7 @@ namespace InvernaderoInteligente.API.Controllers;
 /// La app manda una foto y recibe especie, estado, nivel (ok/atencion/critico) y recomendación.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class DiagnosticosController(IDiagnosticoService service) : ControllerBase
 {

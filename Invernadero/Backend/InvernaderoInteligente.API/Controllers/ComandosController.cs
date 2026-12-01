@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -9,10 +10,12 @@ namespace InvernaderoInteligente.API.Controllers;
 /// rpi-invernadero-01 por IoT Hub y devuelve lo que contestó la Raspberry.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class ComandosController(IComandosDispositivo comandos) : ControllerBase
 {
     /// <summary>¿El servidor tiene configurada la llave de IoT Hub?</summary>
+    [AllowAnonymous]
     [HttpGet("estado")]
     public ActionResult<object> Estado() => Ok(new { configurado = comandos.Configurado });
 

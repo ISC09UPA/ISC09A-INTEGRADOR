@@ -6,3 +6,6 @@ namespace InvernaderoInteligente.Application.Exceptions;
 /// la Azure Function interpreta el 409 como "ya estaba guardado".
 /// </summary>
 public class RegistroDuplicadoException(string message) : Exception(message);
+
+/// <summary>La operación no se permite (ej. borrar al último admin o a uno mismo).</summary>
+public class OperacionNoPermitidaException(string message) : Exception(message);

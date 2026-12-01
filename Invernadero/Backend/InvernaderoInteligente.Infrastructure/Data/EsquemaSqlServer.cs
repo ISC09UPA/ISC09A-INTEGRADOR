@@ -30,11 +30,12 @@ public static class EsquemaSqlServer
             EXEC(N'CREATE INDEX [IX_Diagnosticos_FechaHora] ON [Diagnosticos] ([FechaHora])');
             EXEC(N'CREATE INDEX [IX_Diagnosticos_InvernaderoId] ON [Diagnosticos] ([InvernaderoId])');
         END;
+        -- Dentro de EXEC: si la base no tiene __EFMigrationsHistory, el lote no falla al compilarse
         IF OBJECT_ID(N'[__EFMigrationsHistory]', N'U') IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory]
-                            WHERE [MigrationId] = N'20261123180000_AgregarDiagnosticos')
-            INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-            VALUES (N'20261123180000_AgregarDiagnosticos', N'10.0.14');
+            EXEC(N'IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory]
+                                  WHERE [MigrationId] = N''20261123180000_AgregarDiagnosticos'')
+                      INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+                      VALUES (N''20261123180000_AgregarDiagnosticos'', N''10.0.14'')');
         """;
 
     private const string Mediciones = """
@@ -89,6 +90,24 @@ public static class EsquemaSqlServer
         END;
         """;
 
+    private const string Usuarios = """
+        IF OBJECT_ID(N'[Usuarios]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [Usuarios] (
+                [Id] int NOT NULL IDENTITY(1, 1),
+                [Nombre] nvarchar(80) NOT NULL,
+                [Email] nvarchar(120) NOT NULL,
+                [PasswordHash] nvarchar(200) NOT NULL,
+                [Rol] nvarchar(20) NOT NULL,
+                [Activo] bit NOT NULL,
+                [CreadoEn] datetime2 NOT NULL,
+                CONSTRAINT [PK_Usuarios] PRIMARY KEY ([Id]),
+                CONSTRAINT [CK_Usuarios_Rol] CHECK ([Rol] IN (N'admin', N'operador'))
+            );
+            EXEC(N'CREATE UNIQUE INDEX [IX_Usuarios_Email] ON [Usuarios] ([Email])');
+        END;
+        """;
+
     public static async Task AsegurarAsync(InvernaderoDbContext db, ILogger logger, CancellationToken ct = default)
     {
         try
@@ -117,6 +136,15 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudieron verificar las tablas Alertas y DispositivosPush en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(Usuarios, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar la tabla Usuarios en Azure SQL");
         }
     }
 }

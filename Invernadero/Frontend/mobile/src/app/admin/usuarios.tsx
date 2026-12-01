@@ -29,7 +29,7 @@ function ChipRol({ rol }: { rol: Rol }) {
 interface Props {
   visible: boolean;
   onClose: () => void;
-  onGuardar: (nombre: string, email: string, rol: Rol) => Promise<unknown>;
+  onGuardar: (nombre: string, email: string, contrasena: string, rol: Rol) => Promise<unknown>;
 }
 
 /** Modal para crear un nuevo usuario (solo admin). */
@@ -38,6 +38,7 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
 
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
+  const [contrasena, setContrasena] = useState('');
   const [rol, setRol] = useState<Rol>('operador');
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -47,14 +48,19 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
       setError('Nombre y correo son obligatorios.');
       return;
     }
+    if (contrasena.length < 8) {
+      setError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
 
     setOcupado(true);
 
     try {
-      await onGuardar(nombre.trim(), email.trim(), rol);
+      await onGuardar(nombre.trim(), email.trim(), contrasena, rol);
       hapticoExito();
       setNombre('');
       setEmail('');
+      setContrasena('');
       setRol('operador');
       setError(null);
       onClose();
@@ -86,11 +92,21 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
           <TextInput
             value={email}
             onChangeText={(t) => setEmail(t)}
-            placeholder="correo@demo.com"
+            placeholder="correo@ejemplo.com"
             autoCapitalize="none"
             keyboardType="email-address"
             className="mt-2 rounded-xl border border-outline-variant px-3 py-3 text-body-md text-on-surface"
             accessibilityLabel="Correo del usuario"
+          />
+
+          <TextInput
+            value={contrasena}
+            onChangeText={(t) => setContrasena(t)}
+            placeholder="Contraseña inicial (mín. 8 caracteres)"
+            secureTextEntry
+            autoCapitalize="none"
+            className="mt-2 rounded-xl border border-outline-variant px-3 py-3 text-body-md text-on-surface"
+            accessibilityLabel="Contraseña inicial del usuario"
           />
 
           <View className="mt-3 flex-row gap-2">
@@ -164,8 +180,8 @@ export default function AdminUsuarios() {
   const [aEliminar, setAEliminar] = useState<Usuario | null>(null);
 
   const crear = useMutation({
-    mutationFn: (entrada: { nombre: string; email: string; rol: Rol }) =>
-      usuariosService.crearUsuario(entrada.nombre, entrada.email, entrada.rol),
+    mutationFn: (entrada: { nombre: string; email: string; contrasena: string; rol: Rol }) =>
+      usuariosService.crearUsuario(entrada.nombre, entrada.email, entrada.contrasena, entrada.rol),
     onSuccess: () => void consultas.invalidateQueries({ queryKey: ['usuarios'] }),
   });
 
@@ -372,15 +388,15 @@ export default function AdminUsuarios() {
       <ModalCrear
         visible={crearVisible}
         onClose={() => setCrearVisible(false)}
-        onGuardar={(n, e, r) =>
-          crear.mutateAsync({ nombre: n, email: e, rol: r })
+        onGuardar={(n, e, c, r) =>
+          crear.mutateAsync({ nombre: n, email: e, contrasena: c, rol: r })
         }
       />
 
       <Confirmar
         visible={aEliminar !== null}
         titulo="Eliminar usuario"
-        descripcion={`¿Eliminar la cuenta de "${aEliminar?.nombre}"? Los datos cliente se sobrescriben al reiniciar la demo.`}
+        descripcion={`¿Eliminar la cuenta de "${aEliminar?.nombre}"? Ya no podrá iniciar sesión.`}
         textoConfirmar="Eliminar"
         peligroso
         onCancelar={() => setAEliminar(null)}

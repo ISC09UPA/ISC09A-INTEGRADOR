@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using System.ComponentModel.DataAnnotations;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
@@ -7,6 +8,7 @@ namespace InvernaderoInteligente.API.Controllers;
 
 /// <summary>Mediciones manuales de la planta (altura y hojas) para la predicción de crecimiento.</summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class MedicionesController(IMedicionService service) : ControllerBase
 {

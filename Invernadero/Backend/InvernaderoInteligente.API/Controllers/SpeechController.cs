@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using System.Text.Json;
 using InvernaderoInteligente.Application.Exceptions;
 using InvernaderoInteligente.Application.Interfaces;
@@ -12,6 +13,7 @@ namespace InvernaderoInteligente.API.Controllers;
 /// Raspberry por IoT Hub.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/speech")]
 public sealed class SpeechController(
     ITranscriptorVoz transcriptor,
@@ -43,6 +45,7 @@ public sealed class SpeechController(
         };
 
     /// <summary>¿El servidor tiene configurado Azure Speech?</summary>
+    [AllowAnonymous]
     [HttpGet("estado")]
     public ActionResult<object> Estado() =>
         Ok(new { configurado = transcriptor.Configurado, comandosConfigurados = comandos.Configurado });
