@@ -101,11 +101,16 @@ public static class EsquemaSqlServer
                 [Rol] nvarchar(20) NOT NULL,
                 [Activo] bit NOT NULL,
                 [CreadoEn] datetime2 NOT NULL,
+                [RecibirAlertas] bit NOT NULL CONSTRAINT [DF_Usuarios_RecibirAlertas] DEFAULT CAST(1 AS bit),
                 CONSTRAINT [PK_Usuarios] PRIMARY KEY ([Id]),
                 CONSTRAINT [CK_Usuarios_Rol] CHECK ([Rol] IN (N'admin', N'operador'))
             );
             EXEC(N'CREATE UNIQUE INDEX [IX_Usuarios_Email] ON [Usuarios] ([Email])');
         END;
+        -- Bases creadas antes de "alertas por usuario": se agrega la columna (todos quedan suscritos)
+        IF COL_LENGTH(N'Usuarios', N'RecibirAlertas') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [RecibirAlertas] bit NOT NULL
+                   CONSTRAINT [DF_Usuarios_RecibirAlertas] DEFAULT CAST(1 AS bit)');
         """;
 
     public static async Task AsegurarAsync(InvernaderoDbContext db, ILogger logger, CancellationToken ct = default)

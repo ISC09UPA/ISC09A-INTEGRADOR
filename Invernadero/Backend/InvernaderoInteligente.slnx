@@ -4,4 +4,5 @@
   <Project Path="InvernaderoInteligente.Domain/InvernaderoInteligente.Domain.csproj" />
   <Project Path="InvernaderoInteligente.Functions/InvernaderoInteligente.Functions.csproj" />
   <Project Path="InvernaderoInteligente.Infrastructure/InvernaderoInteligente.Infrastructure.csproj" />
+  <Project Path="InvernaderoInteligente.Tests/InvernaderoInteligente.Tests.csproj" />
 </Solution>

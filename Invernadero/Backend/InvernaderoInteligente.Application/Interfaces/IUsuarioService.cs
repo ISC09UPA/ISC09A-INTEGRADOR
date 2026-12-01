@@ -15,6 +15,12 @@ public interface IUsuarioService
     Task<UsuarioDto?> ActualizarAsync(int id, ActualizarUsuarioDto dto, int idSolicitante, CancellationToken ct = default);
     Task<bool> EliminarAsync(int id, int idSolicitante, CancellationToken ct = default);
 
+    /// <summary>Cambia si el usuario recibe alertas por correo; null si no existe o está inactivo.</summary>
+    Task<UsuarioDto?> CambiarRecibirAlertasAsync(int id, bool recibirAlertas, CancellationToken ct = default);
+
+    /// <summary>Correos de los usuarios activos que quieren recibir alertas.</summary>
+    Task<IReadOnlyList<string>> ObtenerCorreosParaAlertasAsync(CancellationToken ct = default);
+
     /// <summary>Crea el admin inicial si no existe una cuenta con ese correo.</summary>
     Task AsegurarAdminAsync(string email, string nombre, string password, CancellationToken ct = default);
 }

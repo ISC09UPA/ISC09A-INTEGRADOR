@@ -82,6 +82,22 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         return true;
     }
 
+    public async Task<UsuarioDto?> CambiarRecibirAlertasAsync(int id, bool recibirAlertas, CancellationToken ct = default)
+    {
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Id == id && u.Activo, ct);
+        if (usuario is null)
+            return null;
+        usuario.RecibirAlertas = recibirAlertas;
+        await db.SaveChangesAsync(ct);
+        return ADto(usuario);
+    }
+
+    public async Task<IReadOnlyList<string>> ObtenerCorreosParaAlertasAsync(CancellationToken ct = default) =>
+        await db.Usuarios.AsNoTracking()
+            .Where(u => u.Activo && u.RecibirAlertas)
+            .Select(u => u.Email)
+            .ToListAsync(ct);
+
     public async Task AsegurarAdminAsync(string email, string nombre, string password, CancellationToken ct = default)
     {
         var correo = Normalizar(email);
@@ -109,6 +125,7 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         Email = u.Email,
         Rol = u.Rol,
         Activo = u.Activo,
+        RecibirAlertas = u.RecibirAlertas,
         CreadoEn = DateTime.SpecifyKind(u.CreadoEn, DateTimeKind.Utc)
     };
 }

@@ -35,6 +35,7 @@ public sealed class EnvioAlertasWorker(
         var db = scope.ServiceProvider.GetRequiredService<InvernaderoDbContext>();
         var push = scope.ServiceProvider.GetRequiredService<INotificadorPush>();
         var correo = scope.ServiceProvider.GetRequiredService<INotificadorCorreo>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioService>();
 
         var alerta = await db.Alertas.FindAsync([id], ct);
         if (alerta is null)
@@ -62,8 +63,10 @@ public sealed class EnvioAlertasWorker(
         {
             try
             {
-                await correo.EnviarAsync(alerta, ct);
-                alerta.CorreoEnviado = true;
+                // Usuarios activos con RecibirAlertas + AcsEmail__Destinatarios (si hay)
+                var correosUsuarios = await usuarios.ObtenerCorreosParaAlertasAsync(ct);
+                var enviados = await correo.EnviarAsync(alerta, correosUsuarios, ct);
+                alerta.CorreoEnviado = enviados > 0;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

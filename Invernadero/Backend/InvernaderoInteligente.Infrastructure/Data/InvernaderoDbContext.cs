@@ -65,6 +65,8 @@ public class InvernaderoDbContext : DbContext
         {
             e.ToTable("Usuarios");
             e.HasIndex(x => x.Email).IsUnique();
+            // Default 1 en la base; el sentinel true hace que un false explícito sí se guarde al insertar
+            e.Property(x => x.RecibirAlertas).HasDefaultValue(true).HasSentinel(true);
         });
     }
 }

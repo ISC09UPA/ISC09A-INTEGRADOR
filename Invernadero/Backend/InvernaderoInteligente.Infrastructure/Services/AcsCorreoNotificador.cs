@@ -6,7 +6,10 @@ using InvernaderoInteligente.Domain.Entities;
 
 namespace InvernaderoInteligente.Infrastructure.Services;
 
-/// <summary>App settings AcsEmail__ConnectionString, AcsEmail__Remitente y AcsEmail__Destinatarios (separados por coma).</summary>
+/// <summary>
+/// App settings AcsEmail__ConnectionString y AcsEmail__Remitente (obligatorios) y AcsEmail__Destinatarios
+/// (opcional, separados por coma: se suman a los usuarios que tienen activadas las alertas).
+/// </summary>
 public sealed class AcsEmailOpciones
 {
     public string? ConnectionString { get; set; }
@@ -14,27 +17,42 @@ public sealed class AcsEmailOpciones
     /// <summary>DoNotReply@xxxx.azurecomm.net (dominio administrado por Azure conectado al recurso).</summary>
     public string? Remitente { get; set; }
 
+    /// <summary>Correos extra fijos (opcional).</summary>
     public string? Destinatarios { get; set; }
 
     public IReadOnlyList<string> ListaDestinatarios =>
         (Destinatarios ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
 
-/// <summary>Correo con Azure Communication Services Email.</summary>
+/// <summary>Correo con Azure Communication Services Email (un solo correo, destinatarios en BCC).</summary>
 public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificadorCorreo
 {
+    // Límite de ACS por mensaje (To + CC + BCC); con más destinatarios se parte en varios envíos
+    private const int MaxDestinatariosPorCorreo = 50;
+
     // Se crea al primer envío: una cadena mal pegada solo falla el correo, no el push ni la API
     private readonly Lazy<EmailClient> _cliente = new(() => new EmailClient(opciones.ConnectionString));
 
     public bool Configurado =>
         !string.IsNullOrWhiteSpace(opciones.ConnectionString) &&
-        !string.IsNullOrWhiteSpace(opciones.Remitente) &&
-        opciones.ListaDestinatarios.Count > 0;
+        !string.IsNullOrWhiteSpace(opciones.Remitente);
 
-    public async Task EnviarAsync(Alerta alerta, CancellationToken ct = default)
+    /// <summary>Correos de los usuarios + los fijos de la configuración, sin vacíos ni duplicados (sin importar mayúsculas).</summary>
+    public static IReadOnlyList<string> CombinarDestinatarios(IEnumerable<string> correosUsuarios, IEnumerable<string> correosFijos) =>
+        correosUsuarios.Concat(correosFijos)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    public async Task<int> EnviarAsync(Alerta alerta, IEnumerable<string> correosUsuarios, CancellationToken ct = default)
     {
         if (!Configurado)
-            return;
+            return 0;
+
+        var destinatarios = CombinarDestinatarios(correosUsuarios, opciones.ListaDestinatarios);
+        if (destinatarios.Count == 0)
+            return 0;
 
         var titulo = WebUtility.HtmlEncode(alerta.Titulo);
         var mensaje = WebUtility.HtmlEncode(alerta.Mensaje);
@@ -53,10 +71,16 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
             Html = html,
             PlainText = $"{alerta.Titulo}\n\n{alerta.Mensaje}\n\n{fecha}"
         };
-        var destinatarios = new EmailRecipients(opciones.ListaDestinatarios.Select(d => new EmailAddress(d)).ToList());
-        var correo = new EmailMessage(opciones.Remitente, destinatarios, contenido);
 
-        // Started: no se espera a que el correo se entregue, solo a que ACS lo acepte
-        await _cliente.Value.SendAsync(WaitUntil.Started, correo, ct);
+        foreach (var grupo in destinatarios.Chunk(MaxDestinatariosPorCorreo))
+        {
+            // Todos en BCC: ningún usuario ve el correo de los demás
+            var bcc = grupo.Select(d => new EmailAddress(d)).ToList();
+            var correo = new EmailMessage(opciones.Remitente, new EmailRecipients(to: [], cc: [], bcc: bcc), contenido);
+
+            // Started: no se espera a que el correo se entregue, solo a que ACS lo acepte
+            await _cliente.Value.SendAsync(WaitUntil.Started, correo, ct);
+        }
+        return destinatarios.Count;
     }
 }
