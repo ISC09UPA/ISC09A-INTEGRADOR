@@ -1,0 +1,23 @@
+# Arranca main.py al encender la Raspberry y lo reinicia si se cae.
+# Lo instala servicio/instalar.sh (reemplaza __USUARIO__ y __CARPETA__).
+[Unit]
+Description=Invernadero inteligente (riego, sensores e IoT Hub)
+Wants=network-online.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=__USUARIO__
+SupplementaryGroups=gpio i2c video
+WorkingDirectory=__CARPETA__
+ExecStart=__CARPETA__/.venv/bin/python -u main.py
+# SIGINT = Ctrl+C: main.py entra a su "finally" y apaga bomba, ventilador y LEDs
+KillSignal=SIGINT
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=10
+StandardInput=null
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
