@@ -62,6 +62,12 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("AzureSpeech").Ge
     ?? new AzureSpeechOpciones());
 builder.Services.AddHttpClient<ITranscriptorVoz, AzureSpeechTranscriptor>(c => c.Timeout = TimeSpan.FromSeconds(60));
 
+// Azure Maps (viveros cercanos y teselas del mapa): app setting AzureMaps__Key.
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMaps").Get<AzureMapsOpciones>()
+    ?? new AzureMapsOpciones());
+builder.Services.AddHttpClient<IViverosService, AzureMapsViveros>(c => c.Timeout = TimeSpan.FromSeconds(20));
+
 builder.Services.AddInfrastructure(
     connectionString ?? "Data Source=invernadero.db",
     usarSqlServer);

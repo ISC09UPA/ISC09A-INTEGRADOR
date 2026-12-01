@@ -559,7 +559,12 @@ export default function Camara() {
                     </Pressable>
 
                     <Pressable
-                      onPress={() => router.push('/vivero-mapa')}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/vivero-mapa',
+                          params: { especie: resultado.especie },
+                        })
+                      }
                       className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-xl bg-surface-container py-2.5"
                       accessibilityRole="button"
                     >

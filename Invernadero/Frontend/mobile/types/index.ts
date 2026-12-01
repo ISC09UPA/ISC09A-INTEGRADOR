@@ -152,16 +152,16 @@ export interface EscaneoPlanta {
   ubicacionCompra?: string;
 }
 
+/** Vivero real cercano (Azure Maps, GET /api/Viveros). */
 export interface Vivero {
   id: string;
   nombre: string;
+  direccion?: string | null;
+  telefono?: string | null;
   latitud: number;
   longitud: number;
   distanciaKm: number;
-  especialidades: string[];
-  precioMedio: number;
-  abierto: boolean;
-  horario: string;
+  categorias: string[];
 }
 
 export interface Umbrales {

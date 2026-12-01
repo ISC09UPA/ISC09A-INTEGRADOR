@@ -7,7 +7,6 @@ import {
   REGLAS_SEMILLA,
   UMBRALES_SEMILLA,
   USUARIOS_SEMILLA,
-  VIVEROS_SEMILLA,
 } from '@/mocks/datos';
 
 import type {
@@ -16,7 +15,6 @@ import type {
   Regla,
   Umbrales,
   Usuario,
-  Vivero,
 } from '../types';
 
 // Nueva versión para cargar las semillas y estructura actualizadas.
@@ -28,7 +26,6 @@ interface EstadoBd {
   umbrales: Umbrales;
   usuarios: Usuario[];
   escaneos: EscaneoPlanta[];
-  viveros: Vivero[];
   /** Contraseñas de cuentas registradas (usuarioId -> contraseña). Mock local. */
   claves: Record<string, string>;
 }
@@ -46,7 +43,6 @@ function estadoSemilla(): EstadoBd {
     umbrales: { ...UMBRALES_SEMILLA },
     usuarios: [...USUARIOS_SEMILLA],
     escaneos: structuredClone(ESCANEOS_SEMILLA) as EscaneoPlanta[],
-    viveros: [...VIVEROS_SEMILLA],
     claves: {},
   };
 }
@@ -96,10 +92,6 @@ function fusionarGuardado(base: EstadoBd, bruto: string): EstadoBd {
 
   if (Array.isArray(guardado.escaneos)) {
     resultado.escaneos = guardado.escaneos.filter(conId) as EscaneoPlanta[];
-  }
-
-  if (Array.isArray(guardado.viveros)) {
-    resultado.viveros = guardado.viveros.filter(conId) as Vivero[];
   }
 
   if (Array.isArray(guardado.usuarios)) {

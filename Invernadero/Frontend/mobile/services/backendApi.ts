@@ -4,6 +4,9 @@ export const backendApiEnabled = Boolean(configuredBaseUrl);
 
 const baseUrl = configuredBaseUrl?.replace(/\/+$/, '');
 
+/** URL base de la API (sin / final), o undefined si no está configurada. */
+export const urlBaseApi = baseUrl;
+
 const TIMEOUT_CONSULTA_MS = 15_000;
 const TIMEOUT_SUBIDA_MS = 60_000;
 

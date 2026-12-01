@@ -1,4 +1,4 @@
-import { EscaneoPlanta, EventoTimeline, Planta, Regla, Umbrales, Usuario, Vivero } from "../../types";
+import { EscaneoPlanta, EventoTimeline, Planta, Regla, Umbrales, Usuario } from "../../types";
 
 
 
@@ -303,41 +303,3 @@ export const ESCANEOS_SEMILLA: EscaneoPlanta[] = [
 ];
 
 export const IMG_VISTA_VIVA = IMG.basilVivo;
-
-export const VIVEROS_SEMILLA: Vivero[] = [
-  {
-    id: 'v-1',
-    nombre: 'Vivero La Cosecha',
-    latitud: 19.4326 + 0.012,
-    longitud: -99.1332 + 0.009,
-    distanciaKm: 1.4,
-    especialidades: ['Aromáticas', 'Hortalizas', 'Semillas'],
-    precioMedio: 45,
-    abierto: true,
-    horario: '08:00 - 18:00',
-  },
-  {
-    id: 'v-2',
-    nombre: 'Mesa Grow & Bonsái',
-    latitud: 19.4326 - 0.015,
-    longitud: -99.1332 + 0.018,
-    distanciaKm: 2.6,
-    especialidades: ['Aromáticas', 'Ornamentales'],
-    precioMedio: 60,
-    abierto: true,
-    horario: '09:00 - 19:00',
-  },
-  {
-    id: 'v-3',
-    nombre: 'Vivero Hortícola Central',
-    latitud: 19.4326 + 0.024,
-    longitud: -99.1332 - 0.011,
-    distanciaKm: 3.3,
-    especialidades: ['Hortalizas', 'Insumos de riego', 'Sustratos'],
-    precioMedio: 38,
-    abierto: false,
-    horario: '07:00 - 17:00',
-  },
-];
-
-export const UBICACION_USUARIO_MOCK = { latitud: 19.4326, longitud: -99.1332 };
