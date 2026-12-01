@@ -9,8 +9,13 @@ namespace InvernaderoInteligente.Infrastructure.Services;
 public class RiegoService : IRiegoService
 {
     private readonly IRiegoDao _dao;
+    private readonly IAlertaService _alertas;
 
-    public RiegoService(IRiegoDao dao) => _dao = dao;
+    public RiegoService(IRiegoDao dao, IAlertaService alertas)
+    {
+        _dao = dao;
+        _alertas = alertas;
+    }
 
     public async Task<RiegoDto> CrearAsync(CrearRiegoDto dto, CancellationToken ct = default)
     {
@@ -26,6 +31,9 @@ public class RiegoService : IRiegoService
             throw new RegistroDuplicadoException(MensajeDuplicado(riego));
 
         await _dao.AgregarAsync(riego, ct);
+
+        // Reglas de alertas (sin agua, humedad baja, temperatura alta, riego realizado)
+        await _alertas.EvaluarRiegoAsync(riego, ct);
 
         return riego.ToDto();
     }

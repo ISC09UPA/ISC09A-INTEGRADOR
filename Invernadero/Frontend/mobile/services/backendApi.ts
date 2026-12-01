@@ -95,6 +95,9 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
     throw new BackendApiError(await detalleDeError(response), response.status);
   }
 
+  // 204 No Content: no hay cuerpo que leer
+  if (response.status === 204) return undefined as T;
+
   try {
     return (await response.json()) as T;
   } catch {

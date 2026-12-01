@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import * as authService from '../services/authService';
+import { desregistrarPush } from '../services/notificacionesServices';
 import type { Usuario } from '../types';
 
 // Store de sesión (Zustand). La persistencia real vive en SecureStore a
@@ -39,6 +40,8 @@ export const useSesion = create<EstadoSesion>((set) => ({
   },
 
   cerrarSesion: async () => {
+    // El teléfono deja de recibir las alertas del invernadero
+    await desregistrarPush();
     await authService.cerrarSesion();
     set({ usuario: null });
   },

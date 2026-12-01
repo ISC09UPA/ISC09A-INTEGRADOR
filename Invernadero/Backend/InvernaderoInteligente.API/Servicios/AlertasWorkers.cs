@@ -1,0 +1,101 @@
+using InvernaderoInteligente.Application.Interfaces;
+using InvernaderoInteligente.Infrastructure.Data;
+using InvernaderoInteligente.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace InvernaderoInteligente.API.Servicios;
+
+/// <summary>Saca alertas de la cola y las manda por push y correo (fuera de la petición HTTP).</summary>
+public sealed class EnvioAlertasWorker(
+    ColaAlertas cola,
+    IServiceScopeFactory scopes,
+    ILogger<EnvioAlertasWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        await foreach (var id in cola.Lector.ReadAllAsync(ct))
+        {
+            try
+            {
+                await EnviarAsync(id, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "No se pudo notificar la alerta {Id}", id);
+            }
+        }
+    }
+
+    private async Task EnviarAsync(int id, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<InvernaderoDbContext>();
+        var push = scope.ServiceProvider.GetRequiredService<INotificadorPush>();
+        var correo = scope.ServiceProvider.GetRequiredService<INotificadorCorreo>();
+
+        var alerta = await db.Alertas.FindAsync([id], ct);
+        if (alerta is null)
+            return;
+
+        var tokens = await db.DispositivosPush.Where(d => d.Activo).Select(d => d.Token).ToListAsync(ct);
+        if (tokens.Count > 0)
+        {
+            try
+            {
+                var invalidos = await push.EnviarAsync(alerta, tokens, ct);
+                alerta.PushEnviado = true;
+                if (invalidos.Count > 0)
+                    await db.DispositivosPush.Where(d => invalidos.Contains(d.Token))
+                        .ExecuteUpdateAsync(s => s.SetProperty(d => d.Activo, false), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Falló el push de la alerta {Id}", id);
+            }
+        }
+
+        // Correo solo para lo importante (no para "riego realizado")
+        if (alerta.Nivel != "info" && correo.Configurado)
+        {
+            try
+            {
+                await correo.EnviarAsync(alerta, ct);
+                alerta.CorreoEnviado = true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Falló el correo de la alerta {Id}", id);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>Cada minuto revisa si la Raspberry dejó de mandar datos (requiere "Always On" en App Service).</summary>
+public sealed class RevisionSinDatosWorker(
+    IServiceScopeFactory scopes,
+    ILogger<RevisionSinDatosWorker> logger) : BackgroundService
+{
+    private static readonly TimeSpan Periodo = TimeSpan.FromMinutes(1);
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var temporizador = new PeriodicTimer(Periodo);
+        while (await temporizador.WaitForNextTickAsync(ct))
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<IAlertaService>().RevisarSinDatosAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Falló la revisión de 'Raspberry sin datos'");
+            }
+        }
+    }
+}

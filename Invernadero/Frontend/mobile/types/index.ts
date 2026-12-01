@@ -177,6 +177,7 @@ export interface Umbrales {
 export type TipoNotificacion =
   | 'deposito_vacio'
   | 'estres_hidrico'
+  | 'temperatura_alta'
   | 'enfermedad_detectada'
   | 'riego_realizado'
   | 'dispositivo_desconectado';

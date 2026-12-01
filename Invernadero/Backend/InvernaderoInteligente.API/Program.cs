@@ -1,3 +1,4 @@
+using InvernaderoInteligente.API.Servicios;
 using InvernaderoInteligente.API.Middleware;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
@@ -71,6 +72,17 @@ builder.Services.AddHttpClient<IViverosService, AzureMapsViveros>(c => c.Timeout
 builder.Services.AddInfrastructure(
     connectionString ?? "Data Source=invernadero.db",
     usarSqlServer);
+
+// Alertas: reglas al guardar lecturas/riegos, push (Expo) y correo (Azure Communication Services).
+// App settings AcsEmail__ConnectionString, AcsEmail__Remitente, AcsEmail__Destinatarios y opcionales Alertas__*.
+builder.Services.AddSingleton(builder.Configuration.GetSection("Alertas").Get<AlertaOpciones>() ?? new AlertaOpciones());
+builder.Services.AddSingleton(builder.Configuration.GetSection("AcsEmail").Get<AcsEmailOpciones>() ?? new AcsEmailOpciones());
+builder.Services.AddSingleton<INotificadorCorreo, AcsCorreoNotificador>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("ExpoPush").Get<ExpoPushOpciones>() ?? new ExpoPushOpciones());
+builder.Services.AddHttpClient<INotificadorPush, ExpoPushNotificador>(c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<ColaAlertas>();
+builder.Services.AddHostedService<EnvioAlertasWorker>();
+builder.Services.AddHostedService<RevisionSinDatosWorker>();
 
 var app = builder.Build();
 

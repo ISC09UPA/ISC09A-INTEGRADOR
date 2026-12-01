@@ -1,5 +1,4 @@
-import { Confirmar } from '@/components/Confirmar';
-import { Vacio } from '@/components/ui/Estados';
+import { ErrorConReintento, Vacio } from '@/components/ui/Estados';
 import { notificacionesService } from '@/services';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,8 +14,8 @@ import { useTema } from '@/hooks/useTema';
 
 type NombreIcono = ComponentProps<typeof MaterialIcons>['name'];
 
-// Notificaciones de ejemplo que trae el servicio: no llevan la etiqueta "(demo)".
-const IDS_SEMILLA = new Set(['n-seed-1', 'n-seed-2', 'n-seed-3']);
+/** Respaldo por si el push no llega: la lista se vuelve a pedir cada 15 s. */
+const INTERVALO_ALERTAS_MS = 15_000;
 
 export default function Notificaciones() {
   const tema = useTema();
@@ -35,6 +34,11 @@ export default function Notificaciones() {
       icono: 'water-drop',
       fondo: tema.secondaryContainer,
       color: tema.onSecondaryContainer,
+    },
+    temperatura_alta: {
+      icono: 'device-thermostat',
+      fondo: tema.tertiaryContainer,
+      color: tema.onTertiaryContainer,
     },
     enfermedad_detectada: {
       icono: 'bug-report',
@@ -61,11 +65,11 @@ export default function Notificaciones() {
   const lista = useQuery({
     queryKey: ['notificaciones'],
     queryFn: notificacionesService.listarNotificaciones,
+    refetchInterval: INTERVALO_ALERTAS_MS,
   });
 
   // null = todavía consultando el permiso (evita mostrar "pendiente" por un instante).
   const [permiso, setPermiso] = useState<notificacionesService.EstadoPermisos | null>(null);
-  const [probarVisible, setProbarVisible] = useState(false);
 
   // Consulta el permiso al abrir y cada vez que se vuelve a la app
   // (p. ej. tras activarlo desde los ajustes del sistema).
@@ -92,6 +96,8 @@ export default function Notificaciones() {
 
       if (estado === 'granted') {
         hapticoExito();
+        // Con el permiso ya concedido se registra el teléfono para recibir los push
+        void notificacionesService.registrarPush(usuario?.email);
       }
 
       void consultas.invalidateQueries({ queryKey: ['notificaciones'] });
@@ -190,7 +196,7 @@ export default function Notificaciones() {
                       ? 'Recibirás avisos demo: depósito vacío, estrés hídrico, enfermedad, riego y desconexión.'
                       : denegado
                         ? 'Los permisos están bloqueados. Actívalos desde los ajustes del sistema.'
-                        : 'Activa los permisos para recibir las notificaciones locales de demostración en este dispositivo.'}
+                        : 'Activa los permisos para recibir las alertas del invernadero (sin agua, temperatura, riegos…).'}
                   </Text>
                 </View>
 
@@ -215,29 +221,14 @@ export default function Notificaciones() {
           </View>
         )}
 
-        {/* Acciones demo */}
+        {/* Acciones */}
         <View className="flex-row gap-2 px-gutter-mobile pb-2">
           <Pressable
             onPress={() => {
               hapticoToque();
-              setProbarVisible(true);
-            }}
-            className="min-h-[44px] flex-1 items-center justify-center rounded-xl bg-secondary py-2.5"
-            accessibilityRole="button"
-            accessibilityLabel="Probar notificación local"
-          >
-            <Text className="text-label-md font-semibold text-on-secondary">
-              Probar demo
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              hapticoToque();
-              notificacionesService.marcarTodasLeidas();
-              void consultas.invalidateQueries({
-                queryKey: ['notificaciones'],
-              });
+              void notificacionesService
+                .marcarTodasLeidas()
+                .finally(() => consultas.invalidateQueries({ queryKey: ['notificaciones'] }));
             }}
             className="min-h-[44px] flex-1 items-center justify-center rounded-xl bg-surface-container py-2.5"
             accessibilityRole="button"
@@ -251,10 +242,15 @@ export default function Notificaciones() {
 
         {/* Lista */}
         <View className="gap-2 px-gutter-mobile">
-          {lista.isLoading ? (
+          {lista.isError ? (
+            <ErrorConReintento
+              mensaje={lista.error instanceof Error ? lista.error.message : 'No se pudieron cargar las alertas.'}
+              intentarDeNuevo={() => void lista.refetch()}
+            />
+          ) : lista.isLoading ? (
             <Vacio
-              titulo="Cargando demo…"
-              descripcion="Sincronizando historial de notificaciones."
+              titulo="Cargando alertas…"
+              descripcion="Consultando las alertas del invernadero."
             />
           ) : (lista.data ?? []).length === 0 ? (
             <Vacio
@@ -264,17 +260,16 @@ export default function Notificaciones() {
           ) : (
             lista.data?.map((n) => {
               const meta = ICONO_TIPO[n.tipo];
-              const semilla = IDS_SEMILLA.has(n.id);
 
               return (
                 <Pressable
                   key={n.id}
                   onPress={() => {
                     hapticoToque();
-                    notificacionesService.marcarLeida(n.id);
-                    void consultas.invalidateQueries({
-                      queryKey: ['notificaciones'],
-                    });
+                    if (n.leida) return;
+                    void notificacionesService
+                      .marcarLeida(n.id)
+                      .finally(() => consultas.invalidateQueries({ queryKey: ['notificaciones'] }));
                   }}
                   className={`flex-row items-start gap-2 rounded-xl bg-surface-container-lowest p-3 shadow-sm ${
                     n.leida ? '' : 'border-l-4 border-l-primary'
@@ -295,7 +290,7 @@ export default function Notificaciones() {
 
                   <View className="flex-1">
                     <Text className="text-title-sm text-on-surface">
-                      {semilla ? n.titulo : `${n.titulo} (demo)`}
+                      {n.titulo}
                     </Text>
 
                     <Text className="text-body-sm text-on-surface-variant">
@@ -317,29 +312,6 @@ export default function Notificaciones() {
         </View>
       </ScrollView>
 
-      {/* Confirmación de notificación demo */}
-      <Confirmar
-        visible={probarVisible}
-        titulo="Probar notificación"
-        descripcion="Se enviará una notificación local de demostración (riego realizado) al sistema."
-        textoConfirmar="Enviar"
-        onCancelar={() => setProbarVisible(false)}
-        onConfirmar={() => {
-          setProbarVisible(false);
-
-          void notificacionesService.enviarLocal(
-            'riego_realizado',
-            'Riego realizado (demo)',
-            'Bomba GPIO 17 suministró 180 mL en Albahaca #1 (notificación de prueba).'
-          );
-
-          hapticoExito();
-
-          void consultas.invalidateQueries({
-            queryKey: ['notificaciones'],
-          });
-        }}
-      />
     </View>
   );
 }

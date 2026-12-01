@@ -9,8 +9,13 @@ namespace InvernaderoInteligente.Infrastructure.Services;
 public class LecturaService : ILecturaService
 {
     private readonly ILecturaDao _dao;
+    private readonly IAlertaService _alertas;
 
-    public LecturaService(ILecturaDao dao) => _dao = dao;
+    public LecturaService(ILecturaDao dao, IAlertaService alertas)
+    {
+        _dao = dao;
+        _alertas = alertas;
+    }
 
     public async Task<LecturaDto> CrearAsync(CrearLecturaDto dto, CancellationToken ct = default)
     {
@@ -22,6 +27,9 @@ public class LecturaService : ILecturaService
             throw new RegistroDuplicadoException(MensajeDuplicado(lectura));
 
         await _dao.AgregarAsync(lectura, ct);
+
+        // Reglas de alertas (sin agua, humedad baja, temperatura alta, riego realizado)
+        await _alertas.EvaluarLecturaAsync(lectura, ct);
 
         return lectura.ToDto();
     }
