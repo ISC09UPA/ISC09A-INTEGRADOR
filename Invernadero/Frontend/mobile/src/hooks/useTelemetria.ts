@@ -71,3 +71,31 @@ export function useActuador() {
     },
   });
 }
+
+export function useMediciones() {
+  return useQuery({
+    queryKey: ['mediciones'],
+    queryFn: telemetriaService.listarMediciones,
+    enabled: backendApiEnabled,
+  });
+}
+
+export function useRegistrarMedicion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: telemetriaService.registrarMedicion,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['mediciones'] });
+      qc.invalidateQueries({ queryKey: ['prediccion'] });
+    },
+  });
+}
+
+/** Manda a la Raspberry el umbral de humedad sugerido por el modelo. */
+export function useAplicarUmbral() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: telemetriaService.aplicarUmbral,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['dispositivo'] }),
+  });
+}

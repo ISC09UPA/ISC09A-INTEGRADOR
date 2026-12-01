@@ -69,6 +69,9 @@ export interface EstadoDispositivo {
   /** true si la Raspberry contestó el comando "estado" (si no, bomba/ventilador son desconocidos). */
   respondeComandos?: boolean;
   sinAgua?: boolean;
+  /** Humedad mínima / objetivo con que riega ahora la Raspberry. */
+  humedadMinima?: number;
+  humedadObjetivo?: number;
 }
 
 export type TendenciaCrecimiento = 'creciente' | 'estable' | 'decreciente';

@@ -2,6 +2,7 @@ import sys
 import threading
 import time
 
+import ajustes
 import config
 from actuadores.bomba import Bomba
 from actuadores.indicadores import Indicadores
@@ -20,7 +21,10 @@ PERIODO_CONTROL_S = 0.5
 PERIODO_REPORTE_S = 1
 
 
-# Decide cuándo encender y apagar la bomba
+# Decide cuándo encender y apagar la bomba.
+# Una sesión de riego automático son varios pulsos de TIEMPO_MAX_BOMBA_S con una pausa de
+# ESPERA_ENTRE_PULSOS_S (para que el agua llegue al sensor) hasta llegar a HUMEDAD_OBJETIVO
+# o a MAX_PULSOS_RIEGO. El riego manual es un solo pulso.
 class ControlRiego:
     # Guarda los dispositivos y el estado del riego
     def __init__(self, bomba, caudalimetro, indicadores, db):
@@ -31,46 +35,63 @@ class ControlRiego:
         self.riego_manual = False
         self.automatico = True         # False = no riega solo (desde la app: modo_auto)
         self._detener = False          # la app pidió detener el riego en curso
-        self._inicio_riego = 0.0
+        self._en_sesion = False
+        self._pulsos = 0
+        self._inicio_pulso = 0.0
+        self._fin_pulso = 0.0
+        self._tiempo_bomba = 0.0       # segundos de bomba encendida en la sesión
         self._inicio_fecha = ""
         self._humedad_inicio = None
         self._fin_ultimo_riego = None  # None = todavía no ha regado
         self._pulsos_inicio = 0
+        ajustes.cargar()               # umbral que mandó la app (riego adaptativo)
+
+    # True mientras haya una sesión de riego (bomba encendida o en pausa entre pulsos)
+    @property
+    def regando(self):
+        return self._en_sesion
 
     # Pide un riego manual (desde la terminal o la app)
     def solicitar_riego_manual(self):
-        if not self.bomba.encendida:
+        if not self._en_sesion:
             self.riego_manual = True
 
     # Pide detener el riego en curso (desde la app)
     def solicitar_detener(self):
-        self.riego_manual = False
-        if self.bomba.encendida:
+        if self._en_sesion:
             self._detener = True
+        else:
+            self.riego_manual = False
 
     # Revisa las condiciones y enciende o apaga la bomba
     def actualizar(self, humedad, sin_agua):
         ahora = time.monotonic()
-        # Si está regando, ver si ya debe parar
-        if self.bomba.encendida:
-            tiempo_agotado = ahora - self._inicio_riego >= config.TIEMPO_MAX_BOMBA_S
-            listo = (not self.riego_manual and humedad is not None
-                     and humedad >= config.HUMEDAD_OBJETIVO)
+        llego = humedad is not None and humedad >= config.HUMEDAD_OBJETIVO
+        if self._en_sesion:
             if self._detener:
-                self._apagar(ahora, humedad, "detenido")
+                self._terminar(ahora, humedad, "detenido")
             elif sin_agua:
-                self._apagar(ahora, humedad, "sin_agua")
-            elif tiempo_agotado:
-                self._apagar(ahora, humedad, "tiempo_maximo")
-            elif listo:
-                self._apagar(ahora, humedad, "humedad_objetivo")
+                self._terminar(ahora, humedad, "sin_agua")
+            elif self.bomba.encendida:
+                if not self.riego_manual and llego:
+                    self._terminar(ahora, humedad, "humedad_objetivo")
+                elif ahora - self._inicio_pulso >= config.TIEMPO_MAX_BOMBA_S:
+                    self._fin_de_pulso(ahora, humedad)
+            # En pausa entre pulsos
+            elif llego:
+                self._terminar(ahora, humedad, "humedad_objetivo")
+            elif humedad is None:
+                print("!! Sin lectura de humedad: se termina la sesión de riego")
+                self._terminar(ahora, humedad, "detenido")
+            elif ahora - self._fin_pulso >= config.ESPERA_ENTRE_PULSOS_S:
+                self._pulso(ahora)
         # Si no está regando y hay agua, ver si debe empezar
         elif not sin_agua:
             espera_cumplida = (self._fin_ultimo_riego is None
                                or ahora - self._fin_ultimo_riego >= config.ESPERA_ENTRE_RIEGOS_S)
             seco = humedad is not None and humedad < config.HUMEDAD_MINIMA
             if self.riego_manual or (self.automatico and seco and espera_cumplida):
-                self._encender(ahora, humedad)
+                self._iniciar(ahora, humedad)
         # Sin agua no se puede hacer el riego manual
         elif self.riego_manual:
             print("!! Riego manual cancelado: no hay agua")
@@ -78,28 +99,50 @@ class ControlRiego:
 
     # Apaga la bomba al cerrar el programa
     def detener(self, humedad=None):
-        if self.bomba.encendida:
-            self._apagar(time.monotonic(), humedad, "detenido")
+        if self._en_sesion:
+            self._terminar(time.monotonic(), humedad, "detenido")
 
-    # Enciende la bomba y anota cuándo empezó el riego
-    def _encender(self, ahora, humedad):
-        self.bomba.encender()
-        self.indicadores.regando.on()
-        self._inicio_riego = ahora
+    # Empieza una sesión de riego con el primer pulso
+    def _iniciar(self, ahora, humedad):
+        self._en_sesion = True
+        self._pulsos = 0
+        self._tiempo_bomba = 0.0
         self._inicio_fecha = fecha_actual()
         self._humedad_inicio = humedad
         self._pulsos_inicio = self.caudalimetro.pulsos
-        print(">> Riego MANUAL iniciado" if self.riego_manual else ">> Riego automatico iniciado")
+        self.indicadores.regando.on()
+        print(">> Riego MANUAL iniciado" if self.riego_manual else
+              f">> Riego automatico iniciado (humedad {humedad}% < {config.HUMEDAD_MINIMA}%)")
+        self._pulso(ahora)
 
-    # Apaga la bomba, calcula el agua usada y guarda el riego
-    def _apagar(self, ahora, humedad, motivo):
+    # Enciende la bomba un pulso
+    def _pulso(self, ahora):
+        self._pulsos += 1
+        self._inicio_pulso = ahora
+        self.bomba.encender()
+        if not self.riego_manual:
+            print(f">> Pulso {self._pulsos}/{config.MAX_PULSOS_RIEGO}")
+
+    # Apaga la bomba al terminar un pulso y decide si sigue la sesión
+    def _fin_de_pulso(self, ahora, humedad):
         self.bomba.apagar()
+        self._tiempo_bomba += ahora - self._inicio_pulso
+        self._fin_pulso = ahora
+        if self.riego_manual or self._pulsos >= config.MAX_PULSOS_RIEGO:
+            self._terminar(ahora, humedad, "tiempo_maximo")
+
+    # Termina la sesión: apaga la bomba, calcula el agua usada y guarda el riego
+    def _terminar(self, ahora, humedad, motivo):
+        if self.bomba.encendida:
+            self.bomba.apagar()
+            self._tiempo_bomba += ahora - self._inicio_pulso
         self.indicadores.regando.off()
+        self._en_sesion = False
         self._fin_ultimo_riego = ahora
-        duracion = ahora - self._inicio_riego
         agua_ml = self.caudalimetro.mililitros(self.caudalimetro.pulsos - self._pulsos_inicio)
-        print(f">> Riego terminado ({motivo}). Duracion: {duracion:.1f} s, agua: {agua_ml:.1f} mL")
-        self.db.guardar_riego(self._inicio_fecha, duracion, agua_ml, self.riego_manual, motivo,
+        print(f">> Riego terminado ({motivo}). Pulsos: {self._pulsos}, bomba: {self._tiempo_bomba:.1f} s,"
+              f" agua: {agua_ml:.1f} mL")
+        self.db.guardar_riego(self._inicio_fecha, self._tiempo_bomba, agua_ml, self.riego_manual, motivo,
                               self._humedad_inicio, humedad)
         self.riego_manual = False
         self._detener = False
@@ -141,6 +184,8 @@ def main():
     # Atiende un comando de la app; corre en el hilo de la nube, por eso solo cambia banderas
     def atender_comando(nombre, datos):
         if nombre == "regar":
+            if control.regando:
+                return 409, {"ok": False, "mensaje": "Ya hay un riego en curso"}
             if estado.get("sinAgua"):
                 return 409, {"ok": False, "mensaje": "No hay agua en el depósito"}
             control.solicitar_riego_manual()
@@ -162,8 +207,17 @@ def main():
             control.solicitar_detener()
             ventilador_forzado[0] = False
             return 200, {"ok": True, "mensaje": "Paro de emergencia: bomba y ventilador apagados"}
+        if nombre == "umbral":
+            try:
+                minima, objetivo = ajustes.cambiar_umbral(datos.get("humedadMinima"))
+            except (TypeError, ValueError) as e:
+                return 400, {"ok": False, "mensaje": f"Umbral inválido: {e}"}
+            print(f">> Umbral cambiado desde la app: riega abajo de {minima:.0f} % hasta {objetivo:.0f} %")
+            return 200, {"ok": True, "humedadMinima": minima, "humedadObjetivo": objetivo,
+                         "mensaje": f"Riego automático abajo de {minima:.0f} % (hasta {objetivo:.0f} %)"}
         if nombre == "estado":
-            return 200, {"ok": True, **estado}
+            return 200, {"ok": True, **estado, "humedadMinima": config.HUMEDAD_MINIMA,
+                         "humedadObjetivo": config.HUMEDAD_OBJETIVO}
         return 404, {"ok": False, "mensaje": f"Comando desconocido: {nombre}"}
 
     nube = EnlaceNube(atender_comando)

@@ -30,6 +30,7 @@ public sealed class AzureMlPrediccionService(
     ILogger<AzureMlPrediccionService> logger) : IPrediccionService
 {
     private const int DiasDeHistorial = 10;
+    private const int DiasRealesMinimos = 8;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public bool Configurado =>
@@ -41,14 +42,15 @@ public sealed class AzureMlPrediccionService(
             throw new ServicioIaNoDisponibleException(
                 "El modelo de Azure ML no está configurado en el servidor (faltan AzureMl__ScoringUri y AzureMl__Key).");
 
-        var desde = DateTime.UtcNow.AddDays(-DiasDeHistorial);
+        var ahora = DateTime.UtcNow;
+        var desde = ahora.AddDays(-DiasDeHistorial);
 
         var consultaLecturas = db.Lecturas.AsNoTracking().Where(l => l.FechaHora >= desde);
         if (dto.InvernaderoId is not null)
             consultaLecturas = consultaLecturas.Where(l => l.InvernaderoId == dto.InvernaderoId);
 
         // Promedio por hora y tipo: el modelo trabaja en horas y así la petición queda chica
-        var porHora = await consultaLecturas
+        var porHoraBd = await consultaLecturas
             .GroupBy(l => new { l.Tipo, l.FechaHora.Year, l.FechaHora.Month, l.FechaHora.Day, l.FechaHora.Hour })
             .Select(g => new
             {
@@ -56,40 +58,75 @@ public sealed class AzureMlPrediccionService(
                 Valor = g.Average(x => x.Valor)
             })
             .ToListAsync(ct);
+        var lecturas = porHoraBd
+            .Select(l => new DatosDemoPrediccion.Lectura(
+                l.Tipo, l.Valor, new DateTime(l.Year, l.Month, l.Day, l.Hour, 0, 0, DateTimeKind.Utc)))
+            .ToList();
 
         var consultaRiegos = db.Riegos.AsNoTracking().Where(r => r.FechaHoraInicio >= desde);
         if (dto.InvernaderoId is not null)
             consultaRiegos = consultaRiegos.Where(r => r.InvernaderoId == dto.InvernaderoId);
-        var riegos = await consultaRiegos
-            .OrderBy(r => r.FechaHoraInicio)
-            .Select(r => new { r.FechaHoraInicio, r.VolumenMl })
-            .ToListAsync(ct);
+        var riegos = (await consultaRiegos
+                .OrderBy(r => r.FechaHoraInicio)
+                .Select(r => new { r.FechaHoraInicio, r.VolumenMl })
+                .ToListAsync(ct))
+            .Select(r => new DatosDemoPrediccion.RiegoDemo(
+                DateTime.SpecifyKind(r.FechaHoraInicio, DateTimeKind.Utc), r.VolumenMl ?? 0))
+            .ToList();
 
-        if (porHora.Count == 0)
-            throw new DatosInsuficientesException(
-                $"No hay lecturas de los últimos {DiasDeHistorial} días para predecir.");
+        // Mediciones: las que manda la app o, si no manda, las guardadas en la base
+        var mediciones = dto.Mediciones
+            .Where(m => m.Fecha is not null && m.AlturaCm is not null && m.Hojas is not null)
+            .Select(m => new DatosDemoPrediccion.MedicionDemo(m.Fecha!.Value.Date, m.AlturaCm!.Value, (int)m.Hojas!.Value))
+            .ToList();
+        if (mediciones.Count < 2)
+        {
+            var consultaMediciones = db.Mediciones.AsNoTracking();
+            if (dto.InvernaderoId is not null)
+                consultaMediciones = consultaMediciones.Where(m => m.InvernaderoId == dto.InvernaderoId);
+            mediciones = (await consultaMediciones
+                    .OrderByDescending(m => m.Fecha)
+                    .Take(60)
+                    .ToListAsync(ct))
+                .Select(m => new DatosDemoPrediccion.MedicionDemo(m.Fecha.Date, m.AlturaCm, m.Hojas))
+                .ToList();
+        }
+
+        // Con menos de 8 días de lecturas o menos de 2 mediciones se usa el historial de demostración
+        var diasReales = lecturas.Select(l => l.FechaHora.Date).Distinct().Count();
+        var fechasMedicion = mediciones.Select(m => m.Fecha.Date).Distinct().Count();
+        var fuente = "real";
+        if (diasReales < DiasRealesMinimos || fechasMedicion < 2)
+        {
+            var demo = DatosDemoPrediccion.Obtener(DiasDeHistorial, ahora);
+            if (demo is null)
+                throw new DatosInsuficientesException(
+                    $"Hay {diasReales} día(s) de lecturas y {fechasMedicion} medición(es); se necesitan " +
+                    $"~{DiasRealesMinimos} días y 2 mediciones (y no se encontró el historial de demostración).");
+            logger.LogInformation(
+                "Predicción con datos de demostración: {Dias} días reales, {Mediciones} mediciones", diasReales, fechasMedicion);
+            (lecturas, riegos, mediciones, fuente) = (demo.Lecturas, demo.Riegos, demo.Mediciones, "demostracion");
+        }
 
         var peticion = new
         {
             modo = "historial",
-            lecturas = porHora.Select(l => new
+            lecturas = lecturas.Select(l => new
             {
                 tipo = l.Tipo,
                 valor = Math.Round(l.Valor, 3),
-                fechaHora = new DateTime(l.Year, l.Month, l.Day, l.Hour, 0, 0, DateTimeKind.Utc)
-                    .ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
+                fechaHora = l.FechaHora.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
             }),
             riegos = riegos.Select(r => new
             {
-                fechaHoraInicio = DateTime.SpecifyKind(r.FechaHoraInicio, DateTimeKind.Utc)
-                    .ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
-                volumenMl = r.VolumenMl ?? 0
+                fechaHoraInicio = r.FechaHoraInicio.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                volumenMl = r.VolumenMl
             }),
-            mediciones = dto.Mediciones
+            mediciones = mediciones
                 .OrderBy(m => m.Fecha)
                 .Select(m => new
                 {
-                    fecha = m.Fecha!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    fecha = m.Fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     altura_cm = m.AlturaCm,
                     hojas = m.Hojas
                 })
@@ -134,8 +171,10 @@ public sealed class AzureMlPrediccionService(
 
             var prediccion = raiz.Deserialize<PrediccionDto>(Json)
                 ?? throw new ServicioIaNoDisponibleException("Azure ML devolvió una respuesta vacía.");
-            prediccion.HorasDeDatos = porHora.Select(l => (l.Year, l.Month, l.Day, l.Hour)).Distinct().Count();
+            prediccion.HorasDeDatos = lecturas.Select(l => l.FechaHora).Distinct().Count();
             prediccion.RiegosUsados = riegos.Count;
+            prediccion.Fuente = fuente;
+            prediccion.DiasReales = diasReales;
             return prediccion;
         }
     }
