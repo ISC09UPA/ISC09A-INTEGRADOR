@@ -9,6 +9,7 @@ interface UsuarioApi {
   email: string;
   rol: Rol;
   activo: boolean;
+  recibirAlertas: boolean;
 }
 
 function aUsuario(u: UsuarioApi): Usuario {
@@ -42,4 +43,21 @@ export async function editarRol(usuarioId: string, rol: Rol): Promise<void> {
 
 export async function eliminarUsuario(usuarioId: string): Promise<void> {
   await solicitarApi<void>(`/api/Usuarios/${encodeURIComponent(usuarioId)}`, { method: 'DELETE' });
+}
+
+// Preferencias del usuario de la sesión (cualquier rol).
+
+/** ¿El usuario de la sesión recibe las alertas por correo? (GET /api/Auth/yo) */
+export async function obtenerRecibirAlertas(): Promise<boolean> {
+  const yo = await solicitarApi<UsuarioApi>('/api/Auth/yo');
+  return yo.recibirAlertas;
+}
+
+/** Activa o desactiva las alertas por correo del usuario de la sesión. */
+export async function cambiarRecibirAlertas(recibirAlertas: boolean): Promise<boolean> {
+  const yo = await solicitarApi<UsuarioApi>('/api/Usuarios/yo/alertas', {
+    method: 'PUT',
+    body: JSON.stringify({ recibirAlertas }),
+  });
+  return yo.recibirAlertas;
 }

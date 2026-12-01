@@ -1,10 +1,11 @@
 
 import { Confirmar } from '@/components/Confirmar';
+import { useCambiarRecibirAlertas, useRecibirAlertas } from '@/hooks/useAlertasCorreo';
 import { useDispositivo } from '@/hooks/useTelemetria';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSesion } from '../../store/useSesionStore';
 import { relativo } from '../../utils/formato';
@@ -20,6 +21,8 @@ export default function Perfil() {
   const tema = useTema();
   const { usuario, cerrarSesion } = useSesion();
   const dispositivo = useDispositivo();
+  const recibirAlertas = useRecibirAlertas();
+  const cambiarAlertas = useCambiarRecibirAlertas();
   const insets = useSafeAreaInsets();
   const [cerrar, setCerrar] = useState(false);
 
@@ -105,6 +108,37 @@ export default function Perfil() {
             </View>
 
             <View className={`h-3 w-3 rounded-full ${online ? 'bg-primary' : 'bg-error'}`} />
+          </View>
+
+          {/* Alertas por correo (PUT /api/Usuarios/yo/alertas) */}
+          <View className="mb-2 flex-row items-center justify-between rounded-xl bg-surface-container-lowest p-3 shadow-sm">
+            <View className="flex-1 flex-row items-center gap-2 pr-2">
+              <View className="h-9 w-9 items-center justify-center rounded-xl bg-secondary-container">
+                <MaterialIcons name="email" size={20} color={tema.onSecondaryContainer} />
+              </View>
+
+              <View className="flex-1">
+                <Text className="text-title-sm text-on-surface">Recibir alertas por correo</Text>
+                <Text className="text-body-sm text-on-surface-variant">
+                  {recibirAlertas.isError
+                    ? 'No se pudo leer la preferencia'
+                    : cambiarAlertas.isError
+                      ? 'No se pudo guardar, intenta de nuevo'
+                      : `Sin agua, humedad baja, temperatura alta… a ${usuario?.email ?? 'tu correo'}`}
+                </Text>
+              </View>
+            </View>
+
+            <Switch
+              value={recibirAlertas.data ?? false}
+              onValueChange={(valor) => {
+                hapticoToque();
+                cambiarAlertas.mutate(valor);
+              }}
+              disabled={recibirAlertas.data === undefined || cambiarAlertas.isPending}
+              trackColor={{ false: tema.surfaceContainerHighest, true: tema.primary }}
+              accessibilityLabel="Recibir alertas por correo"
+            />
           </View>
 
           <Link href="/notificaciones" asChild>

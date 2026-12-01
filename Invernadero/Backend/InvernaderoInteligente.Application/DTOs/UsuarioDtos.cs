@@ -18,6 +18,7 @@ public class UsuarioDto
     public string Email { get; set; } = string.Empty;
     public string Rol { get; set; } = string.Empty;
     public bool Activo { get; set; }
+    public bool RecibirAlertas { get; set; }
     public DateTime CreadoEn { get; set; }
 }
 
@@ -57,4 +58,11 @@ public class ActualizarUsuarioDto
 
     [MinLength(8), MaxLength(128)]
     public string? Password { get; set; }
+}
+
+/// <summary>El propio usuario activa o desactiva las alertas por correo.</summary>
+public class PreferenciaAlertasDto
+{
+    [Required]
+    public bool? RecibirAlertas { get; set; }
 }

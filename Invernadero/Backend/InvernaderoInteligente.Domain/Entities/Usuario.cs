@@ -22,5 +22,8 @@ public class Usuario
     public string Rol { get; set; } = "operador";
 
     public bool Activo { get; set; } = true;
+
+    /// <summary>Si recibe por correo las alertas importantes (lo cambia el propio usuario en la app).</summary>
+    public bool RecibirAlertas { get; set; } = true;
     public DateTime CreadoEn { get; set; } = DateTime.UtcNow;
 }

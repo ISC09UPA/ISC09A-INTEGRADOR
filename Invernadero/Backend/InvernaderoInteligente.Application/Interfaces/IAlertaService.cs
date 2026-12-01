@@ -24,8 +24,14 @@ public interface IAlertaService
 /// <summary>Manda una alerta por correo (Azure Communication Services Email).</summary>
 public interface INotificadorCorreo
 {
+    /// <summary>Hay cadena de conexión y remitente (los destinatarios salen de los usuarios).</summary>
     bool Configurado { get; }
-    Task EnviarAsync(Alerta alerta, CancellationToken ct = default);
+
+    /// <summary>
+    /// Manda la alerta a <paramref name="correosUsuarios"/> más los correos fijos de la configuración,
+    /// sin duplicados y en BCC. Devuelve a cuántos se mandó (0 si no hay destinatarios).
+    /// </summary>
+    Task<int> EnviarAsync(Alerta alerta, IEnumerable<string> correosUsuarios, CancellationToken ct = default);
 }
 
 /// <summary>Manda una alerta por push a los teléfonos registrados (Expo Push API).</summary>
