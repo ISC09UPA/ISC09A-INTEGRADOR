@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1067883379819",
+    "project_id": "riego-smart-ia",
+    "storage_bucket": "riego-smart-ia.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067883379819:android:ed157c35a0f6756bdc852e",
+        "android_client_info": {
+          "package_name": "com.riegosmartia.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCc_JZEN7-jfAZL28u9L61iNbi8bEy2pA0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
