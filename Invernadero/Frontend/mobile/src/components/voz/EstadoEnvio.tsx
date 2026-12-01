@@ -4,6 +4,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
+import type { ResultadoVoz } from '@/voz/envio';
 import { formatearDuracion } from '@/voz/formato';
 import type { Grabacion } from '@/voz/tipos';
 import { Transcripcion } from './Transcripcion';
@@ -12,28 +13,39 @@ import { useTema } from '@/hooks/useTema';
 interface Props {
   fase: 'sent' | 'processing';
   grabacion: Grabacion | null;
-  /** El envío sigue siendo simulado (sin backend). Se indica en pantalla. */
+  /** Texto de Azure Speech y lo que hizo la Raspberry (null mientras no hay respuesta). */
+  resultado?: ResultadoVoz | null;
   envioSimulado: boolean;
   transcripcionSimulada: boolean;
-  /**
-   * Respuesta del asistente. Reservado para cuando el backend la entregue;
-   * mientras sea null solo se muestra el estado de espera.
-   */
-  respuesta?: string | null;
   onNueva: () => void;
 }
 
 export function EstadoEnvio({
   fase,
   grabacion,
+  resultado = null,
   envioSimulado,
   transcripcionSimulada,
-  respuesta = null,
   onNueva,
 }: Props) {
   const tema = useTema();
 
   if (fase === 'sent') {
+    const ejecutado = resultado?.ejecutado ?? false;
+    const entendido = resultado?.entendido ?? false;
+    const titulo = ejecutado
+      ? 'Orden ejecutada'
+      : entendido
+        ? 'Se entendió, pero no se ejecutó'
+        : 'No reconocí una orden';
+    const icono = ejecutado ? 'check-circle' : entendido ? 'error-outline' : 'help-outline';
+    const colorIcono = ejecutado ? tema.primary : entendido ? tema.error : tema.tertiary;
+    const fondoIcono = ejecutado
+      ? tema.primaryContainer
+      : entendido
+        ? tema.errorContainer
+        : tema.tertiaryContainer;
+
     return (
       <View style={{ gap: 16 }}>
         <View style={{ alignItems: 'center', gap: 10 }}>
@@ -44,21 +56,35 @@ export function EstadoEnvio({
               borderRadius: 42,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: tema.primaryContainer,
+              backgroundColor: fondoIcono,
             }}
           >
-            <MaterialIcons name="check-circle" size={52} color={tema.primary} />
+            <MaterialIcons name={icono} size={52} color={colorIcono} />
           </View>
-          <Text style={{ fontSize: 22, fontWeight: '600', textAlign: 'center', color: tema.onSurface }}>
-            Audio enviado correctamente
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ fontSize: 22, fontWeight: '600', textAlign: 'center', color: tema.onSurface }}
+          >
+            {titulo}
           </Text>
-          <Chip variante="exito" texto="Enviado" />
+          {resultado?.accion ? <Chip variante={ejecutado ? 'exito' : 'advertencia'} texto={resultado.accion} /> : null}
           {envioSimulado ? (
             <Text style={{ fontSize: 12, textAlign: 'center', color: tema.onSurfaceVariant }}>
               Envío simulado: aún no hay conexión con el backend.
             </Text>
           ) : null}
         </View>
+
+        {resultado?.mensaje ? (
+          <Card tono="bajo" style={{ gap: 6 }}>
+            <Text style={{ fontSize: 12, fontWeight: '600', letterSpacing: 0.5, color: tema.onSurfaceVariant }}>
+              RESPUESTA
+            </Text>
+            <Text style={{ fontSize: 16, lineHeight: 24, color: tema.onSurface }}>{resultado.mensaje}</Text>
+          </Card>
+        ) : null}
+
+        <Transcripcion texto={grabacion?.transcripcion ?? ''} simulada={transcripcionSimulada} />
 
         <Card tono="bajo">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -69,8 +95,6 @@ export function EstadoEnvio({
             </Text>
           </View>
         </Card>
-
-        <Transcripcion texto={grabacion?.transcripcion ?? ''} simulada={transcripcionSimulada} />
 
         {/* Salida del estado "enviado": sin este botón el usuario quedaba atrapado. */}
         <Boton variante="secundario" texto="Nueva grabación" onPress={onNueva} accessibilityRole="button" />
@@ -86,27 +110,9 @@ export function EstadoEnvio({
           Procesando solicitud
         </Text>
         <Text style={{ fontSize: 15, textAlign: 'center', color: tema.onSurfaceVariant }}>
-          Esperando la respuesta del asistente...
+          Transcribiendo con Azure Speech…
         </Text>
       </View>
-
-      {/* Sección preparada para la respuesta del backend. */}
-      {respuesta ? (
-        <Card tono="bajo" style={{ gap: 6 }}>
-          <Text style={{ fontSize: 12, fontWeight: '600', letterSpacing: 0.5, color: tema.onSurfaceVariant }}>
-            RESPUESTA DEL ASISTENTE
-          </Text>
-          <Text style={{ fontSize: 16, lineHeight: 24, color: tema.onSurface }}>{respuesta}</Text>
-        </Card>
-      ) : null}
-
-      <Transcripcion texto={grabacion?.transcripcion ?? ''} simulada={transcripcionSimulada} alturaMaxima={120} />
-
-      {envioSimulado ? (
-        <Text style={{ fontSize: 12, textAlign: 'center', color: tema.onSurfaceVariant }}>
-          Estado simulado: no hay solicitud real en curso mientras no exista el backend.
-        </Text>
-      ) : null}
 
       <Boton variante="secundario" texto="Nueva grabación" onPress={onNueva} accessibilityRole="button" />
     </View>

@@ -10,6 +10,7 @@ public class InvernaderoDbContext : DbContext
     public DbSet<LecturaSensor> Lecturas => Set<LecturaSensor>();
     public DbSet<Riego> Riegos => Set<Riego>();
     public DbSet<Diagnostico> Diagnosticos => Set<Diagnostico>();
+    public DbSet<Medicion> Mediciones => Set<Medicion>();
     public DbSet<Alerta> Alertas => Set<Alerta>();
     public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
 
@@ -37,6 +38,13 @@ public class InvernaderoDbContext : DbContext
             e.ToTable("Diagnosticos");
             e.HasIndex(x => x.FechaHora);
             e.HasIndex(x => x.InvernaderoId);
+        });
+
+        modelBuilder.Entity<Medicion>(e =>
+        {
+            e.ToTable("Mediciones");
+            // Una medición por día y invernadero
+            e.HasIndex(x => new { x.InvernaderoId, x.Fecha }).IsUnique();
         });
 
         modelBuilder.Entity<Alerta>(e =>

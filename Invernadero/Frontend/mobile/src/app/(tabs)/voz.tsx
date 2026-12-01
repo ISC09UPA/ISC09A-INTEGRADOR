@@ -25,6 +25,7 @@ export default function Voz() {
     enviando,
     aviso,
     simulado,
+    resultado,
     confirmarYEnviar,
     eliminarGrabacion,
     nuevaGrabacion,
@@ -68,11 +69,18 @@ export default function Voz() {
               </Text>
             </View>
 
-            <Transcripcion
-              texto={transcripcionParcial}
-              enProgreso
-              simulada={simulado.reconocimiento}
-            />
+            {transcripcionParcial ? (
+              <Transcripcion
+                texto={transcripcionParcial}
+                enProgreso
+                simulada={simulado.reconocimiento}
+              />
+            ) : (
+              <Text style={{ fontSize: 13, textAlign: 'center', color: tema.onSurfaceVariant }}>
+                Di una orden: «riega la planta», «apaga el ventilador», «estado»… Azure Speech la
+                transcribe al enviar.
+              </Text>
+            )}
 
             <View
               style={{
@@ -118,6 +126,7 @@ export default function Voz() {
           <EstadoEnvio
             fase={estado}
             grabacion={grabacion}
+            resultado={resultado}
             envioSimulado={simulado.envio}
             transcripcionSimulada={simulado.reconocimiento}
             onNueva={nuevaGrabacion}

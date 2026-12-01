@@ -3,23 +3,20 @@ import time
 import adafruit_dht
 import board
 
-# Límites del DHT22
-INTERVALO_S = 2       # el DHT22 no acepta más de una lectura cada 2 s
-FALLOS_PARA_ERROR = 3  # el DHT22 falla seguido; solo es error tras 3 fallos seguidos
+# Límites del DHT11
+INTERVALO_S = 2       # el DHT11 no acepta más de una lectura cada 2 s (máx. 1 Hz; 2 s da margen)
+FALLOS_PARA_ERROR = 3  # el DHT11 falla seguido; solo es error tras 3 fallos seguidos
 
 
-# Sensor de temperatura DHT22
+# Sensor de temperatura y humedad del aire DHT11
 class SensorTemperatura:
     # Prepara el sensor en el pin indicado
     def __init__(self, pin_bcm):
         pin = getattr(board, f"D{pin_bcm}")
-        try:
-            self._dht = adafruit_dht.DHT22(pin)  # usa el programa libgpiod_pulsein de Blinka
-        except Exception:
-            # Si ese programa no arranca (p. ej. versión de libgpiod distinta), leer por software
-            self._dht = adafruit_dht.DHT22(pin, use_pulseio=False)
+        # Lectura por software (sin el programa libgpiod_pulsein de Blinka)
+        self._dht = adafruit_dht.DHT11(pin, use_pulseio=False)
         self.temperatura = None  # °C; None hasta la primera lectura buena o si hay error
-        self.humedad = None      # % de humedad del aire (el DHT22 mide las dos cosas)
+        self.humedad = None      # % de humedad del aire (el DHT11 mide las dos cosas)
         self._fallos = 0
         self._ultima_lectura = None
 

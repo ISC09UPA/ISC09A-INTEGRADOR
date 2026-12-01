@@ -11,6 +11,7 @@ import {
 import { AppState } from 'react-native';
 import { File } from 'expo-file-system';
 import {
+  IOSOutputFormat,
   RecordingPresets,
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
@@ -19,7 +20,7 @@ import {
 } from 'expo-audio';
 
 import { servicioReconocimiento, type SesionReconocimiento } from './reconocimiento';
-import { servicioEnvio } from './envio';
+import { servicioEnvio, type ResultadoVoz } from './envio';
 import {
   DURACION_MINIMA_MS,
   type EstadoVoz,
@@ -27,15 +28,29 @@ import {
 } from './tipos';
 
 /**
- * Opciones de grabación orientadas a voz: mono, 16 kHz, AAC (.m4a).
- * El formato definitivo lo decidirá quien integre Azure Speech (que puede
- * preferir WAV/PCM 16 kHz); basta con cambiarlo aquí.
+ * Opciones de grabación para Azure Speech (fast transcription): mono, 16 kHz.
+ * Android graba AAC "crudo" (ADTS, .aac) e iOS WAV/PCM: los dos los acepta Azure;
+ * el .m4a (AAC dentro de MP4) no está en la lista de formatos soportados.
  */
 const OPCIONES_GRABACION = {
   ...RecordingPresets.HIGH_QUALITY,
   sampleRate: 16000,
   numberOfChannels: 1,
   bitRate: 64000,
+  android: {
+    ...RecordingPresets.HIGH_QUALITY.android,
+    extension: '.aac',
+    outputFormat: 'aac_adts' as const,
+    audioEncoder: 'aac' as const,
+  },
+  ios: {
+    ...RecordingPresets.HIGH_QUALITY.ios,
+    extension: '.wav',
+    outputFormat: IOSOutputFormat.LINEARPCM,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
 };
 
 interface EstadoGesto {
@@ -59,6 +74,8 @@ interface VozContexto {
   aviso: string | null;
   /** Indica qué partes siguen simuladas (para mostrarlo con honestidad en UI). */
   simulado: { reconocimiento: boolean; envio: boolean };
+  /** Resultado del último envío: texto de Azure Speech y lo que hizo la Raspberry. */
+  resultado: ResultadoVoz | null;
 
   /** Inicia una grabación. Devuelve false si se ignoró (ya hay una en curso, etc.). */
   iniciarGrabacion: () => boolean;
@@ -100,6 +117,7 @@ export function VozProvider({ children }: { children: ReactNode }) {
   // ── Estado visible (UI) ───────────────────────────────────────────────
   const [estado, setEstado] = useState<EstadoVoz>('idle');
   const [transcripcionParcial, setParcial] = useState('');
+  const [resultado, setResultado] = useState<ResultadoVoz | null>(null);
   const [grabacion, setGrabacion] = useState<Grabacion | null>(null);
   const [inicioMs, setInicioMs] = useState<number | null>(null);
   const [gesto, setGesto] = useState<EstadoGesto>({ zonaVisible: false, zonaActiva: false });
@@ -150,6 +168,7 @@ export function VozProvider({ children }: { children: ReactNode }) {
       ocupadoRef.current = false;
       cerrandoRef.current = false;
       setGrabacion(null);
+      setResultado(null);
       setParcial('');
       setInicioMs(null);
       setEnviando(false);
@@ -286,11 +305,15 @@ export function VozProvider({ children }: { children: ReactNode }) {
     enviandoRef.current = true;
     setEnviando(true);
     try {
-      await servicioEnvio.enviar({
+      const respuesta = await servicioEnvio.enviar({
         uri: conservada.uri,
         duracionMs: conservada.duracionMs,
         transcripcion: conservada.transcripcion,
       });
+      const conTexto: Grabacion = { ...conservada, transcripcion: respuesta.texto };
+      grabacionRef.current = conTexto;
+      setGrabacion(conTexto);
+      setResultado(respuesta);
       cambiarEstado('sent');
     } catch (error) {
       avisar(error instanceof Error ? error.message : 'No se pudo enviar la grabación.');
@@ -354,6 +377,7 @@ export function VozProvider({ children }: { children: ReactNode }) {
         reconocimiento: servicioReconocimiento.esSimulado,
         envio: servicioEnvio.esSimulado,
       },
+      resultado,
       iniciarGrabacion,
       finalizarGrabacion,
       cancelarGrabacion,
@@ -370,6 +394,7 @@ export function VozProvider({ children }: { children: ReactNode }) {
       gesto,
       enviando,
       aviso,
+      resultado,
       iniciarGrabacion,
       finalizarGrabacion,
       cancelarGrabacion,

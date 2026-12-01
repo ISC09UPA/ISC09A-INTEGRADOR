@@ -9,8 +9,8 @@ CREATE TABLE IF NOT EXISTS lecturas (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     fecha          TEXT    NOT NULL,          -- ISO 8601 con zona horaria
     humedad        INTEGER,                   -- %; NULL si falló el sensor
-    temperatura    REAL,                      -- °C; NULL si falló el DHT22
-    humedad_aire   REAL,                      -- %; NULL si falló el DHT22
+    temperatura    REAL,                      -- °C; NULL si falló el DHT11
+    humedad_aire   REAL,                      -- %; NULL si falló el DHT11
     luz            REAL,                      -- lux; NULL si falló el BH1750
     nivel          INTEGER,                   -- %; NULL si solo hay flotador
     flotador_vacio INTEGER NOT NULL CHECK (flotador_vacio IN (0, 1)),
