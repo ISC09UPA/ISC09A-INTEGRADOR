@@ -2,6 +2,8 @@
 import { CarruselCultivos } from '@/components/inicio/CarruselCultivos';
 import { DiagnosticoCard } from '@/components/inicio/DiagnosticoCard';
 import { FilaAccion } from '@/components/inicio/FilaAccion';
+import { HistorialCard } from '@/components/inicio/HistorialCard';
+import { PrediccionCard } from '@/components/inicio/PrediccionCard';
 import { ResumenDeposito } from '@/components/inicio/ResumenDeposito';
 import { TarjetaMetrica } from '@/components/inicio/TarjetaMetrica';
 import {
@@ -335,6 +337,13 @@ export default function Inicio() {
           nivelDeposito={nivelDeposito}
           ultimoRiegoMl={ultimoRiegoMl}
         />
+
+        {backendApiEnabled && (
+          <>
+            <PrediccionCard />
+            <HistorialCard />
+          </>
+        )}
       </ScrollView>
     </View>
   );

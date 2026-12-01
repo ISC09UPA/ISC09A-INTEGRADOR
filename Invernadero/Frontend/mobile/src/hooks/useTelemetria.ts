@@ -1,56 +1,47 @@
-
 import { telemetriaService } from '@/services';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
-import { useSesion } from '../../store/useSesionStore';
+import { backendApiEnabled } from '../../services/backendApi';
 import type { EstadoDispositivo } from '../../types';
 
-function exigirAdmin(): void {
-  if (useSesion.getState().usuario?.rol !== 'admin') {
-    throw new Error('Esta acción requiere una cuenta de administrador.');
-  }
-}
-
-export function useSimuladorInvalidador(): void {
-  const qc = useQueryClient();
-
-  useEffect(
-    () =>
-      telemetriaService.subscribirCambios(() => {
-        qc.invalidateQueries({ queryKey: ['lecturas'] });
-        qc.invalidateQueries({ queryKey: ['dispositivo'] });
-        qc.invalidateQueries({ queryKey: ['prediccion'] });
-        qc.invalidateQueries({ queryKey: ['plantas'] });
-        qc.invalidateQueries({ queryKey: ['planta'] });
-      }),
-    [qc],
-  );
-}
+/** Cada cuánto se le pregunta su estado a la Raspberry (cada consulta pasa por IoT Hub). */
+const INTERVALO_ESTADO_MS = 30_000;
 
 export function useDispositivo() {
   return useQuery({
     queryKey: ['dispositivo'],
     queryFn: telemetriaService.estadoDispositivo,
+    enabled: backendApiEnabled,
+    refetchInterval: INTERVALO_ESTADO_MS,
+    retry: false,
+  });
+}
+
+/** Promedios por día de los últimos `dias` días y agua de los riegos. */
+export function useHistorialDiario(dias = 14) {
+  return useQuery({
+    queryKey: ['historial', dias],
+    queryFn: () => telemetriaService.historialDiario(dias),
+    enabled: backendApiEnabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Predicción del modelo de Azure ML (o "faltan datos"). */
+export function usePrediccion() {
+  return useQuery({
+    queryKey: ['prediccion'],
+    queryFn: telemetriaService.prediccion,
+    enabled: backendApiEnabled,
+    staleTime: 10 * 60_000,
+    retry: false,
   });
 }
 
 export function useRegarAhora() {
   const qc = useQueryClient();
-
   return useMutation({
-    mutationFn: (vars: {
-      plantaId: string;
-      volumenMl: number;
-      operador: string;
-    }) => {
-      exigirAdmin();
-
-      return telemetriaService.regarAhora(
-        vars.plantaId,
-        vars.volumenMl,
-        vars.operador,
-      );
-    },
+    mutationFn: (vars: { plantaId: string; volumenMl: number; operador: string }) =>
+      telemetriaService.regarAhora(vars.plantaId, vars.volumenMl, vars.operador),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['eventos'] });
       qc.invalidateQueries({ queryKey: ['lecturas'] });
@@ -59,46 +50,23 @@ export function useRegarAhora() {
   });
 }
 
-type TipoActuador = [
-  'bomba',
-  'ventilador',
-  'leds',
-  'valvula',
-  'modoAuto',
-  'emergencia',
-  'online',
-];
+type TipoActuador = 'bomba' | 'ventilador' | 'modoAuto' | 'emergencia';
 
-const ACCIONES: Record<
-  TipoActuador[number],
-  (valor: boolean) => Promise<EstadoDispositivo>
-> = {
-  bomba: telemetriaService.alternarBomba,
-  ventilador: telemetriaService.alternarVentilador,
-  leds: telemetriaService.alternarLeds,
-  valvula: telemetriaService.alternarValvula,
-  modoAuto: telemetriaService.establecerModoAuto,
-  online: telemetriaService.establecerDispositivoEnLinea,
+/** valor null solo aplica al ventilador: lo regresa a automático. */
+const ACCIONES: Record<TipoActuador, (valor: boolean | null) => Promise<EstadoDispositivo>> = {
+  bomba: (valor) => telemetriaService.alternarBomba(Boolean(valor)),
+  ventilador: (valor) => telemetriaService.alternarVentilador(valor),
+  modoAuto: (valor) => telemetriaService.establecerModoAuto(Boolean(valor)),
   emergencia: () => telemetriaService.paradaEmergencia(),
 };
 
 export function useActuador() {
   const qc = useQueryClient();
-
   return useMutation({
-    mutationFn: ({
-      tipo,
-      valor,
-    }: {
-      tipo: TipoActuador[number];
-      valor?: boolean;
-    }) => {
-      exigirAdmin();
-
-      return ACCIONES[tipo](Boolean(valor));
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['dispositivo'] });
+    mutationFn: ({ tipo, valor }: { tipo: TipoActuador; valor?: boolean | null }) =>
+      ACCIONES[tipo](valor === undefined ? false : valor),
+    onSuccess: (estado) => {
+      qc.setQueryData(['dispositivo'], estado);
       qc.invalidateQueries({ queryKey: ['eventos'] });
     },
   });

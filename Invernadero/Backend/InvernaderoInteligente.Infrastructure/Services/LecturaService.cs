@@ -51,4 +51,8 @@ public class LecturaService : ILecturaService
     private static string MensajeDuplicado(LecturaSensor l) =>
         $"Ya existe una lectura del sensor '{l.SensorId}' ({l.Tipo}) en {l.FechaHora:O}.";
 
+    public Task<IReadOnlyList<ResumenDiarioDto>> ObtenerResumenDiarioAsync(
+        FiltroResumenDiarioDto filtro,
+        CancellationToken ct = default) =>
+        _dao.ObtenerResumenDiarioAsync(filtro, ct);
 }
