@@ -118,7 +118,13 @@ export function RevisionGrabacion({
         ) : null}
       </Card>
 
-      <Transcripcion texto={grabacion.transcripcion} simulada={transcripcionSimulada} />
+      {grabacion.transcripcion ? (
+        <Transcripcion texto={grabacion.transcripcion} simulada={transcripcionSimulada} />
+      ) : (
+        <Text style={{ fontSize: 13, textAlign: 'center', color: tema.onSurfaceVariant }}>
+          Al enviar, Azure Speech convierte el audio en texto y la orden se manda a la Raspberry.
+        </Text>
+      )}
 
       <View style={{ gap: 10 }}>
         <Boton

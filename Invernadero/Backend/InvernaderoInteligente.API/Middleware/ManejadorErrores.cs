@@ -16,6 +16,7 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         {
             RegistroDuplicadoException => (StatusCodes.Status409Conflict, "Registro duplicado"),
             ImagenInvalidaException => (StatusCodes.Status400BadRequest, "Imagen no válida"),
+            AudioInvalidoException => (StatusCodes.Status400BadRequest, "Audio no válido"),
             ServicioIaNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Servicio de IA no disponible"),
             DispositivoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Raspberry no disponible"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
