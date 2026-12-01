@@ -18,6 +18,7 @@ import { colores } from '@/theme/tokens';
 import { useSesion } from '../../store/useSesionStore';
 
 import { CLAVE_TEMA } from '../../services/configuracionService';
+import * as notificacionesService from '../../services/notificacionesServices';
 
 // Mantener visible el Splash Screen hasta que sesión y tema estén listos.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -55,6 +56,24 @@ export default function LayoutRaiz() {
   useEffect(() => {
     void inicializar();
   }, [inicializar]);
+
+  // Con sesión iniciada: registra el teléfono para recibir las alertas por push.
+  const correoUsuario = usuario?.email;
+  useEffect(() => {
+    if (!correoUsuario) return;
+    void notificacionesService.registrarPush(correoUsuario).then((motivo) => {
+      if (motivo) console.info('Push sin registrar:', motivo);
+    });
+  }, [correoUsuario]);
+
+  // Si llega un push con la app abierta, se actualiza la lista de alertas.
+  useEffect(
+    () =>
+      notificacionesService.alRecibirPush(() => {
+        void queryClient.invalidateQueries({ queryKey: ['notificaciones'] });
+      }),
+    [],
+  );
 
   // Aplica el tema guardado antes de mostrar nada.
   useEffect(() => {

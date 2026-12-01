@@ -10,6 +10,8 @@ public class InvernaderoDbContext : DbContext
     public DbSet<LecturaSensor> Lecturas => Set<LecturaSensor>();
     public DbSet<Riego> Riegos => Set<Riego>();
     public DbSet<Diagnostico> Diagnosticos => Set<Diagnostico>();
+    public DbSet<Alerta> Alertas => Set<Alerta>();
+    public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -35,6 +37,19 @@ public class InvernaderoDbContext : DbContext
             e.ToTable("Diagnosticos");
             e.HasIndex(x => x.FechaHora);
             e.HasIndex(x => x.InvernaderoId);
+        });
+
+        modelBuilder.Entity<Alerta>(e =>
+        {
+            e.ToTable("Alertas");
+            e.HasIndex(x => x.FechaHora);
+            e.HasIndex(x => new { x.Tipo, x.InvernaderoId, x.FechaHora });
+        });
+
+        modelBuilder.Entity<DispositivoPush>(e =>
+        {
+            e.ToTable("DispositivosPush");
+            e.HasIndex(x => x.Token).IsUnique();
         });
     }
 }

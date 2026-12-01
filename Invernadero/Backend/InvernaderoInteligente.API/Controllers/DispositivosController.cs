@@ -1,0 +1,21 @@
+using InvernaderoInteligente.Application.DTOs;
+using InvernaderoInteligente.Application.Interfaces;
+using Microsoft.AspNetCore.Mvc;
+
+namespace InvernaderoInteligente.API.Controllers;
+
+/// <summary>Teléfonos que reciben las alertas por push.</summary>
+[ApiController]
+[Route("api/[controller]")]
+public class DispositivosController(IAlertaService alertas) : ControllerBase
+{
+    /// <summary>Registra (o desactiva con Activo=false) el ExpoPushToken del teléfono.</summary>
+    [HttpPost("push-token")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> RegistrarPushToken(RegistrarPushTokenDto dto, CancellationToken ct)
+    {
+        await alertas.RegistrarPushTokenAsync(dto, ct);
+        return NoContent();
+    }
+}

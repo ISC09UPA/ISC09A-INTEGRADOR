@@ -37,6 +37,41 @@ public static class EsquemaSqlServer
             VALUES (N'20261123180000_AgregarDiagnosticos', N'10.0.14');
         """;
 
+    private const string Alertas = """
+        IF OBJECT_ID(N'[Alertas]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [Alertas] (
+                [Id] int NOT NULL IDENTITY(1, 1),
+                [InvernaderoId] int NULL,
+                [Tipo] nvarchar(40) NOT NULL,
+                [Nivel] nvarchar(20) NOT NULL,
+                [Titulo] nvarchar(120) NOT NULL,
+                [Mensaje] nvarchar(400) NOT NULL,
+                [Valor] float NULL,
+                [FechaHora] datetime2 NOT NULL,
+                [Leida] bit NOT NULL,
+                [CorreoEnviado] bit NOT NULL,
+                [PushEnviado] bit NOT NULL,
+                CONSTRAINT [PK_Alertas] PRIMARY KEY ([Id])
+            );
+            EXEC(N'CREATE INDEX [IX_Alertas_FechaHora] ON [Alertas] ([FechaHora])');
+            EXEC(N'CREATE INDEX [IX_Alertas_Tipo_InvernaderoId_FechaHora] ON [Alertas] ([Tipo], [InvernaderoId], [FechaHora])');
+        END;
+        IF OBJECT_ID(N'[DispositivosPush]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [DispositivosPush] (
+                [Id] int NOT NULL IDENTITY(1, 1),
+                [Token] nvarchar(200) NOT NULL,
+                [Plataforma] nvarchar(20) NULL,
+                [Usuario] nvarchar(120) NULL,
+                [Activo] bit NOT NULL,
+                [ActualizadoEn] datetime2 NOT NULL,
+                CONSTRAINT [PK_DispositivosPush] PRIMARY KEY ([Id])
+            );
+            EXEC(N'CREATE UNIQUE INDEX [IX_DispositivosPush_Token] ON [DispositivosPush] ([Token])');
+        END;
+        """;
+
     public static async Task AsegurarAsync(InvernaderoDbContext db, ILogger logger, CancellationToken ct = default)
     {
         try
@@ -47,6 +82,15 @@ public static class EsquemaSqlServer
         {
             // No se detiene la API: lecturas y riegos siguen funcionando aunque falle esto
             logger.LogError(ex, "No se pudo verificar la tabla Diagnosticos en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(Alertas, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudieron verificar las tablas Alertas y DispositivosPush en Azure SQL");
         }
     }
 }
