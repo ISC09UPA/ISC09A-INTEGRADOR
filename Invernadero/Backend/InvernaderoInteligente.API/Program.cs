@@ -57,6 +57,11 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("IoTHub").Get<IoT
     ?? new IoTHubOpciones());
 builder.Services.AddHttpClient<IComandosDispositivo, IoTHubComandos>(c => c.Timeout = TimeSpan.FromSeconds(30));
 
+// Azure Speech (comandos por voz): app settings AzureSpeech__Key y AzureSpeech__Region.
+builder.Services.AddSingleton(builder.Configuration.GetSection("AzureSpeech").Get<AzureSpeechOpciones>()
+    ?? new AzureSpeechOpciones());
+builder.Services.AddHttpClient<ITranscriptorVoz, AzureSpeechTranscriptor>(c => c.Timeout = TimeSpan.FromSeconds(60));
+
 builder.Services.AddInfrastructure(
     connectionString ?? "Data Source=invernadero.db",
     usarSqlServer);

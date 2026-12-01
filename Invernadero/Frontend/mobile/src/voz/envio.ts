@@ -1,26 +1,41 @@
 import { File } from 'expo-file-system';
 import { solicitarApi } from '../../services/backendApi';
-import { servicioReconocimiento } from './reconocimiento';
 
 export interface GrabacionParaEnviar {
-  /** URI local del archivo de audio (m4a/AAC según el preset del recorder). */
+  /** URI local del archivo de audio (AAC en Android, WAV en iOS). */
   uri: string | null;
   duracionMs: number;
   transcripcion: string;
 }
 
-export interface ServicioEnvio {
-  /** true mientras no exista integración real con el backend. */
-  readonly esSimulado: boolean;
-  /** Debe rechazar la promesa si el envío falla. */
-  enviar: (grabacion: GrabacionParaEnviar) => Promise<void>;
+/** Lo que devuelve la API: texto reconocido por Azure Speech y resultado de la orden. */
+export interface ResultadoVoz {
+  /** Texto que reconoció Azure Speech. */
+  texto: string;
+  /** Comando que se mandó a la Raspberry (null si no se reconoció una orden). */
+  accion: string | null;
+  entendido: boolean;
+  ejecutado: boolean;
+  mensaje: string;
 }
 
-interface RespuestaSpeech {
-  status: 'received';
-  azureSpeechConfigured: boolean;
-  persisted: boolean;
-  message: string;
+export interface ServicioEnvio {
+  readonly esSimulado: boolean;
+  /** Rechaza la promesa si el envío falla. */
+  enviar: (grabacion: GrabacionParaEnviar) => Promise<ResultadoVoz>;
+}
+
+interface RespuestaSpeech extends ResultadoVoz {
+  status: string;
+}
+
+/** Tipo MIME según la extensión del archivo grabado. */
+function tipoAudio(nombre: string): string {
+  const extension = nombre.split('.').pop()?.toLowerCase();
+  if (extension === 'aac') return 'audio/aac';
+  if (extension === 'wav') return 'audio/wav';
+  if (extension === 'webm') return 'audio/webm';
+  return 'audio/mp4';
 }
 
 export const envioBackend: ServicioEnvio = {
@@ -37,29 +52,20 @@ export const envioBackend: ServicioEnvio = {
       throw new Error('El archivo de audio ya no está disponible. Vuelve a grabar.');
     }
 
+    const nombre = audio.name || 'grabacion.aac';
     const formulario = new FormData();
+    // Forma { uri, name, type } de React Native: el tipo correcto evita que la API lo rechace
+    formulario.append('audio', { uri: grabacion.uri, name: nombre, type: tipoAudio(nombre) } as unknown as Blob);
 
-    formulario.append('audio', audio, audio.name || 'grabacion.m4a');
+    const respuesta = await solicitarApi<RespuestaSpeech>('/api/speech/receive', {
+      method: 'POST',
+      body: formulario,
+    });
 
-    // No enviar transcripciones de prueba cuando el reconocimiento sea simulado.
-    formulario.append(
-      'transcription',
-      servicioReconocimiento.esSimulado ? '' : grabacion.transcripcion,
-    );
-
-    const respuesta = await solicitarApi<RespuestaSpeech>(
-      '/api/speech/receive',
-      {
-        method: 'POST',
-        body: formulario,
-      },
-    );
-
-    if (respuesta.status !== 'received') {
-      throw new Error(
-        'La API devolvió un estado inesperado para la solicitud Speech.',
-      );
+    if (respuesta.status !== 'procesado') {
+      throw new Error('La API devolvió un estado inesperado para la solicitud de voz.');
     }
+    return respuesta;
   },
 };
 
