@@ -66,6 +66,9 @@ export interface EstadoDispositivo {
   valvulaLlenado: boolean;
   ledIndicador: 'verde' | 'rojo' | 'azul' | 'amarillo';
   modoAuto: boolean;
+  /** true si la Raspberry contestó el comando "estado" (si no, bomba/ventilador son desconocidos). */
+  respondeComandos?: boolean;
+  sinAgua?: boolean;
 }
 
 export type TendenciaCrecimiento = 'creciente' | 'estable' | 'decreciente';

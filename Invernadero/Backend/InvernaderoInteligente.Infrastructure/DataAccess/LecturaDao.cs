@@ -68,6 +68,46 @@ public sealed class LecturaDao(InvernaderoDbContext db) : ILecturaDao
         return query.OrderByDescending(l => l.FechaHora).FirstOrDefaultAsync(ct);
     }
 
+    public async Task<IReadOnlyList<ResumenDiarioDto>> ObtenerResumenDiarioAsync(
+        FiltroResumenDiarioDto filtro,
+        CancellationToken ct = default)
+    {
+        // Inicio del primer día en hora local, convertido a UTC para filtrar
+        var hoyLocal = DateTime.UtcNow.AddMinutes(filtro.UtcOffsetMin).Date;
+        var desdeUtc = hoyLocal.AddDays(-(filtro.Dias - 1)).AddMinutes(-filtro.UtcOffsetMin);
+        var offset = filtro.UtcOffsetMin;
+
+        var query = db.Lecturas.AsNoTracking().Where(l => l.FechaHora >= desdeUtc);
+        if (filtro.InvernaderoId.HasValue)
+            query = query.Where(l => l.InvernaderoId == filtro.InvernaderoId);
+
+        var filas = await query
+            .GroupBy(l => new { Dia = l.FechaHora.AddMinutes(offset).Date, l.Tipo })
+            .Select(g => new
+            {
+                g.Key.Dia,
+                g.Key.Tipo,
+                Promedio = g.Average(x => x.Valor),
+                Minimo = g.Min(x => x.Valor),
+                Maximo = g.Max(x => x.Valor),
+                Cantidad = g.Count()
+            })
+            .ToListAsync(ct);
+
+        return filas
+            .OrderBy(f => f.Dia).ThenBy(f => f.Tipo)
+            .Select(f => new ResumenDiarioDto
+            {
+                Dia = f.Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                Tipo = f.Tipo,
+                Promedio = Math.Round(f.Promedio, 2),
+                Minimo = f.Minimo,
+                Maximo = f.Maximo,
+                Cantidad = f.Cantidad
+            })
+            .ToList();
+    }
+
     private IQueryable<LecturaSensor> AplicarFiltros(FiltroExportacionLecturasDto filtro)
     {
         var query = db.Lecturas.AsNoTracking().AsQueryable();

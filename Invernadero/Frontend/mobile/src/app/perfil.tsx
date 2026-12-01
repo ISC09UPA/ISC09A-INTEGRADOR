@@ -1,15 +1,14 @@
 
 import { Confirmar } from '@/components/Confirmar';
 import { useDispositivo } from '@/hooks/useTelemetria';
-import { telemetriaService } from '@/services';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSesion } from '../../store/useSesionStore';
 import { relativo } from '../../utils/formato';
-import { hapticoExito, hapticoToque } from '../../utils/haptico';
+import { hapticoToque } from '../../utils/haptico';
 import { useTema } from '@/hooks/useTema';
 
 const ETIQUETA_ROL: Record<string, string> = {
@@ -25,17 +24,6 @@ export default function Perfil() {
   const [cerrar, setCerrar] = useState(false);
 
   const online = dispositivo.data?.online ?? false;
-
-  function alternarOnline(v: boolean) {
-    hapticoToque();
-    void telemetriaService
-      .establecerDispositivoEnLinea(v)
-      .then(() => {
-        void dispositivo.refetch();
-        hapticoExito();
-      })
-      .catch(() => undefined);
-  }
 
   function volver() {
     if (router.canGoBack()) router.back();
@@ -97,38 +85,27 @@ export default function Perfil() {
 
         {/* Ajustes */}
         <View className="px-gutter-mobile pb-2">
-          {/* Solo en desarrollo: alterna el estado del dispositivo simulado. */}
-          {__DEV__ && (
-            <>
-              <Text className="text-label-lg pb-2 text-on-surface-variant">
-                Ajustes de la demo
+          {/* Estado real de la Raspberry (comando "estado" + última lectura) */}
+          <Text className="text-label-lg pb-2 text-on-surface-variant">Raspberry Pi</Text>
+
+          <View className="mb-2 flex-row items-center justify-between rounded-xl bg-surface-container-lowest p-3 shadow-sm">
+            <View className="flex-1 pr-2">
+              <Text className="text-title-sm text-on-surface">
+                {online ? 'En línea' : 'Sin conexión'}
+                {dispositivo.data?.online && !dispositivo.data.respondeComandos
+                  ? ' · no contesta comandos'
+                  : ''}
               </Text>
 
-              <View className="mb-2 flex-row items-center justify-between rounded-xl bg-surface-container-lowest p-3 shadow-sm">
-                <View className="flex-1 pr-2">
-                  <Text className="text-title-sm text-on-surface">
-                    Modo RPi: {online ? 'Online' : 'Offline'}
-                  </Text>
+              <Text className="text-body-sm text-on-surface-variant">
+                Última sincronización:{' '}
+                {dispositivo.data?.ultimaSync ? relativo(dispositivo.data.ultimaSync) : '—'}
+                {dispositivo.isError ? ` · ${dispositivo.error.message}` : ''}
+              </Text>
+            </View>
 
-                  <Text className="text-body-sm text-on-surface-variant">
-                    Alterna para probar estados offline. Los controles manuales se deshabilitan y el
-                    banner muestra la hora de la última sincronización (
-                    {dispositivo.data ? relativo(dispositivo.data.ultimaSync) : '—'}).
-                  </Text>
-                </View>
-
-                <Switch
-                  value={online}
-                  onValueChange={alternarOnline}
-                  trackColor={{
-                    false: tema.surfaceContainerHighest,
-                    true: tema.primary,
-                  }}
-                  accessibilityLabel="Alternar RPi Online"
-                />
-              </View>
-            </>
-          )}
+            <View className={`h-3 w-3 rounded-full ${online ? 'bg-primary' : 'bg-error'}`} />
+          </View>
 
           <Link href="/notificaciones" asChild>
             <Pressable

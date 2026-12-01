@@ -65,6 +65,19 @@ public class LecturasController : ControllerBase
         return File(contenido, "text/csv; charset=utf-8", nombre);
     }
 
+    /// <summary>
+    /// Resumen por día (hora local) y tipo: promedio, mínimo y máximo. Lo usan las gráficas
+    /// de historial de la app (GET /api/Lecturas/diario?dias=14).
+    /// </summary>
+    [HttpGet("diario")]
+    [ProducesResponseType(typeof(IEnumerable<ResumenDiarioDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<ResumenDiarioDto>>> GetDiario(
+        [FromQuery] FiltroResumenDiarioDto filtro,
+        CancellationToken ct)
+    {
+        return Ok(await _service.ObtenerResumenDiarioAsync(filtro, ct));
+    }
+
     /// <summary>Consulta una lectura por su Id.</summary>
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(LecturaDto), StatusCodes.Status200OK)]

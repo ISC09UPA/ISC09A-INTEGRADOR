@@ -1,8 +1,5 @@
-import { espera } from './bd';
 import type { LecturaSensor, Riego, EstadoDispositivo } from '../types';
-import { PLANTAS_SEMILLA, UMBRALES_SEMILLA } from '@/mocks/datos';
-import { simulador } from '@/mocks/simulador';
-import { backendApiEnabled, descargarCsvApi, solicitarApi } from './backendApi';
+import { BackendApiError, backendApiEnabled, descargarCsvApi, solicitarApi } from './backendApi';
 import {
   LecturaApi,
   LecturasActualesApi,
@@ -55,114 +52,227 @@ async function comandoRaspberry(
   return resultado;
 }
 
+/** Si la última lectura tiene menos de esto, la Raspberry se considera en línea. */
+const LIMITE_EN_LINEA_MS = 2 * 60 * 1000;
+
+const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
+
+function exigirApi(): void {
+  if (!backendApiEnabled) {
+    throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para ver los datos reales.');
+  }
+}
+
+/** Lo que contesta la Raspberry al comando "estado" (ver Embebidos/main.py). */
+interface EstadoRaspberry {
+  ok?: boolean;
+  fechaHora?: string;
+  bomba?: boolean;
+  ventilador?: boolean;
+  lampara?: boolean;
+  riegoAutomatico?: boolean;
+  sinAgua?: boolean;
+}
+
+/** Última lectura real (la más reciente de cada sensor). */
 export async function lecturaActual(): Promise<LecturaSensor> {
-  await espera(120);
-  return simulador.lecturas();
+  exigirApi();
+  const l = await obtenerLecturasBackend();
+  return {
+    humedadSuelo: l.humedadSuelo ?? 0,
+    temperatura: l.temperatura ?? 0,
+    humedadAmbiente: l.humedadAmbiente ?? 0,
+    luz: l.luz ?? 0,
+    nivelDeposito: l.nivelDeposito ?? 0,
+    caudalLmin: l.caudalLmin ?? 0,
+    flotadorVacio: l.flotadorVacio ?? false,
+    timestamp: l.timestamp ?? '',
+  };
 }
 
+/**
+ * Estado real del dispositivo: se le pregunta a la Raspberry con el comando "estado"
+ * (app -> API -> IoT Hub) y, aparte, está "en línea" si su última lectura tiene < 2 min.
+ * Si la Raspberry no contesta, bomba y ventilador quedan en false (desconocido).
+ */
 export async function estadoDispositivo(): Promise<EstadoDispositivo> {
-  await espera(120);
-  return simulador.dispositivo();
+  exigirApi();
+  const [ultima, comando] = await Promise.allSettled([
+    solicitarApi<LecturaApi[]>(`/api/Lecturas?limite=1&invernaderoId=${INVERNADERO_ID}`),
+    comandoRaspberry('estado'),
+  ]);
+
+  const fechaLectura = ultima.status === 'fulfilled' ? ultima.value[0]?.fechaHora : undefined;
+  const lecturaReciente =
+    fechaLectura !== undefined && Date.now() - Date.parse(fechaLectura) < LIMITE_EN_LINEA_MS;
+  const rpi: EstadoRaspberry | null =
+    comando.status === 'fulfilled' ? ((comando.value.respuesta as EstadoRaspberry | null) ?? null) : null;
+
+  const online = rpi !== null || lecturaReciente;
+  const bomba = rpi?.bomba ?? false;
+  const sinAgua = rpi?.sinAgua ?? false;
+  return {
+    online,
+    ultimaSync: rpi?.fechaHora ?? fechaLectura ?? '',
+    bomba,
+    ventilador: rpi?.ventilador ?? false,
+    leds: rpi?.lampara ?? false,
+    valvulaLlenado: false,
+    ledIndicador: !online ? 'rojo' : bomba ? 'azul' : sinAgua ? 'amarillo' : 'verde',
+    modoAuto: rpi?.riegoAutomatico ?? true,
+    respondeComandos: rpi !== null,
+    sinAgua,
+  };
 }
 
-export async function ultimoRiego(plantaId: string): Promise<Riego | null> {
-  await espera(100);
-  return simulador.ultimoRiego(plantaId) ?? null;
-}
-
-export function subscribirCambios(fn: () => void): () => void {
-  simulador.iniciar();
-  return simulador.suscribir(fn);
+/** Último riego registrado (null si no hay). */
+export async function ultimoRiego(_plantaId?: string): Promise<Riego | null> {
+  exigirApi();
+  const riegos = await solicitarApi<RiegoApi[]>(`/api/Riegos?limite=1&invernaderoId=${INVERNADERO_ID}`);
+  return riegos[0] ? mapearRiegoApi(riegos[0]) : null;
 }
 
 export async function alternarBomba(activa: boolean): Promise<EstadoDispositivo> {
-  if (backendApiEnabled) await comandoRaspberry(activa ? 'regar' : 'detener_riego');
-  else await espera(250);
-  if (activa) {
-    simulador.regarHasta('albahaca-1', UMBRALES_SEMILLA.humedadObjetivoPct);
-  } else {
-    simulador.detenerBomba();
-  }
-  return simulador.dispositivo();
+  exigirApi();
+  await comandoRaspberry(activa ? 'regar' : 'detener_riego');
+  return estadoDispositivo();
 }
 
-export async function alternarVentilador(activa: boolean): Promise<EstadoDispositivo> {
-  if (backendApiEnabled) await comandoRaspberry('ventilador', { encender: activa });
-  else await espera(250);
-  simulador.establecerVentilador(activa);
-  return simulador.dispositivo();
-}
-
-export async function alternarLeds(activa: boolean): Promise<EstadoDispositivo> {
-  await espera(250);
-  simulador.establecerLeds(activa);
-  return simulador.dispositivo();
-}
-
-export async function alternarValvula(activa: boolean): Promise<EstadoDispositivo> {
-  await espera(250);
-  simulador.establecerValvula(activa);
-  return simulador.dispositivo();
+/** true enciende, false apaga, null regresa el ventilador a automático (por temperatura). */
+export async function alternarVentilador(activa: boolean | null): Promise<EstadoDispositivo> {
+  exigirApi();
+  await comandoRaspberry('ventilador', { encender: activa });
+  return estadoDispositivo();
 }
 
 export async function establecerModoAuto(modo: boolean): Promise<EstadoDispositivo> {
-  if (backendApiEnabled) await comandoRaspberry('modo_auto', { activo: modo });
-  else await espera(200);
-  simulador.establecerModoAuto(modo);
-  return simulador.dispositivo();
+  exigirApi();
+  await comandoRaspberry('modo_auto', { activo: modo });
+  return estadoDispositivo();
 }
 
 export async function paradaEmergencia(): Promise<EstadoDispositivo> {
-  if (backendApiEnabled) await comandoRaspberry('paro_emergencia');
-  else await espera(300);
-  simulador.paradaEmergencia();
-  return simulador.dispositivo();
+  exigirApi();
+  await comandoRaspberry('paro_emergencia');
+  return estadoDispositivo();
 }
 
-export async function establecerDispositivoEnLinea(online: boolean): Promise<EstadoDispositivo> {
-  await espera(150);
-  simulador.dispositivoEnLinea(online);
-  return simulador.dispositivo();
+/** Un día del historial: promedios de los sensores y agua de los riegos de ese día. */
+export interface DiaHistorial {
+  dia: string; // yyyy-MM-dd, hora local
+  humedad: number | null;
+  temperatura: number | null;
+  luz: number | null;
+  aguaMl: number;
+  riegos: number;
 }
 
-export async function historialPorPlanta(
-  plantaId: string,
-): Promise<{ dia: string; humedad: number; temperatura: number; luz: number; aguaMl: number }[]> {
-  await espera(300);
-  const dias: { dia: string; humedad: number; temperatura: number; luz: number; aguaMl: number }[] = [];
-  const planta = PLANTAS_SEMILLA.find((p) => p.id === plantaId) ?? PLANTAS_SEMILLA[0];
-  for (let i = 13; i >= 0; i--) {
-    const fecha = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
-    const media = (planta.humedadOptima[0] + planta.humedadOptima[1]) / 2;
-    dias.push({
-      dia: fecha.toISOString().slice(0, 10),
-      humedad: Number((media + Math.sin(i / 2) * 8 + (i % 3) * 1.4).toFixed(1)),
-      temperatura: Number((25 + Math.sin(i / 3) * 2.2 + (i % 4) * 0.3).toFixed(1)),
-      luz: Math.round(11000 + Math.cos(i) * 1800 + (i % 5) * 210),
-      aguaMl: Math.round(250 + Math.sin(i / 1.6) * 120 + (i % 4) * 45),
-    });
+interface ResumenDiarioApi {
+  dia: string;
+  tipo: string;
+  promedio: number;
+  minimo: number;
+  maximo: number;
+  cantidad: number;
+}
+
+/** Fecha local (yyyy-MM-dd) de un instante. */
+function diaLocal(fecha: Date): string {
+  const y = fecha.getFullYear();
+  const m = String(fecha.getMonth() + 1).padStart(2, '0');
+  const d = String(fecha.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Historial por día (GET /api/Lecturas/diario) más el agua de los riegos (GET /api/Riegos).
+ * Devuelve un elemento por día aunque no haya datos (valores null), del más viejo al más nuevo.
+ */
+export async function historialDiario(dias = 14): Promise<DiaHistorial[]> {
+  exigirApi();
+  const offset = -new Date().getTimezoneOffset();
+  const inicio = new Date();
+  inicio.setHours(0, 0, 0, 0);
+  inicio.setDate(inicio.getDate() - (dias - 1));
+
+  const [resumen, riegos] = await Promise.all([
+    solicitarApi<ResumenDiarioApi[]>(
+      `/api/Lecturas/diario?dias=${dias}&invernaderoId=${INVERNADERO_ID}&utcOffsetMin=${offset}`,
+    ),
+    solicitarApi<RiegoApi[]>(
+      `/api/Riegos?limite=1000&invernaderoId=${INVERNADERO_ID}&desde=${encodeURIComponent(inicio.toISOString())}`,
+    ),
+  ]);
+
+  const porDia = new Map<string, DiaHistorial>();
+  for (let i = 0; i < dias; i++) {
+    const fecha = new Date(inicio);
+    fecha.setDate(inicio.getDate() + i);
+    const dia = diaLocal(fecha);
+    porDia.set(dia, { dia, humedad: null, temperatura: null, luz: null, aguaMl: 0, riegos: 0 });
   }
-  return dias;
+  for (const fila of resumen) {
+    const dia = porDia.get(fila.dia);
+    if (!dia) continue;
+    const valor = Number(fila.promedio.toFixed(1));
+    if (fila.tipo === 'humedad_suelo') dia.humedad = valor;
+    else if (fila.tipo === 'temperatura') dia.temperatura = valor;
+    else if (fila.tipo === 'luz') dia.luz = Math.round(fila.promedio);
+  }
+  for (const riego of riegos) {
+    const dia = porDia.get(diaLocal(new Date(riego.fechaHoraInicio)));
+    if (!dia) continue;
+    dia.aguaMl += riego.volumenMl ?? 0;
+    dia.riegos += 1;
+  }
+  return [...porDia.values()];
 }
 
-export async function prediccion(plantaId: string): Promise<{
-  proximoRiegoEstimado: string;
-  volumenSugeridoMl: number;
-  tendencia: 'creciente' | 'estable' | 'decreciente';
-  resumen: string;
-}> {
-  await espera(200);
-  const planta = PLANTAS_SEMILLA.find((p) => p.id === plantaId) ?? PLANTAS_SEMILLA[0];
-  const humedad = simulador.lecturas().humedadSuelo;
-  const objetivo = planta.humedadOptima[0];
-  const horasRestantes = Math.max(0.5, ((humedad - objetivo) / 0.14) / 60); // ~0.14%/min de caída
-  const fechaRiego = new Date(Date.now() + horasRestantes * 60 * 60 * 1000);
-  return {
-    proximoRiegoEstimado: fechaRiego.toISOString(),
-    volumenSugeridoMl: planta.riegoSugeridoMl,
-    tendencia: 'creciente',
-    resumen: 'Crecimiento óptimo · Estomas hidratados',
-  };
+/** Respuesta de POST /api/Predicciones (ver Invernadero/ML/score.py). */
+export interface PrediccionApi {
+  modeloVersion?: string | null;
+  horasHastaProximoRiego: number;
+  momentoProximoRiego?: string | null;
+  aguaEstimada24hMl: number;
+  horizonteDias: number;
+  crecimientoEstimadoCm: number;
+  alturaEstimadaCm: number;
+  hojasNuevasEstimadas: number;
+  umbralSugeridoPct?: number | null;
+  horasDeDatos: number;
+  riegosUsados: number;
+  fuente?: 'real' | 'demostracion';
+}
+
+export type ResultadoPrediccion =
+  | { estado: 'ok'; prediccion: PrediccionApi }
+  | { estado: 'faltan_datos'; mensaje: string }
+  | { estado: 'no_disponible'; mensaje: string };
+
+/**
+ * Pide la predicción al modelo de Azure ML (POST /api/Predicciones).
+ * 400/422 = todavía no hay datos suficientes; 503 = el modelo no está configurado o no responde.
+ */
+export async function prediccion(): Promise<ResultadoPrediccion> {
+  exigirApi();
+  try {
+    const datos = await solicitarApi<PrediccionApi>('/api/Predicciones', {
+      method: 'POST',
+      body: JSON.stringify({ invernaderoId: INVERNADERO_ID, mediciones: [] }),
+    });
+    return { estado: 'ok', prediccion: datos };
+  } catch (error) {
+    if (error instanceof BackendApiError && (error.status === 400 || error.status === 422)) {
+      return {
+        estado: 'faltan_datos',
+        mensaje: 'Faltan datos: se necesitan ~8 días de lecturas y 2 mediciones de la planta.',
+      };
+    }
+    if (error instanceof BackendApiError && error.status === 503) {
+      return { estado: 'no_disponible', mensaje: error.message };
+    }
+    throw error;
+  }
 }
 
 /**
