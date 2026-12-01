@@ -50,17 +50,17 @@
           "imageWidth": 76
         }
       ],
+      "expo-sharing",
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-asset",
       [
         "expo-notifications",
         {
           "defaultChannel": "alertas"
         }
-      ],
-      "expo-sharing",
-      "expo-secure-store",
-      "expo-status-bar",
-      "expo-web-browser",
-      "expo-asset"
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
