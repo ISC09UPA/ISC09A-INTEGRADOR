@@ -5,17 +5,20 @@ namespace InvernaderoInteligente.Application.DTOs;
 
 /// <summary>
 /// Comando para la Raspberry (método directo de IoT Hub). Acciones:
-/// regar, detener_riego, ventilador (Encender: true/false/null = automático),
+/// regar, detener_riego, ventilador y lampara (Encender: true/false/null = automático),
 /// modo_auto (Activo), paro_emergencia, estado, umbral (HumedadMinima).
 /// </summary>
 public class ComandoDto
 {
     [Required]
-    [RegularExpression("^(regar|detener_riego|ventilador|modo_auto|paro_emergencia|estado|umbral)$",
-        ErrorMessage = "Accion debe ser regar, detener_riego, ventilador, modo_auto, paro_emergencia, estado o umbral.")]
+    [RegularExpression("^(regar|detener_riego|ventilador|lampara|modo_auto|paro_emergencia|estado|umbral)$",
+        ErrorMessage = "Accion debe ser regar, detener_riego, ventilador, lampara, modo_auto, paro_emergencia, estado o umbral.")]
     public string Accion { get; set; } = string.Empty;
 
-    /// <summary>Solo para "ventilador": true enciende, false apaga, null vuelve a automático.</summary>
+    /// <summary>
+    /// Para "ventilador" y "lampara": true enciende, false apaga, null vuelve a automático
+    /// (ventilador por temperatura; lámpara por luz con el BH1750, o apagada si no hay sensor).
+    /// </summary>
     public bool? Encender { get; set; }
 
     /// <summary>Solo para "modo_auto": true activa el riego automático, false lo pausa.</summary>

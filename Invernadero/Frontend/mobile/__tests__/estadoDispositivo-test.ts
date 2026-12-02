@@ -21,6 +21,15 @@ const rpi: EstadoRaspberry = {
 };
 
 describe('construirEstadoDispositivo', () => {
+  it('lámpara: estado y modo (auto/manual) de la Raspberry; null si no lo dice', () => {
+    expect(construirEstadoDispositivo({ ...rpi, lampara: true, lamparaModo: 'manual' }, undefined, AHORA))
+      .toMatchObject({ leds: true, lamparaAuto: false });
+    expect(construirEstadoDispositivo({ ...rpi, lamparaModo: 'auto' }, undefined, AHORA))
+      .toMatchObject({ leds: false, lamparaAuto: true });
+    expect(construirEstadoDispositivo(rpi, undefined, AHORA).lamparaAuto).toBeNull();
+    expect(construirEstadoDispositivo(null, undefined, AHORA)).toMatchObject({ leds: null, lamparaAuto: null });
+  });
+
   it('si la Raspberry contesta, usa lo que dijo', () => {
     const estado = construirEstadoDispositivo(rpi, hace(10_000), AHORA);
 

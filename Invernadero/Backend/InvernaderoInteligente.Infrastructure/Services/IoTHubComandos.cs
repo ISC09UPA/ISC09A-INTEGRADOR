@@ -51,7 +51,7 @@ public sealed class IoTHubComandos(
 
         object datos = comando.Accion switch
         {
-            "ventilador" => new { encender = comando.Encender },
+            "ventilador" or "lampara" => new { encender = comando.Encender },
             "modo_auto" => new { activo = comando.Activo ?? true },
             "umbral" => new { humedadMinima = comando.HumedadMinima },
             _ => new { }

@@ -115,6 +115,7 @@ la conexión. Las **llaves** no van aquí: Kevin las pasa por mensaje privado.
 | `nivel_deposito` | `%` | sensor de nivel |
 | `caudal` | `L/min` | caudalímetro |
 | `flotador_vacio` | `bool` | flotador (0/1) |
+| `lampara` | `bool` | relé 3 de la lámpara (1 = encendida, 0 = apagada) |
 
 Un `tipo` fuera del catálogo se guarda pero queda un warning; si se necesita uno nuevo, avisar para agregarlo.
 

@@ -3,8 +3,8 @@
 - Manda a la nube lo que está en SQLite con enviado = 0 (lecturas y riegos) y lo marca como
   enviado solo cuando IoT Hub confirmó el mensaje. Si no hay internet, se queda guardado y se
   manda al reconectar, con la hora en que se midió.
-- Recibe comandos de la app (métodos directos: regar, detener_riego, ventilador, modo_auto,
-  paro_emergencia, estado) y los pasa a una función del programa principal.
+- Recibe comandos de la app (métodos directos: regar, detener_riego, ventilador, lampara,
+  modo_auto, paro_emergencia, estado, umbral) y los pasa a una función del programa principal.
 
 Todo corre en un hilo aparte: si la red falla, el riego sigue funcionando igual.
 La cadena de conexión va en el archivo .env (IOTHUB_DEVICE_CONNECTION_STRING), nunca en el código.
@@ -46,6 +46,7 @@ def lecturas_de_fila(fila):
         ("NIVEL-01", "nivel_deposito", fila.get("nivel"), "%"),
         ("FLUJO-01", "caudal", fila.get("caudal_lmin"), "L/min"),
         ("FLOT-01", "flotador_vacio", fila.get("flotador_vacio"), "bool"),
+        ("LAMPARA-01", "lampara", fila.get("lampara"), "bool"),  # 1 = encendida
     ]
     return [{"sensorId": sensor, "tipo": tipo, "valor": round(float(valor), 2),
              "unidad": unidad, "fechaHora": fecha}

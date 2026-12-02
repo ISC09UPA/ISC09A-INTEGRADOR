@@ -6,7 +6,7 @@ using InvernaderoInteligente.Application.DTOs;
 namespace InvernaderoInteligente.Application.Services;
 
 /// <summary>
-/// Convierte lo que dijo el usuario ("riega la planta", "apaga el ventilador"...) en un comando
+/// Convierte lo que dijo el usuario ("riega la planta", "apaga el ventilador", "prende la luz"...) en un comando
 /// para la Raspberry. Reglas simples por palabras clave, sin acentos ni mayúsculas.
 /// </summary>
 public static partial class InterpreteComandosVoz
@@ -33,6 +33,15 @@ public static partial class InterpreteComandosVoz
             if (Apagar().IsMatch(t))
                 return new(new ComandoDto { Accion = "ventilador", Encender = false }, "Apagar ventilador");
             return new(new ComandoDto { Accion = "ventilador", Encender = true }, "Encender ventilador");
+        }
+
+        if (Lampara().IsMatch(t))
+        {
+            if (Automatico().IsMatch(t))
+                return new(new ComandoDto { Accion = "lampara", Encender = null }, "Lámpara en automático");
+            if (Apagar().IsMatch(t))
+                return new(new ComandoDto { Accion = "lampara", Encender = false }, "Apagar lámpara");
+            return new(new ComandoDto { Accion = "lampara", Encender = true }, "Encender lámpara");
         }
 
         if (Automatico().IsMatch(t))
@@ -70,10 +79,13 @@ public static partial class InterpreteComandosVoz
     [GeneratedRegex(@"\b(ventilador|ventilacion|ventila\w*|extractor)\b")]
     private static partial Regex Ventilador();
 
+    [GeneratedRegex(@"\b(lampara|lamparas|luz|luces|foco|focos|iluminacion)\b")]
+    private static partial Regex Lampara();
+
     [GeneratedRegex(@"\bautomatic\w*\b")]
     private static partial Regex Automatico();
 
-    [GeneratedRegex(@"\b(apaga\w*|desactiva\w*|deten\w*|detener|parar|pausa\w*|quita\w*|desconecta\w*|cancela\w*|para (el|la|los|las) (riego|bomba|ventilador|ventilacion|agua|modo))\b")]
+    [GeneratedRegex(@"\b(apaga\w*|desactiva\w*|deten\w*|detener|parar|pausa\w*|quita\w*|desconecta\w*|cancela\w*|para (el|la|los|las) (riego|bomba|ventilador|ventilacion|agua|modo|luz|luces|lampara|foco))\b")]
     private static partial Regex Apagar();
 
     [GeneratedRegex(@"\b(rieg\w*|regar|regando|bomba|agua)\b")]

@@ -42,6 +42,10 @@ PULSOS_POR_LITRO = 5880  # YF-S401 (F = 98 × L/min)
 TEMP_VENT_ON = 30.0      # °C
 TEMP_VENT_OFF = 28.0     # °C
 
+# Lámpara en automático (con BH1750): se prende con poca luz y se apaga cuando ya hay suficiente
+LUZ_LAMPARA_ON = 2000.0   # lux
+LUZ_LAMPARA_OFF = 5000.0  # lux
+
 # Cámara
 CARPETA_FOTOS = "fotos"
 FOTO_RESOLUCION = (1920, 1080)
