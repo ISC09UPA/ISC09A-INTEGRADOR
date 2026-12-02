@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using System.ComponentModel.DataAnnotations;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
@@ -7,10 +8,12 @@ namespace InvernaderoInteligente.API.Controllers;
 
 /// <summary>Viveros reales cercanos (Azure Maps) para conseguir la especie detectada en la foto.</summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class ViverosController(IViverosService viveros) : ControllerBase
 {
     /// <summary>¿El servidor tiene configurada la llave de Azure Maps?</summary>
+    [AllowAnonymous]
     [HttpGet("estado")]
     public ActionResult<object> Estado() => Ok(new { configurado = viveros.Configurado });
 
@@ -28,7 +31,9 @@ public class ViverosController(IViverosService viveros) : ControllerBase
         Ok(await viveros.BuscarAsync(lat!.Value, lon!.Value, radioKm, especie, ct));
 
     /// <summary>Tesela PNG del mapa base (la usa el mapa Leaflet de la app).</summary>
-    [HttpGet("teselas/{z:int:range(0,20)}/{x:int:min(0)}/{y:int:min(0)}.png")]
+    // Sin sesión: las pide el WebView de Leaflet, que no manda el token. Zoom máximo 19 (el del mapa).
+    [AllowAnonymous]
+    [HttpGet("teselas/{z:int:range(0,19)}/{x:int:min(0)}/{y:int:min(0)}.png")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> Tesela(int z, int x, int y, CancellationToken ct)
     {

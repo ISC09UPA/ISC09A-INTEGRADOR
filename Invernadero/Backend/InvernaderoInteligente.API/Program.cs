@@ -85,7 +85,9 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("AzureSpeech").Ge
 builder.Services.AddHttpClient<ITranscriptorVoz, AzureSpeechTranscriptor>(c => c.Timeout = TimeSpan.FromSeconds(60));
 
 // Azure Maps (viveros cercanos y teselas del mapa): app setting AzureMaps__Key.
-builder.Services.AddMemoryCache();
+// Tope de ~50 MB (cada entrada declara su tamaño en KB): las teselas del mapa se piden sin sesión
+// y sin límite cualquiera podría llenar la memoria pidiendo coordenadas distintas.
+builder.Services.AddMemoryCache(o => o.SizeLimit = 50_000);
 builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMaps").Get<AzureMapsOpciones>()
     ?? new AzureMapsOpciones());
 builder.Services.AddHttpClient<IViverosService, AzureMapsViveros>(c => c.Timeout = TimeSpan.FromSeconds(20));

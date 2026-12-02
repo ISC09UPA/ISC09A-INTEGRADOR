@@ -84,13 +84,8 @@ public sealed class AjustesRaspberryApiTests(ApiPruebas api) : IClassFixture<Api
     public async Task PostComandos_Ajustes_LlegaALaRaspberry_YLosInvalidosDan400()
     {
         var hub = new IoTHubFalso();
-        var cliente = api.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-            s.AddSingleton<IComandosDispositivo>(hub))).CreateClient();
-        var correo = $"ajustes-{Guid.NewGuid():N}@x.com";
-        await cliente.PostAsJsonAsync("/api/Auth/registro", new { nombre = "Ana", email = correo, password = "secreta123" });
-        var sesion = await (await cliente.PostAsJsonAsync("/api/Auth/verificar",
-            new { email = correo, codigo = api.Correo.Codigos[correo] })).Content.ReadFromJsonAsync<LoginRespuestaDto>();
-        cliente.DefaultRequestHeaders.Authorization = new("Bearer", sesion!.Token);
+        var cliente = await SesionesPruebas.AdminAsync(SesionesPruebas.ConAdmin(api).WithWebHostBuilder(b =>
+            b.ConfigureTestServices(s => s.AddSingleton<IComandosDispositivo>(hub))));
 
         var ok = await cliente.PostAsJsonAsync("/api/Comandos",
             new { accion = "ajustes", ajustes = new { temperaturaVentiladorOn = 32, temperaturaVentiladorOff = 29 } });

@@ -9,7 +9,9 @@ namespace InvernaderoInteligente.Tests;
 
 public sealed class LecturasActualesTests(ApiPruebas api) : IClassFixture<ApiPruebas>
 {
-    private readonly HttpClient _cliente = api.CreateClient();
+    // El GET pide sesión (cualquier rol)
+    private HttpClient? _sesion;
+    private async Task<HttpClient> Cliente() => _sesion ??= await SesionesPruebas.OperadorAsync(api);
 
     // Cada prueba usa su propio invernadero para no mezclar datos (comparten la base de la fábrica)
     private static int _siguienteInvernadero = 100;
@@ -30,7 +32,7 @@ public sealed class LecturasActualesTests(ApiPruebas api) : IClassFixture<ApiPru
 
     private async Task<List<LecturaDto>> Actuales(string consulta)
     {
-        var resp = await _cliente.GetAsync($"/api/Lecturas/actuales?{consulta}");
+        var resp = await (await Cliente()).GetAsync($"/api/Lecturas/actuales?{consulta}");
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         return (await resp.Content.ReadFromJsonAsync<List<LecturaDto>>())!;
     }
@@ -86,7 +88,7 @@ public sealed class LecturasActualesTests(ApiPruebas api) : IClassFixture<ApiPru
     [InlineData("invernaderoId=0")]
     public async Task ParametrosFueraDeRango_Responde400(string consulta)
     {
-        var resp = await _cliente.GetAsync($"/api/Lecturas/actuales?{consulta}");
+        var resp = await (await Cliente()).GetAsync($"/api/Lecturas/actuales?{consulta}");
 
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }

@@ -104,16 +104,9 @@ public sealed class ComandosLamparaApiTests(ApiPruebas api) : IClassFixture<ApiP
     public async Task PostComandos_Lampara_LlegaAlDispositivo()
     {
         var hub = new IoTHubFalso();
-        var cliente = api.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-            s.AddSingleton<IComandosDispositivo>(hub))).CreateClient();
-
-        // Usuario verificado para tener token
-        var correo = $"lamp-{Guid.NewGuid():N}@x.com";
-        Assert.Equal(HttpStatusCode.Accepted,
-            (await cliente.PostAsJsonAsync("/api/Auth/registro", new { nombre = "Ana", email = correo, password = "secreta123" })).StatusCode);
-        var sesion = await (await cliente.PostAsJsonAsync("/api/Auth/verificar",
-            new { email = correo, codigo = api.Correo.Codigos[correo] })).Content.ReadFromJsonAsync<LoginRespuestaDto>();
-        cliente.DefaultRequestHeaders.Authorization = new("Bearer", sesion!.Token);
+        // Encender la lámpara es solo para admin (ver PermisosComandos)
+        var cliente = await SesionesPruebas.AdminAsync(SesionesPruebas.ConAdmin(api).WithWebHostBuilder(b =>
+            b.ConfigureTestServices(s => s.AddSingleton<IComandosDispositivo>(hub))));
 
         var resp = await cliente.PostAsJsonAsync("/api/Comandos", new { accion = "lampara", encender = true });
 

@@ -142,7 +142,8 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
 export async function descargarCsvApi(path: string): Promise<string> {
   const response = await peticion(
     path,
-    { headers: { Accept: 'text/csv' } },
+    // El export pide sesión como el resto de los datos del invernadero
+    { headers: { Accept: 'text/csv', ...encabezadosSesion() } },
     TIMEOUT_CONSULTA_MS,
   );
 

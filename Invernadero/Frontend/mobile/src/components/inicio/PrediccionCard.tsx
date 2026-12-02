@@ -7,6 +7,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useSesion } from '../../../store/useSesionStore';
 import { proximoRelativo } from '../../../utils/formato';
 
 /** Predicción del modelo de Azure ML: próximo riego, agua en 24 h, crecimiento y umbral. */
@@ -15,6 +16,8 @@ export function PrediccionCard() {
   const consulta = usePrediccion();
   const dispositivo = useDispositivo();
   const aplicar = useAplicarUmbral();
+  // Cambiar el umbral de la Raspberry es solo para admin (la API también lo exige)
+  const esAdmin = useSesion((s) => s.usuario?.rol === 'admin');
   const [confirmar, setConfirmar] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const resultado = consulta.data;
@@ -82,13 +85,19 @@ export function PrediccionCard() {
                 Riego adaptativo: la Raspberry empezará a regar cuando la humedad baje de este valor.
                 {umbralActual != null ? ` Hoy riega abajo de ${Math.round(umbralActual)} %.` : ''}
               </Text>
-              <Boton
-                texto="Aplicar a la Raspberry"
-                variante="secundario"
-                onPress={() => setConfirmar(true)}
-                cargando={aplicar.isPending}
-                deshabilitado={umbralActual != null && Math.round(umbralActual) === umbral}
-              />
+              {esAdmin ? (
+                <Boton
+                  texto="Aplicar a la Raspberry"
+                  variante="secundario"
+                  onPress={() => setConfirmar(true)}
+                  cargando={aplicar.isPending}
+                  deshabilitado={umbralActual != null && Math.round(umbralActual) === umbral}
+                />
+              ) : (
+                <Text className="text-[11px] text-on-surface-variant">
+                  Solo un admin puede aplicar el umbral sugerido.
+                </Text>
+              )}
               {mensaje && <Text className="text-[11px] text-primary">{mensaje}</Text>}
               {aplicar.error && (
                 <Text className="text-[11px] text-error">{aplicar.error.message}</Text>

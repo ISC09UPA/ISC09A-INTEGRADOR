@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -9,10 +10,12 @@ namespace InvernaderoInteligente.API.Controllers;
 /// (modelo invernadero-prediccion publicado en Azure ML, carpeta Invernadero/ML).
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class PrediccionesController(IPrediccionService service) : ControllerBase
 {
     /// <summary>¿El servidor tiene configurado el endpoint de Azure ML?</summary>
+    [AllowAnonymous]
     [HttpGet("estado")]
     public ActionResult<object> Estado() => Ok(new { configurado = service.Configurado });
 

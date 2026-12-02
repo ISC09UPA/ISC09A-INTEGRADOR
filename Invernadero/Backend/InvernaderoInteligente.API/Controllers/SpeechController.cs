@@ -1,3 +1,4 @@
+using InvernaderoInteligente.API.Servicios;
 using Microsoft.AspNetCore.Authorization;
 using System.Text.Json;
 using InvernaderoInteligente.Application.Exceptions;
@@ -106,6 +107,9 @@ public sealed class SpeechController(
                 "o \"paro de emergencia\".", null));
 
         logger.LogInformation("Voz: \"{Texto}\" -> {Accion}", texto, interpretacion.Comando.Accion);
+        if (!PermisosComandos.PuedeEnviar(User, interpretacion.Comando.Accion))
+            return Ok(new SpeechReceiveResponse("procesado", texto, interpretacion.Comando.Accion, true, false,
+                PermisosComandos.MensajeSinPermiso, null));
         try
         {
             var resultado = await comandos.EnviarAsync(interpretacion.Comando, ct);
