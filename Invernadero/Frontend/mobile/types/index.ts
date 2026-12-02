@@ -77,6 +77,17 @@ export interface EstadoDispositivo {
   /** Humedad mínima / objetivo con que riega ahora la Raspberry. */
   humedadMinima?: number;
   humedadObjetivo?: number;
+  /** Umbrales de las reglas que ejecuta la Raspberry (comando "estado"). */
+  ajustes?: AjustesRaspberry;
+}
+
+/** Umbrales que la Raspberry usa en sus reglas (Embebidos/ajustes.py). */
+export interface AjustesRaspberry {
+  humedadMinima: number;
+  humedadObjetivo: number;
+  temperaturaVentiladorOn: number;
+  temperaturaVentiladorOff: number;
+  nivelMinimo: number;
 }
 
 export type TendenciaCrecimiento = 'creciente' | 'estable' | 'decreciente';
@@ -113,6 +124,8 @@ export interface Regla {
   };
   ultimaEjecucion?: string;
   bloqueadaPorSeguridad?: boolean;
+  /** true si la ejecuta la Raspberry (su umbral es el real); false si solo existe en este teléfono. */
+  enRaspberry?: boolean;
 }
 
 export type TipoEventoTimeline = 'riego' | 'alerta' | 'clima' | 'ia';

@@ -1,5 +1,5 @@
 import { PLANTAS_SEMILLA } from '@/mocks/datos';
-import type { EstadoDispositivo, EventoTimeline, OrigenRiego, Riego } from '../types';
+import type { AjustesRaspberry, EstadoDispositivo, EventoTimeline, OrigenRiego, Riego } from '../types';
 import { textoConUnidad } from '../utils/valoresSensor';
 
 export interface LecturaApi {
@@ -87,6 +87,7 @@ export interface EstadoRaspberry {
   sinAgua?: boolean;
   humedadMinima?: number;
   humedadObjetivo?: number;
+  ajustes?: AjustesRaspberry;
 }
 
 /** Si la última lectura tiene menos de esto, la Raspberry se considera en línea. */
@@ -122,6 +123,7 @@ export function construirEstadoDispositivo(
     sinAgua,
     humedadMinima: rpi?.humedadMinima,
     humedadObjetivo: rpi?.humedadObjetivo,
+    ajustes: rpi?.ajustes,
   };
 }
 

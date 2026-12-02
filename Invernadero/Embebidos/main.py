@@ -252,9 +252,18 @@ def main():
             print(f">> Umbral cambiado desde la app: riega abajo de {minima:.0f} % hasta {objetivo:.0f} %")
             return 200, {"ok": True, "humedadMinima": minima, "humedadObjetivo": objetivo,
                          "mensaje": f"Riego automático abajo de {minima:.0f} % (hasta {objetivo:.0f} %)"}
+        if nombre == "ajustes":
+            # Pestaña Reglas: cambia umbrales (todos o ninguno); sin datos solo devuelve los actuales
+            try:
+                valores = ajustes.cambiar(datos) if datos else ajustes.actuales()
+            except ValueError as e:
+                return 400, {"ok": False, "mensaje": f"Ajuste inválido: {e}"}
+            if datos:
+                print(f">> Ajustes cambiados desde la app: {datos}")
+            return 200, {"ok": True, "ajustes": valores, "mensaje": "Ajustes aplicados en la Raspberry"}
         if nombre == "estado":
             return 200, {"ok": True, **estado, "humedadMinima": config.HUMEDAD_MINIMA,
-                         "humedadObjetivo": config.HUMEDAD_OBJETIVO}
+                         "humedadObjetivo": config.HUMEDAD_OBJETIVO, "ajustes": ajustes.actuales()}
         return 404, {"ok": False, "mensaje": f"Comando desconocido: {nombre}"}
 
     nube = EnlaceNube(atender_comando)

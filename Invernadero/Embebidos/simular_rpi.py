@@ -116,6 +116,13 @@ def main():
                 estado["humedadObjetivo"] = max(estado["humedadObjetivo"], round(minima) + 10)
                 respuesta.update(humedadMinima=estado["humedadMinima"], humedadObjetivo=estado["humedadObjetivo"],
                                  mensaje=f"Riego automático abajo de {estado['humedadMinima']} % (simulado)")
+        elif solicitud.name == "ajustes":
+            # Simplificado: acepta los valores tal cual (la Raspberry real los valida en ajustes.py)
+            for nombre in ("humedadMinima", "humedadObjetivo", "temperaturaVentiladorOn",
+                           "temperaturaVentiladorOff", "nivelMinimo"):
+                if isinstance(datos.get(nombre), (int, float)):
+                    estado.setdefault("ajustes", {})[nombre] = datos[nombre]
+            respuesta.update(ajustes=estado.get("ajustes", {}), mensaje="Ajustes aplicados (simulado)")
         elif solicitud.name == "estado":
             respuesta.update(estado, fechaHora=ahora_utc())
         else:

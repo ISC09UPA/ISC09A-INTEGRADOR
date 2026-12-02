@@ -1,4 +1,4 @@
-import type { Riego, EstadoDispositivo } from '../types';
+import type { AjustesRaspberry, Riego, EstadoDispositivo } from '../types';
 import { BackendApiError, backendApiEnabled, descargarCsvApi, solicitarApi } from './backendApi';
 import {
   construirEstadoDispositivo,
@@ -46,7 +46,7 @@ interface RespuestaComando {
  * Si la Raspberry no está conectada, la API responde 503 y aquí se lanza el error con el mensaje.
  */
 async function comandoRaspberry(
-  accion: 'regar' | 'detener_riego' | 'ventilador' | 'lampara' | 'modo_auto' | 'paro_emergencia' | 'estado' | 'umbral',
+  accion: 'regar' | 'detener_riego' | 'ventilador' | 'lampara' | 'modo_auto' | 'paro_emergencia' | 'estado' | 'umbral' | 'ajustes',
   extra: Record<string, unknown> = {},
 ): Promise<RespuestaComando> {
   const resultado = await solicitarApi<RespuestaComando>('/api/Comandos', {
@@ -313,4 +313,16 @@ export async function regarAhora(
     origen: 'manual',
     operadorNombre: nombreOperador,
   };
+}
+
+/**
+ * Cambia en la Raspberry los umbrales de sus reglas (pestaña Reglas). La Raspberry los valida,
+ * los guarda (sobreviven a un reinicio) y contesta los valores con los que quedó.
+ */
+export async function guardarAjustesRaspberry(cambios: Partial<AjustesRaspberry>): Promise<AjustesRaspberry> {
+  exigirApi();
+  const resultado = await comandoRaspberry('ajustes', { ajustes: cambios });
+  const ajustes = (resultado.respuesta as { ajustes?: AjustesRaspberry } | null | undefined)?.ajustes;
+  if (!ajustes) throw new Error('La Raspberry no confirmó los ajustes.');
+  return ajustes;
 }

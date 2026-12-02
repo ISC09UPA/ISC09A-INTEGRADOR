@@ -34,6 +34,11 @@ import { RuleCard } from '@/components/reglas/RuleCard';
 import { useTema } from '@/hooks/useTema';
 import { useSesion } from '../../../store/useSesionStore';
 
+/** El motivo real (por ejemplo, la Raspberry rechazó el umbral) o un texto genérico. */
+function mensajeDeError(error: unknown, generico: string): string {
+  return error instanceof Error && error.message ? error.message : generico;
+}
+
 export default function ReglasScreen() {
   const tema = useTema();
   const esAdmin = useSesion((s) => s.usuario?.rol === 'admin');
@@ -100,7 +105,7 @@ export default function ReglasScreen() {
         console.error('Error al guardar regla:', error);
       }
 
-      Alert.alert('Error', 'No se pudo guardar la regla.');
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo guardar la regla.'));
     }
   };
 
@@ -119,7 +124,7 @@ export default function ReglasScreen() {
         console.error('Error al cambiar regla:', error);
       }
 
-      Alert.alert('Error', 'No se pudo actualizar la regla.');
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo actualizar la regla.'));
 
       await cargarReglas();
     }
@@ -148,7 +153,7 @@ export default function ReglasScreen() {
         console.error('Error al eliminar regla:', error);
       }
 
-      Alert.alert('Error', 'No se pudo eliminar la regla.');
+      Alert.alert('Error', mensajeDeError(error, 'No se pudo eliminar la regla.'));
     }
   };
 

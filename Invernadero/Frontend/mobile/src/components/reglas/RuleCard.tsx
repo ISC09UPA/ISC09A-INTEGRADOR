@@ -245,6 +245,19 @@ export function RuleCard({
                   🔒 Seguridad
                 </Text>
               )}
+
+              {regla.enRaspberry !== undefined && (
+                <Text
+                  style={[s.sub, { color: regla.enRaspberry ? tema.primary : tema.onSurfaceVariant }]}
+                  accessibilityLabel={
+                    regla.enRaspberry
+                      ? 'La ejecuta la Raspberry'
+                      : 'Solo guardada en este teléfono, la Raspberry no la ejecuta'
+                  }
+                >
+                  {regla.enRaspberry ? '📡 En la Raspberry' : '📱 Solo en este teléfono'}
+                </Text>
+              )}
             </View>
           </View>
         </View>
