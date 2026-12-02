@@ -30,6 +30,14 @@ public class ComandoDto
     /// </summary>
     [Range(5, 90)]
     public double? HumedadMinima { get; set; }
+
+    /// <summary>
+    /// Solo para "regar": mL a entregar. La Raspberry apaga la bomba cuando el caudalímetro
+    /// cuenta esa cantidad (o al tiempo máximo). Sin valor, es un pulso de riego normal.
+    /// Mismos límites que Embebidos/config.py (RIEGO_MANUAL_ML_MIN / _MAX).
+    /// </summary>
+    [Range(20, 600)]
+    public int? VolumenMl { get; set; }
 }
 
 /// <summary>Lo que contestó la Raspberry.</summary>

@@ -35,6 +35,12 @@ TIEMPO_MAX_BOMBA_S = 10       # duración de cada pulso de la bomba
 ESPERA_ENTRE_PULSOS_S = 30    # pausa entre pulsos para que el agua llegue al sensor
 MAX_PULSOS_RIEGO = 6          # pulsos máximos por sesión de riego automático
 ESPERA_ENTRE_RIEGOS_S = 300   # descanso entre sesiones de riego
+
+# Riego manual por volumen desde la app ("Regar 180 mL"): la bomba se apaga cuando el
+# caudalímetro cuenta esos mL, o al llegar al tiempo máximo (por si el caudalímetro falla).
+RIEGO_MANUAL_ML_MIN = 20
+RIEGO_MANUAL_ML_MAX = 600
+TIEMPO_MAX_RIEGO_MANUAL_S = 60   # 600 mL a ~1.1 L/min tardan ~33 s
 INTERVALO_LECTURA_S = 60
 PULSOS_POR_LITRO = 5880  # YF-S401 (F = 98 × L/min)
 
