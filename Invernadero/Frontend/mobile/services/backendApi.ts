@@ -28,6 +28,8 @@ export class BackendApiError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
+    /** Cuerpo ProblemDetails de la respuesta (ej. reenviarEnSegundos), si lo hubo. */
+    public readonly datos?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'BackendApiError';
@@ -67,13 +69,17 @@ async function peticion(
 }
 
 /** Extrae un mensaje legible de una respuesta de error (sin lanzar si el cuerpo no es válido). */
-async function detalleDeError(response: Response): Promise<string> {
+async function detalleDeError(
+  response: Response,
+): Promise<{ detalle: string; datos?: Record<string, unknown> }> {
   let detalle = `La API respondió HTTP ${response.status}.`;
+  let datos: Record<string, unknown> | undefined;
   const contentType = response.headers.get('content-type') ?? '';
 
   try {
-    if (contentType.includes('application/json')) {
-      const problema = (await response.json()) as { title?: string; detail?: string } | null;
+    if (contentType.includes('json')) {
+      const problema = (await response.json()) as ({ title?: string; detail?: string } & Record<string, unknown>) | null;
+      datos = problema ?? undefined;
       detalle = problema?.detail ?? problema?.title ?? detalle;
     } else {
       const texto = await response.text();
@@ -86,7 +92,7 @@ async function detalleDeError(response: Response): Promise<string> {
   if (response.status === 403) {
     detalle = 'Tu rol no tiene permiso para esta acción.';
   }
-  return detalle;
+  return { detalle, datos };
 }
 
 export async function solicitarApi<T>(path: string, init?: RequestInit): Promise<T> {
@@ -111,7 +117,8 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
       alNoAutorizado?.();
       throw new BackendApiError('Tu sesión expiró. Vuelve a iniciar sesión.', 401);
     }
-    throw new BackendApiError(await detalleDeError(response), response.status);
+    const { detalle, datos } = await detalleDeError(response);
+    throw new BackendApiError(detalle, response.status, datos);
   }
 
   // 204 No Content: no hay cuerpo que leer

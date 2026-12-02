@@ -2,7 +2,7 @@
 import { Boton } from '@/components/ui/Botones';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Link, Redirect } from 'expo-router';
+import { Link, Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { CorreoNoVerificadoError } from '../../../services/authService';
 import { useSesion } from '../../../store/useSesionStore';
 import { hapticoError, hapticoExito } from '../../../utils/haptico';
 
@@ -50,6 +51,11 @@ export default function Login() {
       hapticoExito();
     } catch (e) {
       hapticoError();
+      if (e instanceof CorreoNoVerificadoError) {
+        // Cuenta sin verificar: a la pantalla del código (puede pedir uno nuevo de inmediato)
+        router.push({ pathname: '/(auth)/verificar', params: { email: e.email, espera: '0' } });
+        return;
+      }
       setErrores({
         general: e instanceof Error
           ? e.message

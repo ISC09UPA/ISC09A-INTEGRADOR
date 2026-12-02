@@ -77,9 +77,9 @@ public sealed class UsuarioServiceAlertasTests : IDisposable
         _conexion.Dispose();
     }
 
-    private Usuario Agregar(string email, bool activo = true, bool recibir = true)
+    private Usuario Agregar(string email, bool activo = true, bool recibir = true, bool verificado = true)
     {
-        var u = new Usuario { Nombre = email, Email = email, PasswordHash = "x", Activo = activo, RecibirAlertas = recibir };
+        var u = new Usuario { Nombre = email, Email = email, PasswordHash = "x", Activo = activo, RecibirAlertas = recibir, EmailVerificado = verificado };
         _db.Usuarios.Add(u);
         _db.SaveChanges();
         return u;
@@ -91,10 +91,27 @@ public sealed class UsuarioServiceAlertasTests : IDisposable
         Agregar("si@x.com");
         Agregar("inactivo@x.com", activo: false);
         Agregar("nolas@x.com", recibir: false);
+        Agregar("sinverificar@x.com", verificado: false);
 
         var correos = await new UsuarioService(_db).ObtenerCorreosParaAlertasAsync();
 
         Assert.Equal(["si@x.com"], correos);
+    }
+
+    [Fact]
+    public async Task EmailVerificado_PorDefectoTrue_ParaUsuariosQueYaExistian()
+    {
+        // Fila insertada sin la columna (como las cuentas previas al cambio): queda verificada
+        await _db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Usuarios (Nombre, Email, PasswordHash, Rol, Activo, CreadoEn) VALUES ('Viejo', 'viejo@x.com', 'x', 'admin', 1, '2026-01-01')");
+        var viejo = await _db.Usuarios.AsNoTracking().SingleAsync(u => u.Email == "viejo@x.com");
+        Assert.True(viejo.EmailVerificado);
+        Assert.Equal(0, viejo.IntentosVerificacion);
+
+        // Y un false explícito sí se guarda
+        var nuevo = Agregar("nuevo@x.com", verificado: false);
+        _db.ChangeTracker.Clear();
+        Assert.False((await _db.Usuarios.FindAsync(nuevo.Id))!.EmailVerificado);
     }
 
     [Fact]

@@ -102,3 +102,30 @@ public sealed class RevisionSinDatosWorker(
         }
     }
 }
+
+/// <summary>Borra las cuentas del registro público que no verificaron su correo en 24 h (al arrancar y cada hora).</summary>
+public sealed class LimpiezaCuentasSinVerificarWorker(
+    IServiceScopeFactory scopes,
+    ILogger<LimpiezaCuentasSinVerificarWorker> logger) : BackgroundService
+{
+    private static readonly TimeSpan Intervalo = TimeSpan.FromHours(1);
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var reloj = new PeriodicTimer(Intervalo);
+        do
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var borradas = await scope.ServiceProvider.GetRequiredService<IRegistroService>().BorrarSinVerificarAsync(ct);
+                if (borradas > 0)
+                    logger.LogInformation("Se borraron {Cantidad} cuentas sin verificar (más de 24 h)", borradas);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "No se pudieron borrar las cuentas sin verificar");
+            }
+        } while (await reloj.WaitForNextTickAsync(ct));
+    }
+}

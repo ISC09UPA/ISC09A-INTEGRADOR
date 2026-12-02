@@ -33,6 +33,8 @@ public static class DependencyInjection
         services.AddScoped<IMedicionService, MedicionService>();
         services.AddScoped<IAlertaService, AlertaService>();
         services.AddScoped<IUsuarioService, UsuarioService>();
+        services.AddScoped<IRegistroService, RegistroService>();
+        services.AddSingleton(TimeProvider.System);
 
         return services;
     }

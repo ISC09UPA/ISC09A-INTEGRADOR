@@ -26,4 +26,20 @@ public class Usuario
     /// <summary>Si recibe por correo las alertas importantes (lo cambia el propio usuario en la app).</summary>
     public bool RecibirAlertas { get; set; } = true;
     public DateTime CreadoEn { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Confirmó su correo con el código de 6 dígitos. Las cuentas creadas por un admin y las que ya
+    /// existían quedan verificadas (default 1 en la base); el registro público empieza en false.
+    /// </summary>
+    public bool EmailVerificado { get; set; } = true;
+
+    /// <summary>Hash PBKDF2 del código vigente (null si no hay código o ya se agotaron los intentos).</summary>
+    [MaxLength(200)]
+    public string? CodigoVerificacionHash { get; set; }
+
+    /// <summary>Vencimiento (UTC) del último código enviado; también marca cuándo se puede reenviar.</summary>
+    public DateTime? CodigoVerificacionExpira { get; set; }
+
+    /// <summary>Intentos fallidos con el código vigente (máximo 5).</summary>
+    public int IntentosVerificacion { get; set; }
 }

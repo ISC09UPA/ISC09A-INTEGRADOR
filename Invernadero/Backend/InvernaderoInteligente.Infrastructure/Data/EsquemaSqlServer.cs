@@ -102,6 +102,10 @@ public static class EsquemaSqlServer
                 [Activo] bit NOT NULL,
                 [CreadoEn] datetime2 NOT NULL,
                 [RecibirAlertas] bit NOT NULL CONSTRAINT [DF_Usuarios_RecibirAlertas] DEFAULT CAST(1 AS bit),
+                [EmailVerificado] bit NOT NULL CONSTRAINT [DF_Usuarios_EmailVerificado] DEFAULT CAST(1 AS bit),
+                [CodigoVerificacionHash] nvarchar(200) NULL,
+                [CodigoVerificacionExpira] datetime2 NULL,
+                [IntentosVerificacion] int NOT NULL CONSTRAINT [DF_Usuarios_IntentosVerificacion] DEFAULT 0,
                 CONSTRAINT [PK_Usuarios] PRIMARY KEY ([Id]),
                 CONSTRAINT [CK_Usuarios_Rol] CHECK ([Rol] IN (N'admin', N'operador'))
             );
@@ -111,6 +115,17 @@ public static class EsquemaSqlServer
         IF COL_LENGTH(N'Usuarios', N'RecibirAlertas') IS NULL
             EXEC(N'ALTER TABLE [Usuarios] ADD [RecibirAlertas] bit NOT NULL
                    CONSTRAINT [DF_Usuarios_RecibirAlertas] DEFAULT CAST(1 AS bit)');
+        -- Verificación de correo: las cuentas que ya existían quedan verificadas (default 1 al agregar la columna)
+        IF COL_LENGTH(N'Usuarios', N'EmailVerificado') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [EmailVerificado] bit NOT NULL
+                   CONSTRAINT [DF_Usuarios_EmailVerificado] DEFAULT CAST(1 AS bit)');
+        IF COL_LENGTH(N'Usuarios', N'CodigoVerificacionHash') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [CodigoVerificacionHash] nvarchar(200) NULL');
+        IF COL_LENGTH(N'Usuarios', N'CodigoVerificacionExpira') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [CodigoVerificacionExpira] datetime2 NULL');
+        IF COL_LENGTH(N'Usuarios', N'IntentosVerificacion') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [IntentosVerificacion] int NOT NULL
+                   CONSTRAINT [DF_Usuarios_IntentosVerificacion] DEFAULT 0');
         """;
 
     public static async Task AsegurarAsync(InvernaderoDbContext db, ILogger logger, CancellationToken ct = default)

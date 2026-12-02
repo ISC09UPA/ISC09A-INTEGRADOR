@@ -24,8 +24,11 @@ public sealed class AcsEmailOpciones
         (Destinatarios ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
 
-/// <summary>Correo con Azure Communication Services Email (un solo correo, destinatarios en BCC).</summary>
-public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificadorCorreo
+/// <summary>
+/// Correo con Azure Communication Services Email: alertas (un solo correo, destinatarios en BCC)
+/// y códigos de verificación del registro.
+/// </summary>
+public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificadorCorreo, INotificadorCodigoVerificacion
 {
     // Límite de ACS por mensaje (To + CC + BCC); con más destinatarios se parte en varios envíos
     private const int MaxDestinatariosPorCorreo = 50;
@@ -82,5 +85,31 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
             await _cliente.Value.SendAsync(WaitUntil.Started, correo, ct);
         }
         return destinatarios.Count;
+    }
+
+    public async Task EnviarCodigoAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
+    {
+        if (!Configurado)
+            throw new InvalidOperationException("Falta AcsEmail__ConnectionString o AcsEmail__Remitente para mandar el código.");
+
+        var minutos = (int)vigencia.TotalMinutes;
+        var saludo = WebUtility.HtmlEncode(nombre);
+        var html = $"""
+            <div style="font-family:Arial,sans-serif;max-width:520px">
+              <h2 style="color:#2e7d32;margin:0 0 8px">Verifica tu correo</h2>
+              <p style="font-size:15px;color:#222">Hola {saludo}, este es tu código para activar tu cuenta de RiegoSmart IA:</p>
+              <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1b5e20;margin:16px 0">{codigo}</p>
+              <p style="font-size:13px;color:#555">Vence en {minutos} minutos. Si no creaste una cuenta, ignora este correo.</p>
+            </div>
+            """;
+        var contenido = new EmailContent($"Tu código de verificación: {codigo}")
+        {
+            Html = html,
+            PlainText = $"Hola {nombre}, tu código de verificación de RiegoSmart IA es {codigo}. Vence en {minutos} minutos.\nSi no creaste una cuenta, ignora este correo."
+        };
+        var correo = new EmailMessage(opciones.Remitente, email, contenido);
+
+        // Started: ACS aceptó el correo (la entrega tarda unos segundos)
+        await _cliente.Value.SendAsync(WaitUntil.Started, correo, ct);
     }
 }

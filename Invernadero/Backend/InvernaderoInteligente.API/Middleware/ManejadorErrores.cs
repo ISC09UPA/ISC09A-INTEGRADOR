@@ -18,6 +18,10 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             ImagenInvalidaException => (StatusCodes.Status400BadRequest, "Imagen no válida"),
             AudioInvalidoException => (StatusCodes.Status400BadRequest, "Audio no válido"),
             OperacionNoPermitidaException => (StatusCodes.Status409Conflict, "Operación no permitida"),
+            CorreoNoVerificadoException => (StatusCodes.Status403Forbidden, "Verifica tu correo"),
+            CodigoVerificacionException => (StatusCodes.Status400BadRequest, "Código no válido"),
+            EsperaReenvioException => (StatusCodes.Status429TooManyRequests, "Espera para pedir otro código"),
+            CorreoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Correo no disponible"),
             ServicioIaNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Servicio de IA no disponible"),
             DispositivoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Raspberry no disponible"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
@@ -30,19 +34,36 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             logger.LogInformation("{Titulo} en {Ruta}: {Detalle}", titulo, http.Request.Path, ex.Message);
 
         http.Response.StatusCode = status;
+        if (ex is EsperaReenvioException espera)
+            http.Response.Headers.RetryAfter = espera.Segundos.ToString();
 
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = http,
             Exception = ex,
-            ProblemDetails = new ProblemDetails
+            ProblemDetails = ConExtensiones(new ProblemDetails
             {
                 Status = status,
                 Title = titulo,
                 Detail = status == StatusCodes.Status500InternalServerError
                     ? "Ocurrió un error inesperado. Revisa los logs del servidor."
                     : ex.Message
-            }
+            }, ex)
         });
+    }
+
+    /// <summary>Datos extra para la app: a qué correo verificar y cuántos segundos esperar.</summary>
+    private static ProblemDetails ConExtensiones(ProblemDetails problema, Exception ex)
+    {
+        if (ex is CorreoNoVerificadoException noVerificado)
+        {
+            problema.Extensions["codigo"] = "correo_no_verificado";
+            problema.Extensions["email"] = noVerificado.Email;
+        }
+        else if (ex is EsperaReenvioException espera)
+        {
+            problema.Extensions["reenviarEnSegundos"] = espera.Segundos;
+        }
+        return problema;
     }
 }

@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import type { Rol, Usuario } from '../types';
 import { BackendApiError, backendApiEnabled, fijarTokenSesion, solicitarApi } from './backendApi';
 
-// Autenticación real: POST /api/Auth/login (o /api/Auth/registro) devuelve un JWT (12 h) que se guarda en SecureStore
+// Autenticación real: POST /api/Auth/login (o /api/Auth/verificar tras el registro) devuelve un JWT (12 h) que se guarda en SecureStore
 // y viaja en cada petición. El rol (admin/operador) sale del propio token.
 
 const CLAVE_SESION = 'riegosmart.sesion';
@@ -88,6 +88,38 @@ async function abrirSesion(respuesta: RespuestaLogin): Promise<Usuario> {
   return usuario;
 }
 
+/** Respuesta de /registro y /reenviar-codigo: la cuenta espera el código de 6 dígitos. */
+export interface RegistroPendiente {
+  email: string;
+  codigoExpiraEn: string;
+  reenviarEnSegundos: number;
+  mensaje: string;
+}
+
+/** Login con la contraseña correcta pero el correo sin verificar (la API responde 403). */
+export class CorreoNoVerificadoError extends Error {
+  constructor(public readonly email: string) {
+    super('Verifica tu correo: escribe el código de 6 dígitos que te enviamos.');
+    this.name = 'CorreoNoVerificadoError';
+  }
+}
+
+/** Hay que esperar para pedir otro código (la API responde 429). */
+export class EsperaReenvioError extends Error {
+  constructor(
+    message: string,
+    public readonly segundos: number,
+  ) {
+    super(message);
+    this.name = 'EsperaReenvioError';
+  }
+}
+
+function segundosDeEspera(e: BackendApiError): number {
+  const valor = e.datos?.reenviarEnSegundos;
+  return typeof valor === 'number' && valor > 0 ? Math.ceil(valor) : 60;
+}
+
 const MENSAJE_SIN_CONEXION = 'No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.';
 const MENSAJE_DEMASIADOS_INTENTOS = 'Demasiados intentos. Espera un minuto y vuelve a intentarlo.';
 
@@ -105,6 +137,10 @@ export async function iniciarSesion(email: string, contrasena: string): Promise<
     if (e instanceof BackendApiError && (e.status === 401 || e.status === 400)) {
       throw new Error('Correo o contraseña incorrectos.');
     }
+    if (e instanceof BackendApiError && e.status === 403 && e.datos?.codigo === 'correo_no_verificado') {
+      const correo = typeof e.datos.email === 'string' ? e.datos.email : email.trim().toLowerCase();
+      throw new CorreoNoVerificadoError(correo);
+    }
     if (e instanceof BackendApiError && e.status === 429) throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
     if (e instanceof BackendApiError && e.status === undefined) throw new Error(MENSAJE_SIN_CONEXION);
     throw e;
@@ -112,14 +148,16 @@ export async function iniciarSesion(email: string, contrasena: string): Promise<
   return abrirSesion(respuesta);
 }
 
-/** Crea la cuenta (siempre como operador) con POST /api/Auth/registro y deja la sesión iniciada. */
-export async function registrar(nombre: string, email: string, contrasena: string): Promise<Usuario> {
+/**
+ * Crea la cuenta (siempre como operador) con POST /api/Auth/registro. No inicia sesión:
+ * la API manda un código de 6 dígitos al correo y la sesión se abre con verificarCorreo().
+ */
+export async function registrar(nombre: string, email: string, contrasena: string): Promise<RegistroPendiente> {
   if (!backendApiEnabled) {
     throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para crear tu cuenta.');
   }
-  let respuesta: RespuestaLogin;
   try {
-    respuesta = await solicitarApi<RespuestaLogin>('/api/Auth/registro', {
+    return await solicitarApi<RegistroPendiente>('/api/Auth/registro', {
       method: 'POST',
       body: JSON.stringify({ nombre: nombre.trim(), email: email.trim(), password: contrasena }),
     });
@@ -131,14 +169,79 @@ export async function registrar(nombre: string, email: string, contrasena: strin
       case 400:
         throw new Error('Revisa tus datos: nombre obligatorio, correo válido y contraseña de 8 a 128 caracteres.');
       case 429:
-        throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
+        throw new EsperaReenvioError(
+          e.datos?.reenviarEnSegundos ? `Espera ${segundosDeEspera(e)} segundos para volver a intentarlo.` : MENSAJE_DEMASIADOS_INTENTOS,
+          segundosDeEspera(e),
+        );
+      case 503:
+        throw new Error('No pudimos enviarte el correo con el código. Inténtalo de nuevo en unos minutos.');
       case undefined:
         throw new Error(MENSAJE_SIN_CONEXION);
       default:
         throw new Error('No se pudo crear la cuenta. Inténtalo de nuevo en unos minutos.');
     }
   }
+}
+
+/** POST /api/Auth/verificar: con el código correcto la cuenta queda verificada y con sesión iniciada. */
+export async function verificarCorreo(email: string, codigo: string): Promise<Usuario> {
+  if (!backendApiEnabled) {
+    throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para verificar tu correo.');
+  }
+  let respuesta: RespuestaLogin;
+  try {
+    respuesta = await solicitarApi<RespuestaLogin>('/api/Auth/verificar', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), codigo }),
+    });
+  } catch (e) {
+    if (!(e instanceof BackendApiError)) throw e;
+    switch (e.status) {
+      case 400:
+        // "Código incorrecto. Te quedan N intentos.", "El código venció. Pide uno nuevo.", etc.
+        throw new Error(typeof e.datos?.detail === 'string' ? e.datos.detail : 'El código es incorrecto o ya venció.');
+      case 409:
+        throw new Error('Tu correo ya está verificado. Inicia sesión.');
+      case 429:
+        throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
+      case undefined:
+        throw new Error(MENSAJE_SIN_CONEXION);
+      default:
+        throw new Error('No se pudo verificar el código. Inténtalo de nuevo.');
+    }
+  }
   return abrirSesion(respuesta);
+}
+
+/** POST /api/Auth/reenviar-codigo (1 por minuto por cuenta). */
+export async function reenviarCodigo(email: string): Promise<RegistroPendiente> {
+  if (!backendApiEnabled) {
+    throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para pedir el código.');
+  }
+  try {
+    return await solicitarApi<RegistroPendiente>('/api/Auth/reenviar-codigo', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim() }),
+    });
+  } catch (e) {
+    if (!(e instanceof BackendApiError)) throw e;
+    switch (e.status) {
+      case 429: {
+        const segundos = segundosDeEspera(e);
+        throw new EsperaReenvioError(`Espera ${segundos} segundos para pedir otro código.`, segundos);
+      }
+      case 409:
+        throw new Error('Tu correo ya está verificado. Inicia sesión.');
+      case 400:
+        throw new Error('No hay un registro pendiente con ese correo. Crea tu cuenta de nuevo.');
+      case 503:
+        throw new Error('No pudimos enviarte el correo con el código. Inténtalo de nuevo en unos minutos.');
+      case undefined:
+        throw new Error(MENSAJE_SIN_CONEXION);
+      default:
+        throw new Error('No se pudo enviar el código. Inténtalo de nuevo.');
+    }
+  }
 }
 
 /**
