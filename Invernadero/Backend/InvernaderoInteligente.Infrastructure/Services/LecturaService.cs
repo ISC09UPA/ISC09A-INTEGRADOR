@@ -56,6 +56,15 @@ public class LecturaService : ILecturaService
         return lectura?.ToDto();
     }
 
+    public async Task<IReadOnlyList<LecturaDto>> ObtenerActualesAsync(
+        FiltroLecturasActualesDto filtro,
+        CancellationToken ct = default)
+    {
+        var lecturas = await _dao.ObtenerActualesAsync(filtro, ct);
+
+        return lecturas.Select(lectura => lectura.ToDto()).ToList();
+    }
+
     private static string MensajeDuplicado(LecturaSensor l) =>
         $"Ya existe una lectura del sensor '{l.SensorId}' ({l.Tipo}) en {l.FechaHora:O}.";
 

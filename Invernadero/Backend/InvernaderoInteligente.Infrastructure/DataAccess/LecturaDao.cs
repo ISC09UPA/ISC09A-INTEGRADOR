@@ -7,8 +7,37 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InvernaderoInteligente.Infrastructure.DataAccess;
 
-public sealed class LecturaDao(InvernaderoDbContext db) : ILecturaDao
+public sealed class LecturaDao(InvernaderoDbContext db, TimeProvider tiempo) : ILecturaDao
 {
+    public async Task<IReadOnlyList<LecturaSensor>> ObtenerActualesAsync(
+        FiltroLecturasActualesDto filtro,
+        CancellationToken ct = default)
+    {
+        var desde = tiempo.GetUtcNow().UtcDateTime.AddDays(-filtro.Dias);
+        var query = db.Lecturas.AsNoTracking().Where(l => l.FechaHora >= desde);
+        if (filtro.InvernaderoId.HasValue)
+            query = query.Where(l => l.InvernaderoId == filtro.InvernaderoId);
+
+        // Fecha más reciente de cada tipo y luego esas filas (se traduce igual en SQLite y SQL Server)
+        var ultimasFechas = query
+            .GroupBy(l => l.Tipo)
+            .Select(g => new { Tipo = g.Key, FechaHora = g.Max(l => l.FechaHora) });
+
+        var candidatas = await query
+            .Join(ultimasFechas,
+                l => new { l.Tipo, l.FechaHora },
+                u => new { u.Tipo, u.FechaHora },
+                (l, _) => l)
+            .ToListAsync(ct);
+
+        // Si dos sensores del mismo tipo mandaron a la misma hora, queda la de Id mayor (una fila por tipo)
+        return candidatas
+            .GroupBy(l => l.Tipo)
+            .Select(g => g.MaxBy(l => l.Id)!)
+            .OrderBy(l => l.Tipo, StringComparer.Ordinal)
+            .ToList();
+    }
+
     public Task<bool> ExisteAsync(
         string sensorId,
         string tipo,
