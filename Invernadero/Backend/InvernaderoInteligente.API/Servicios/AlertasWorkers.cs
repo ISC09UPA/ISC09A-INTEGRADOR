@@ -41,7 +41,8 @@ public sealed class EnvioAlertasWorker(
         if (alerta is null)
             return;
 
-        var tokens = await db.DispositivosPush.Where(d => d.Activo).Select(d => d.Token).ToListAsync(ct);
+        var alertas = scope.ServiceProvider.GetRequiredService<IAlertaService>();
+        var tokens = await alertas.TokensPushParaAlertasAsync(ct);
         if (tokens.Count > 0)
         {
             try

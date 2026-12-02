@@ -140,6 +140,8 @@ builder.Services
             RoleClaimType = "role",
             ClockSkew = TimeSpan.FromMinutes(2)
         };
+        // Cuenta desactivada o con otro rol = token inválido de inmediato (ver ValidacionSesion)
+        o.Events = new JwtBearerEvents { OnTokenValidated = ValidacionSesion.ValidarAsync };
     });
 builder.Services.AddAuthorization();
 

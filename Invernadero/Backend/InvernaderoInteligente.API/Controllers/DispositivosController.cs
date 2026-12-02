@@ -17,6 +17,9 @@ public class DispositivosController(IAlertaService alertas) : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> RegistrarPushToken(RegistrarPushTokenDto dto, CancellationToken ct)
     {
+        // El teléfono queda a nombre de quien inició sesión (no del correo que mande la app):
+        // así las alertas dejan de llegarle si su cuenta se desactiva
+        dto.Usuario = User.FindFirst("email")?.Value;
         await alertas.RegistrarPushTokenAsync(dto, ct);
         return NoContent();
     }

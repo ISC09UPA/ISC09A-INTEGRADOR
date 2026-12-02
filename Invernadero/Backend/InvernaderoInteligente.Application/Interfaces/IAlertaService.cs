@@ -18,6 +18,9 @@ public interface IAlertaService
     Task<IReadOnlyList<AlertaDto>> ObtenerAsync(FiltroAlertasDto filtro, CancellationToken ct = default);
     Task<bool> MarcarLeidaAsync(int id, CancellationToken ct = default);
     Task<int> MarcarTodasLeidasAsync(int? invernaderoId, CancellationToken ct = default);
+    /// <summary>Tokens push activos de usuarios activos (a esos teléfonos les llegan las alertas).</summary>
+    Task<IReadOnlyList<string>> TokensPushParaAlertasAsync(CancellationToken ct = default);
+
     Task RegistrarPushTokenAsync(RegistrarPushTokenDto dto, CancellationToken ct = default);
 }
 

@@ -161,6 +161,15 @@ public sealed class AlertaService(
         return alertas.Count;
     }
 
+    public async Task<IReadOnlyList<string>> TokensPushParaAlertasAsync(CancellationToken ct = default)
+    {
+        var correosActivos = db.Usuarios.Where(u => u.Activo).Select(u => u.Email);
+        return await db.DispositivosPush
+            .Where(d => d.Activo && d.Usuario != null && correosActivos.Contains(d.Usuario.ToLower()))
+            .Select(d => d.Token)
+            .ToListAsync(ct);
+    }
+
     public async Task RegistrarPushTokenAsync(RegistrarPushTokenDto dto, CancellationToken ct = default)
     {
         var dispositivo = await db.DispositivosPush.FirstOrDefaultAsync(d => d.Token == dto.Token, ct);
