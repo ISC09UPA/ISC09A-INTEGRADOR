@@ -49,17 +49,12 @@ import {
   formatearFecha,
   formatearHora,
 } from '../../../utils/formatoFechaHora';
+import { textoConUnidad } from '../../../utils/valoresSensor';
 
 // La Raspberry manda lecturas a la nube cada 30 s (Embebidos/config.py: INTERVALO_ENVIO_S);
 // preguntar más seguido solo gasta datos y batería.
 const INTERVALO_REFRESCO_MS = 30_000;
 
-function conUnidad(
-  valor: number | undefined,
-  unidad: string,
-): string {
-  return valor === undefined ? '—' : `${valor}${unidad}`;
-}
 
 export default function Inicio() {
   const tema = useTema();
@@ -133,30 +128,39 @@ export default function Inicio() {
   const lecturas = lecturasBackend.data;
   const ultimoRiego = riegosBackend.data ?? undefined;
 
-  const valorHumedad = backendApiEnabled
-    ? conUnidad(lecturas?.humedadSuelo, '%')
-    : `${planta.humedad}%`;
+  // Sin dato se muestra "—": un 0 inventado se confundiría con "depósito vacío" o "suelo seco"
+  const valorHumedad = textoConUnidad(
+    backendApiEnabled ? lecturas?.humedadSuelo : planta.humedad,
+    '%',
+  );
 
-  const valorTemperatura = backendApiEnabled
-    ? conUnidad(lecturas?.temperatura, ' °C')
-    : `${TEMPERATURA} °C`;
+  const valorTemperatura = textoConUnidad(
+    backendApiEnabled ? lecturas?.temperatura : TEMPERATURA,
+    ' °C',
+  );
 
-  const luzMostrada = backendApiEnabled
-    ? lecturas?.luz
-    : LUZ;
-
-  const valorLuz =
-    luzMostrada === undefined
-      ? '— lx'
-      : `${luzMostrada.toLocaleString('es-MX')} lx`;
+  const valorLuz = textoConUnidad(
+    backendApiEnabled ? lecturas?.luz : LUZ,
+    ' lx',
+    0,
+  );
 
   const nivelDeposito = backendApiEnabled
-    ? (lecturas?.nivelDeposito ?? 0)
+    ? lecturas?.nivelDeposito
     : NIVEL_DEPOSITO;
 
   const ultimoRiegoMl = backendApiEnabled
-    ? (ultimoRiego?.volumenMl ?? 0)
+    ? ultimoRiego?.volumenMl
     : planta.riegoSugeridoMl;
+
+  const ultimoRiegoCuando = !backendApiEnabled
+    ? 'Hoy, 08:30 h'
+    : ultimoRiego
+      ? `${formatearFecha(ultimoRiego.inicio, config.formatoFecha)} ${formatearHora(
+          ultimoRiego.inicio,
+          config.formatoHora,
+        )}`
+      : undefined;
 
   function regarEnSimulador() {
     if (bomba) return;
@@ -338,6 +342,7 @@ export default function Inicio() {
         <ResumenDeposito
           nivelDeposito={nivelDeposito}
           ultimoRiegoMl={ultimoRiegoMl}
+          ultimoRiegoCuando={ultimoRiegoCuando}
         />
 
         {backendApiEnabled && (
