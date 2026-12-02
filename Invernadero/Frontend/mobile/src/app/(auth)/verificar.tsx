@@ -4,6 +4,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Link, Redirect, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -93,6 +94,14 @@ export default function VerificarCorreo() {
     }
   }
 
+  // Android: si el campo ya tiene foco pero el teclado se cerró (botón atrás), focus() no lo reabre.
+  function reabrirTeclado() {
+    const campo = entrada.current;
+    if (Platform.OS !== 'android' || !campo?.isFocused() || Keyboard.isVisible()) return;
+    campo.blur();
+    setTimeout(() => campo.focus(), 50);
+  }
+
   function cambiarCodigo(texto: string) {
     const limpio = texto.replace(/\D/g, '').slice(0, DIGITOS);
     setCodigo(limpio);
@@ -130,43 +139,63 @@ export default function VerificarCorreo() {
           </View>
 
           <View className="gap-3">
-            {/* Seis casillas que muestran lo escrito en un solo campo (pegar y autocompletar funcionan) */}
-            <Pressable
-              onPress={() => entrada.current?.focus()}
-              accessibilityRole="none"
-              className="flex-row justify-between gap-2"
-            >
-              {Array.from({ length: DIGITOS }, (_, i) => {
-                const activa = enfocado && i === Math.min(codigo.length, DIGITOS - 1);
-                const borde = error ? 'border-error' : activa ? 'border-primary' : 'border-outline-variant';
-                return (
-                  <View
-                    key={i}
-                    className={`h-14 flex-1 items-center justify-center rounded-xl border-2 bg-surface-container-lowest ${borde}`}
-                  >
-                    <Text className="text-headline-md text-on-surface" style={{ fontWeight: '700' }}>
-                      {codigo[i] ?? ''}
-                    </Text>
-                  </View>
-                );
-              })}
-            </Pressable>
-            <TextInput
-              ref={entrada}
-              value={codigo}
-              onChangeText={cambiarCodigo}
-              onFocus={() => setEnfocado(true)}
-              onBlur={() => setEnfocado(false)}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
-              maxLength={DIGITOS}
-              autoFocus
-              editable={!cargando}
-              accessibilityLabel="Código de verificación de 6 dígitos"
-              caretHidden
-              style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
-            />
+            {/*
+              Seis casillas solo de dibujo (pointerEvents="none") y, ENCIMA, el TextInput real del mismo tamaño
+              con texto y cursor transparentes: el toque cae directo en el campo. Antes estaba oculto en 1x1 con
+              opacity 0 y Android no le entregaba el foco ni el texto. Así también funcionan pegar y autocompletar.
+            */}
+            <View className="relative">
+              <View pointerEvents="none" className="flex-row justify-between gap-2">
+                {Array.from({ length: DIGITOS }, (_, i) => {
+                  const activa = enfocado && i === Math.min(codigo.length, DIGITOS - 1);
+                  const borde = error ? 'border-error' : activa ? 'border-primary' : 'border-outline-variant';
+                  return (
+                    <View
+                      key={i}
+                      className={`h-14 flex-1 items-center justify-center rounded-xl border-2 bg-surface-container-lowest ${borde}`}
+                    >
+                      <Text className="text-headline-md text-on-surface" style={{ fontWeight: '700' }}>
+                        {codigo[i] ?? ''}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <TextInput
+                ref={entrada}
+                value={codigo}
+                onChangeText={cambiarCodigo}
+                onFocus={() => setEnfocado(true)}
+                onBlur={() => setEnfocado(false)}
+                onPressIn={reabrirTeclado}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                textContentType="oneTimeCode"
+                autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
+                importantForAutofill="yes"
+                autoCorrect={false}
+                spellCheck={false}
+                // Sin maxLength: al pegar "123 456" primero se limpian los espacios y luego se corta a 6
+                autoFocus
+                editable={!cargando}
+                accessibilityLabel="Código de verificación de 6 dígitos"
+                // Texto, cursor y selección invisibles (no caretHidden: en Android puede quitar el menú Pegar)
+                cursorColor="transparent"
+                selectionColor="transparent"
+                underlineColorAndroid="transparent"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  color: 'transparent',
+                  backgroundColor: 'transparent',
+                  fontSize: 16,
+                  textAlign: 'center',
+                }}
+              />
+            </View>
 
             {error && (
               <View className="rounded-xl bg-error-container px-3 py-2.5">
