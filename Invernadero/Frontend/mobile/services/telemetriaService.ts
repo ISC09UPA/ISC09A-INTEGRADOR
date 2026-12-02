@@ -21,7 +21,7 @@ export async function obtenerLecturasBackend(): Promise<LecturasActualesApi> {
 }
 
 export async function obtenerRiegosBackend(): Promise<Riego[]> {
-  const riegos = await solicitarApi<RiegoApi[]>('/api/Riegos?limite=1000');
+  const riegos = await solicitarApi<RiegoApi[]>(`/api/Riegos?limite=1000&invernaderoId=${INVERNADERO_ID}`);
   return riegos.map(mapearRiegoApi);
 }
 

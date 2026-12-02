@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import type { NotificacionApp, TipoNotificacion } from '../types';
 import { backendApiEnabled, solicitarApi } from './backendApi';
+import type { AlertaApi } from './timelineMapping';
 
 // Alertas reales del invernadero (GET /api/Alertas) y registro del teléfono para push
 // (POST /api/Dispositivos/push-token). El servidor manda los push con Expo Push API.
@@ -153,16 +154,6 @@ export function alRecibirPush(fn: () => void): () => void {
 }
 
 // ── Alertas (API) ─────────────────────────────────────────────────────────
-
-interface AlertaApi {
-  id: number;
-  tipo: string;
-  nivel: 'critica' | 'advertencia' | 'info';
-  titulo: string;
-  mensaje: string;
-  fechaHora: string;
-  leida: boolean;
-}
 
 const TIPOS: TipoNotificacion[] = [
   'deposito_vacio',

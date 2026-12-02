@@ -15,7 +15,9 @@ import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native
 import { timelineService } from '../../../services';
 import { backendApiEnabled } from '../../../services/backendApi';
 import { useSesion } from '../../../store/useSesionStore';
+import { relativo } from '../../../utils/formato';
 import { hapticoToque } from '../../../utils/haptico';
+import { SIN_DATO } from '../../../utils/valoresSensor';
 
 type FiltroTipo = 'todo' | 'riego' | 'alerta' | 'clima' | 'ia';
 type FiltroPlanta = string; // 'todas' | id
@@ -58,22 +60,22 @@ export default function Timeline() {
   // Referencia de "ahora" para el rango y los KPIs. Se inicializa de forma perezosa
   // (sin parpadeo) y se actualiza al refrescar.
   const [ahoraMs, setAhoraMs] = useState(() => Date.now());
-  const hoyStr = new Date(ahoraMs).toDateString();
+
+  // El rango se aplica en el servicio, antes de paginar (si no, salían páginas vacías y el
+  // scroll infinito se atoraba).
+  const desde = new Date(ahoraMs - DIAS_RANGO[filtroRango] * MS_DIA).toISOString();
 
   const eventos = useInfiniteQuery({
-    queryKey: ['eventos', filtroTipo, filtroPlanta],
+    queryKey: ['eventos', filtroTipo, filtroPlanta, desde],
     queryFn: ({ pageParam }) =>
-      timelineService.listarEventos({ tipo: filtroTipo, plantaId: filtroPlanta, pagina: pageParam }),
+      timelineService.listarEventos({ tipo: filtroTipo, plantaId: filtroPlanta, desde, pagina: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (ultima) => ultima.siguientePagina ?? undefined,
   });
 
-  const todas = eventos.data?.pages.flatMap((p) => p.eventos) ?? [];
+  const visibles = eventos.data?.pages.flatMap((p) => p.eventos) ?? [];
   const total = eventos.data?.pages[0]?.totalFiltrado ?? 0;
-
-  // El rango se aplica en la pantalla, sobre los eventos ya cargados.
-  const desdeMs = ahoraMs - DIAS_RANGO[filtroRango] * MS_DIA;
-  const visibles = todas.filter((e) => Date.parse(e.fecha) >= desdeMs);
+  const resumenHoy = eventos.data?.pages[0]?.resumenHoy;
 
   // La línea conectora solo abarca desde la primera hasta la última alerta visible.
   const primeraAlerta = visibles.findIndex((e) => e.tipo === 'alerta');
@@ -82,11 +84,11 @@ export default function Timeline() {
     -1,
   );
 
-  // KPIs del día (sobre los eventos cargados).
-  const eventosHoy = todas.filter((e) => new Date(e.fecha).toDateString() === hoyStr);
-  const riegosHoy = eventosHoy.filter((e) => e.tipo === 'riego');
-  const mlHoy = riegosHoy.reduce((a, e) => a + (e.volumenMl ?? 0), 0);
-  const alertasHoy = eventosHoy.filter((e) => e.tipo === 'alerta').length;
+  // KPIs de hoy: los calcula el servicio sobre todos los eventos, no solo las páginas cargadas.
+  const riegosHoy = resumenHoy?.riegos ?? 0;
+  const mlHoy = resumenHoy?.aguaMl ?? 0;
+  const alertasHoy = resumenHoy?.alertas ?? 0;
+  const ultimoRiego = resumenHoy?.ultimoRiego ? relativo(resumenHoy.ultimoRiego) : SIN_DATO;
 
   function restablecerFiltros() {
     setFiltroTipo('todo');
@@ -173,7 +175,7 @@ export default function Timeline() {
                     Riegos hoy
                   </Text>
                   <Text className="mt-0.5 text-title-md text-on-surface">
-                    {riegosHoy.length} <Text className="text-label-md font-normal text-on-surface-variant">({mlHoy} mL)</Text>
+                    {riegosHoy} <Text className="text-label-md font-normal text-on-surface-variant">({mlHoy} mL)</Text>
                   </Text>
                 </View>
                 <View className="h-8 w-px bg-surface-container-highest" />
@@ -189,11 +191,13 @@ export default function Timeline() {
                 </View>
                 <View className="h-8 w-px bg-surface-container-highest" />
                 <View className="flex-1 items-center">
-                  <MaterialIcons name="verified" size={16} color={tema.primary} />
+                  <MaterialIcons name="schedule" size={16} color={tema.primary} />
                   <Text className="text-label-sm font-semibold uppercase text-primary" style={{ fontSize: 10 }}>
-                    Eficiencia
+                    Último riego
                   </Text>
-                  <Text className="mt-0.5 text-title-md text-primary">96%</Text>
+                  <Text className="mt-0.5 text-label-md text-on-surface" numberOfLines={1}>
+                    {ultimoRiego}
+                  </Text>
                 </View>
               </Card>
 

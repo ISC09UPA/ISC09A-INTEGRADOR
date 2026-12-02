@@ -1,86 +1,51 @@
 
 import { simulador } from '@/mocks/simulador';
-import { EventoTimeline, TipoEventoTimeline } from '../types';
+import type { EventoTimeline } from '../types';
 import { eventoACsv, riegosACsv } from '../utils/csv';
-import { backendApiEnabled } from './backendApi';
+import { backendApiEnabled, solicitarApi } from './backendApi';
 import { espera } from './bd';
 import { mapearRiegoTimeline } from './telemetriaMapping';
 import { obtenerRiegosBackend } from './telemetriaService';
+import {
+  combinarEventos,
+  filtrarYPaginar,
+  type AlertaApi,
+  type FiltrosTimeline,
+  type PaginaTimeline,
+} from './timelineMapping';
 
-const TAMAÑO_PAGINA = 10;
+export type { FiltrosTimeline, PaginaTimeline } from './timelineMapping';
 
-export interface FiltrosTimeline {
-  tipo?: TipoEventoTimeline | 'todo';
-  plantaId?: string | 'todas';
-  pagina?: number;
+const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
+
+/** Máximo que acepta GET /api/Alertas. */
+const LIMITE_ALERTAS = 200;
+
+/**
+ * Riegos (GET /api/Riegos) y alertas (GET /api/Alertas) del invernadero, juntos y ordenados.
+ * Si las alertas fallan, el timeline sigue mostrando los riegos.
+ */
+async function eventosBackend(): Promise<EventoTimeline[]> {
+  const [riegos, alertas] = await Promise.allSettled([
+    obtenerRiegosBackend(),
+    solicitarApi<AlertaApi[]>(`/api/Alertas?invernaderoId=${INVERNADERO_ID}&limite=${LIMITE_ALERTAS}`),
+  ]);
+  if (riegos.status === 'rejected') throw riegos.reason;
+
+  return combinarEventos(
+    riegos.value.map(mapearRiegoTimeline),
+    alertas.status === 'fulfilled' ? alertas.value : [],
+  );
 }
 
-export async function listarEventos(filtros: FiltrosTimeline = {}): Promise<{
-  eventos: EventoTimeline[];
-  totalFiltrado: number;
-  hayMas: boolean;
-  siguientePagina: number | null;
-}> {
+export async function listarEventos(filtros: FiltrosTimeline = {}): Promise<PaginaTimeline> {
   if (backendApiEnabled) {
-    const riegos = await obtenerRiegosBackend();
-    const todos: EventoTimeline[] = riegos.map(mapearRiegoTimeline);
-
-    const filtrados = todos.filter((evento) => {
-      const cumpleTipo =
-        !filtros.tipo ||
-        filtros.tipo === 'todo' ||
-        filtros.tipo === 'riego';
-
-      const cumplePlanta =
-        !filtros.plantaId ||
-        filtros.plantaId === 'todas' ||
-        evento.plantaId === filtros.plantaId;
-
-      return cumpleTipo && cumplePlanta;
-    });
-
-    const pagina = filtros.pagina ?? 0;
-    const inicio = pagina * TAMAÑO_PAGINA;
-    const eventos = filtrados.slice(inicio, inicio + TAMAÑO_PAGINA);
-    const hayMas = filtrados.length > inicio + eventos.length;
-
-    return {
-      eventos,
-      totalFiltrado: filtrados.length,
-      hayMas,
-      siguientePagina: hayMas ? pagina + 1 : null,
-    };
+    return filtrarYPaginar(await eventosBackend(), filtros, Date.now());
   }
 
   await espera(filtros.pagina ? 350 : 250);
-
-  const todos = simulador
-    .todosLosEventos()
-    .sort((a, b) => b.fecha.localeCompare(a.fecha));
-
-  const filtrados = todos.filter((e) => {
-    const cumpleTipo =
-      !filtros.tipo || filtros.tipo === 'todo' || e.tipo === filtros.tipo;
-
-    const cumplePlanta =
-      !filtros.plantaId ||
-      filtros.plantaId === 'todas' ||
-      e.plantaId === filtros.plantaId;
-
-    return cumpleTipo && cumplePlanta;
-  });
-
-  const pagina = filtros.pagina ?? 0;
-  const inicio = pagina * TAMAÑO_PAGINA;
-  const eventos = filtrados.slice(inicio, inicio + TAMAÑO_PAGINA);
-  const hayMas = filtrados.length > inicio + eventos.length;
-
-  return {
-    eventos,
-    totalFiltrado: filtrados.length,
-    hayMas,
-    siguientePagina: hayMas ? pagina + 1 : null,
-  };
+  const todos = simulador.todosLosEventos().sort((a, b) => b.fecha.localeCompare(a.fecha));
+  return filtrarYPaginar(todos, filtros, Date.now());
 }
 
 export async function exportarCsv(): Promise<string> {
