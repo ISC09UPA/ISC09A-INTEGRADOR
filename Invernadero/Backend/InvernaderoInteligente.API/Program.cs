@@ -1,5 +1,9 @@
 using InvernaderoInteligente.API.Servicios;
 using InvernaderoInteligente.API.Middleware;
+using InvernaderoInteligente.API.Salud;
+using InvernaderoInteligente.Infrastructure.Configuracion;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using InvernaderoInteligente.Infrastructure.Services;
@@ -11,7 +15,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
-var apiKey = builder.Configuration["TelemetriaApi:ApiKey"];
 var connectionString = builder.Configuration.GetConnectionString("Invernadero");
 var corsOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -20,14 +23,23 @@ var usarSqlServer = string.Equals(
     "SqlServer",
     StringComparison.OrdinalIgnoreCase);
 
-if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(apiKey))
-    throw new InvalidOperationException("Falta la configuración TelemetriaApi__ApiKey para proteger la API en producción.");
+// Revisión única de la configuración (lista completa en Infrastructure/Configuracion/RevisionConfiguracion.cs).
+// En producción no se arranca si falta algo obligatorio; los servicios opcionales solo se reportan.
+var configuracion = new ResumenConfiguracion(RevisionConfiguracion.Revisar(clave => builder.Configuration[clave]));
+var faltantesObligatorios = configuracion.Servicios
+    .Where(s => s.Importancia == Importancia.Obligatoria && !s.Configurado)
+    .SelectMany(s => s.Faltantes)
+    .ToList();
 
-if (string.IsNullOrWhiteSpace(connectionString) && !builder.Environment.IsDevelopment())
-    throw new InvalidOperationException("Falta ConnectionStrings__Invernadero. Configura Azure SQL antes de iniciar la API en producción.");
+if (!builder.Environment.IsDevelopment() && faltantesObligatorios.Count > 0)
+    throw new InvalidOperationException(
+        $"Falta configuración obligatoria en App Service: {string.Join(", ", faltantesObligatorios)}.");
 
-if (!builder.Environment.IsDevelopment() && !usarSqlServer)
-    throw new InvalidOperationException("Falta Database__Provider=SqlServer. Configura el proveedor de Azure SQL en producción.");
+builder.Services.AddSingleton(configuracion);
+builder.Services.AddHealthChecks()
+    .AddCheck<ConfiguracionHealthCheck>("configuracion")
+    .AddCheck<BaseDatosHealthCheck>("baseDatos")
+    .AddCheck<TelemetriaHealthCheck>("telemetria");
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -91,8 +103,10 @@ builder.Services.AddHostedService<RevisionSinDatosWorker>();
 
 // Usuarios y JWT (Bloque 7): app settings Auth__JwtKey y Auth__AdminPassword.
 var auth = builder.Configuration.GetSection("Auth").Get<AuthOpciones>() ?? new AuthOpciones();
-var llaveJwtFaltante = string.IsNullOrWhiteSpace(auth.JwtKey) || Encoding.UTF8.GetByteCount(auth.JwtKey) < 32;
-// Sin llave válida se usa una temporal: la API sigue funcionando, pero las sesiones se pierden al reiniciar
+var llaveJwtFaltante = string.IsNullOrWhiteSpace(auth.JwtKey) ||
+    Encoding.UTF8.GetByteCount(auth.JwtKey) < RevisionConfiguracion.BytesMinimosJwt;
+// Solo en desarrollo llega hasta aquí sin llave válida (en producción ya se detuvo arriba):
+// se usa una temporal y las sesiones se pierden al reiniciar.
 auth.Llave = llaveJwtFaltante ? RandomNumberGenerator.GetBytes(32) : Encoding.UTF8.GetBytes(auth.JwtKey!);
 builder.Services.AddSingleton(auth);
 builder.Services.AddSingleton<IGeneradorToken, GeneradorTokenJwt>();
@@ -135,8 +149,18 @@ using (var scope = app.Services.CreateScope())
     else if (usarSqlServer)
         await EsquemaSqlServer.AsegurarAsync(db, app.Logger);
 
+    // Resumen en el log de arranque: qué funciona y qué variables faltan (nunca los valores)
+    foreach (var servicio in configuracion.Servicios)
+    {
+        if (servicio.Configurado)
+            app.Logger.LogInformation("Configuración OK: {Servicio}", servicio.Servicio);
+        else
+            app.Logger.LogWarning("Configuración incompleta: {Servicio} ({Para}). Falta: {Faltantes}",
+                servicio.Servicio, servicio.Para, string.Join(", ", servicio.Faltantes));
+    }
+
     if (llaveJwtFaltante)
-        app.Logger.LogError("Falta Auth__JwtKey (≥ 32 bytes): se usa una llave temporal y las sesiones se pierden al reiniciar.");
+        app.Logger.LogWarning("Desarrollo sin Auth__JwtKey: se usa una llave temporal y las sesiones se pierden al reiniciar.");
 
     // Admin inicial (solo si no existe una cuenta con ese correo)
     if (!string.IsNullOrWhiteSpace(auth.AdminPassword))
@@ -162,6 +186,12 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Invernadero API v1"));
 }
+
+// Salud: /salud es público y solo dice ok / degradado / error (sirve para el "Health check" de App Service).
+// /api/Salud da el detalle por servicio y qué variables faltan: solo admin.
+app.MapHealthChecks("/salud");
+app.MapHealthChecks("/api/Salud", new HealthCheckOptions { ResponseWriter = RespuestaSalud.EscribirAsync })
+    .RequireAuthorization(new AuthorizeAttribute { Roles = "admin" });
 
 app.MapControllers();
 app.Run();
