@@ -107,13 +107,8 @@ public sealed class ComandosLamparaApiTests(ApiPruebas api) : IClassFixture<ApiP
         var cliente = api.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
             s.AddSingleton<IComandosDispositivo>(hub))).CreateClient();
 
-        // Usuario verificado para tener token
-        var correo = $"lamp-{Guid.NewGuid():N}@x.com";
-        Assert.Equal(HttpStatusCode.Accepted,
-            (await cliente.PostAsJsonAsync("/api/Auth/registro", new { nombre = "Ana", email = correo, password = "secreta123" })).StatusCode);
-        var sesion = await (await cliente.PostAsJsonAsync("/api/Auth/verificar",
-            new { email = correo, codigo = api.Correo.Codigos[correo] })).Content.ReadFromJsonAsync<LoginRespuestaDto>();
-        cliente.DefaultRequestHeaders.Authorization = new("Bearer", sesion!.Token);
+        // Operador verificado para tener token (un visitante no puede mandar comandos)
+        await Sesiones.Iniciar(api, cliente, "operador");
 
         var resp = await cliente.PostAsJsonAsync("/api/Comandos", new { accion = "lampara", encender = true });
 

@@ -66,7 +66,12 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         if (usuario is null)
             return null;
 
-        var pierdeAdmin = usuario.Rol == "admin" && (dto.Rol == "operador" || dto.Activo == false);
+        // Nadie cambia su propio rol (ni para subirlo ni para bajarlo): siempre lo hace otro admin
+        if (id == idSolicitante && dto.Rol is not null && dto.Rol != usuario.Rol)
+            throw new OperacionNoPermitidaException("No puedes cambiar tu propio rol.");
+
+        var pierdeAdmin = usuario.Rol == Roles.Admin &&
+            ((dto.Rol is not null && dto.Rol != Roles.Admin) || dto.Activo == false);
         if (pierdeAdmin && id == idSolicitante)
             throw new OperacionNoPermitidaException("No puedes quitarte el rol de admin ni desactivar tu propia cuenta.");
         if (pierdeAdmin && !await HayOtroAdminActivoAsync(id, ct))
@@ -87,7 +92,7 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
             return false;
         if (id == idSolicitante)
             throw new OperacionNoPermitidaException("No puedes eliminar tu propia cuenta.");
-        if (usuario.Rol == "admin" && !await HayOtroAdminActivoAsync(id, ct))
+        if (usuario.Rol == Roles.Admin && !await HayOtroAdminActivoAsync(id, ct))
             throw new OperacionNoPermitidaException("Debe quedar al menos un admin activo.");
 
         db.Usuarios.Remove(usuario);
@@ -121,13 +126,13 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
             Nombre = nombre,
             Email = correo,
             PasswordHash = ContrasenaHasher.Hashear(password),
-            Rol = "admin"
+            Rol = Roles.Admin
         });
         await db.SaveChangesAsync(ct);
     }
 
     private Task<bool> HayOtroAdminActivoAsync(int excepto, CancellationToken ct) =>
-        db.Usuarios.AnyAsync(u => u.Id != excepto && u.Rol == "admin" && u.Activo, ct);
+        db.Usuarios.AnyAsync(u => u.Id != excepto && u.Rol == Roles.Admin && u.Activo, ct);
 
     internal static string Normalizar(string email) => email.Trim().ToLowerInvariant();
 

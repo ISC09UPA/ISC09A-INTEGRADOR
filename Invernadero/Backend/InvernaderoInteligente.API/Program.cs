@@ -1,8 +1,8 @@
 using InvernaderoInteligente.API.Servicios;
 using InvernaderoInteligente.API.Middleware;
 using InvernaderoInteligente.API.Salud;
+using InvernaderoInteligente.API.Seguridad;
 using InvernaderoInteligente.Infrastructure.Configuracion;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
@@ -139,7 +139,8 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(2)
         };
     });
-builder.Services.AddAuthorization();
+// Roles visitante / operador / admin: matriz de permisos en Seguridad/Politicas.cs
+builder.Services.AgregarPoliticas();
 
 // Límite de intentos en /api/Auth/login y /api/Auth/registro (por IP): RateLimit__AuthPorMinuto (10 por defecto)
 builder.Services.AgregarLimiteAuth(builder.Configuration.GetValue("RateLimit:AuthPorMinuto", 10));
@@ -205,7 +206,7 @@ if (app.Environment.IsDevelopment())
 // /api/Salud da el detalle por servicio y qué variables faltan: solo admin.
 app.MapHealthChecks("/salud");
 app.MapHealthChecks("/api/Salud", new HealthCheckOptions { ResponseWriter = RespuestaSalud.EscribirAsync })
-    .RequireAuthorization(new AuthorizeAttribute { Roles = "admin" });
+    .RequireAuthorization(Politicas.Admin);
 
 app.MapControllers();
 app.Run();

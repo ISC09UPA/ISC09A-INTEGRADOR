@@ -73,6 +73,8 @@ export default function ReglasScreen() {
 
   // Cargar las reglas al abrir la pantalla.
   useEffect(() => {
+    // Pantalla temporal: se reemplaza por "Ajustes del riego" (Bloque 6)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargarReglas();
   }, [cargarReglas]);
 

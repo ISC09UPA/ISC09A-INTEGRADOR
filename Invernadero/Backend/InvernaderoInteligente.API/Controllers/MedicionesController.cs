@@ -1,3 +1,4 @@
+using InvernaderoInteligente.API.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using System.ComponentModel.DataAnnotations;
 using InvernaderoInteligente.Application.DTOs;
@@ -23,6 +24,7 @@ public class MedicionesController(IMedicionService service) : ControllerBase
 
     /// <summary>Registra una medición (una por día: si ya existe ese día, se reemplaza).</summary>
     [HttpPost]
+    [Authorize(Policy = Politicas.Operador)]
     [ProducesResponseType(typeof(MedicionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<MedicionDto>> Post(CrearMedicionDto dto, CancellationToken ct) =>

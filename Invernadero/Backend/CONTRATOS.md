@@ -20,6 +20,17 @@ Raspberry (Juan) ─MQTT─▶ IoT Hub ─ruta─▶ Service Bus (cola "telemetr
 - `Infrastructure/DataAccess` implementa los DAOs con `InvernaderoDbContext` y Entity Framework Core; los proveedores configurados son SQLite local y SQL Server/Azure SQL.
 - `Infrastructure/Services` aplica las operaciones de aplicación y usa los DAOs para consultar y guardar.
 
+## Roles y permisos (`API/Seguridad/Politicas.cs`)
+
+| Rol | Puede |
+|---|---|
+| `visitante` (lo crea el registro público) | Ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar plantas con foto; ver viveros; comando `estado`. |
+| `operador` | Lo de visitante + todos los comandos (`regar`, `detener_riego`, `ventilador`, `lampara`, `modo_auto`, `paro_emergencia`, `umbral`), voz (`POST /api/speech/receive`) y registrar mediciones. |
+| `admin` | Todo + `/api/Usuarios` y `/api/Salud`. |
+
+`[Authorize]` sin política exige sesión con uno de los tres roles. Un visitante recibe `403` en cualquier
+comando distinto de `estado` y en voz. Solo un admin cambia roles y nadie puede cambiar el suyo.
+
 ## Speech (solo desarrollo)
 
 `POST /api/speech/receive` acepta `multipart/form-data` con los campos `audio` y `transcription`.

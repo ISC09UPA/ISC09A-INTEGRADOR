@@ -11,6 +11,7 @@ namespace InvernaderoInteligente.Infrastructure.Services;
 
 /// <summary>
 /// Registro público con verificación de correo: código de 6 dígitos guardado como hash (PBKDF2),
+/// la cuenta nace como "visitante" (solo ver) hasta que un admin le sube el rol;
 /// vence en 15 min, máximo 5 intentos, 1 reenvío por minuto; las cuentas sin verificar se borran a las 24 h.
 /// </summary>
 public sealed class RegistroService(
@@ -40,7 +41,7 @@ public sealed class RegistroService(
         var nuevo = usuario is null;
         if (usuario is null)
         {
-            usuario = new Usuario { Email = correo, Rol = "operador", Activo = true, RecibirAlertas = true, CreadoEn = Ahora };
+            usuario = new Usuario { Email = correo, Rol = Roles.Visitante, Activo = true, RecibirAlertas = true, CreadoEn = Ahora };
             db.Usuarios.Add(usuario);
         }
         else

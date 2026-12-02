@@ -5,24 +5,90 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usuariosService } from '../../../services';
 import { useSesion } from '../../../store/useSesionStore';
 import type { Rol, Usuario } from '../../../types';
 import { hapticoError, hapticoExito, hapticoToque } from '../../../utils/haptico';
+import { esAdmin as rolEsAdmin, NOMBRE_ROL, ROLES } from '../../../utils/permisos';
 import { useTema } from '@/hooks/useTema';
+
+const ICONO_ROL: Record<Rol, keyof typeof MaterialIcons.glyphMap> = {
+  admin: 'admin-panel-settings',
+  operador: 'engineering',
+  visitante: 'visibility',
+};
+
+const DESCRIPCION_ROL: Record<Rol, string> = {
+  admin: 'Admin · Control total',
+  operador: 'Operador · Ve y controla',
+  visitante: 'Visitante · Solo ver',
+};
 
 /** Chip de rol reutilizable. */
 function ChipRol({ rol }: { rol: Rol }) {
-  const fondo = rol === 'admin' ? 'bg-primary-container' : 'bg-secondary-container';
-  const color = rol === 'admin' ? 'text-on-primary-container' : 'text-on-secondary-container';
-  const etiqueta = rol === 'admin' ? 'Admin · Control total' : 'Operador · Solo lectura global';
+  const fondo =
+    rol === 'admin' ? 'bg-primary-container' : rol === 'operador' ? 'bg-secondary-container' : 'bg-surface-container';
+  const color =
+    rol === 'admin'
+      ? 'text-on-primary-container'
+      : rol === 'operador'
+        ? 'text-on-secondary-container'
+        : 'text-on-surface-variant';
 
   return (
     <Text className={`rounded-full px-2 py-0.5 self-start ${fondo} ${color} text-label-sm font-semibold`}>
-      {etiqueta}
+      {DESCRIPCION_ROL[rol]}
     </Text>
+  );
+}
+
+/** Selector de los 3 roles (visitante, operador, admin). */
+function SelectorRol({
+  valor,
+  onCambiar,
+  deshabilitado = false,
+  nombreUsuario,
+}: {
+  valor: Rol;
+  onCambiar: (rol: Rol) => void;
+  deshabilitado?: boolean;
+  nombreUsuario?: string;
+}) {
+  const tema = useTema();
+  return (
+    <View className="flex-row gap-2" accessibilityRole="radiogroup">
+      {ROLES.map((r) => {
+        const activo = valor === r;
+        return (
+          <Pressable
+            key={r}
+            onPress={() => {
+              if (activo || deshabilitado) return;
+              hapticoToque();
+              onCambiar(r);
+            }}
+            disabled={deshabilitado}
+            className={`min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl py-2 ${activo ? 'bg-primary-container' : 'bg-surface-container-low'} ${deshabilitado ? 'opacity-50' : ''}`}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: activo, disabled: deshabilitado }}
+            accessibilityLabel={nombreUsuario ? `Rol ${NOMBRE_ROL[r]} para ${nombreUsuario}` : `Rol ${NOMBRE_ROL[r]}`}
+          >
+            <MaterialIcons
+              name={ICONO_ROL[r]}
+              size={18}
+              color={activo ? tema.onPrimaryContainer : tema.onSurfaceVariant}
+            />
+            <Text
+              className={`text-label-md font-semibold ${activo ? 'text-on-primary-container' : 'text-on-surface-variant'}`}
+            >
+              {NOMBRE_ROL[r]}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -34,8 +100,6 @@ interface Props {
 
 /** Modal para crear un nuevo usuario (solo admin). */
 function ModalCrear({ visible, onClose, onGuardar }: Props) {
-  const tema = useTema();
-
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [contrasena, setContrasena] = useState('');
@@ -78,7 +142,7 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
         <View className="w-full max-w-[340px] rounded-2xl bg-surface-container-lowest p-4">
           <Text className="text-title-md text-on-surface">Añadir usuario</Text>
           <Text className="text-label-sm text-on-surface-variant">
-            Los usuarios demo existen solo para la sesión actual.
+            Visitante solo ve; operador también controla el invernadero; admin además gestiona usuarios.
           </Text>
 
           <TextInput
@@ -109,30 +173,8 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
             accessibilityLabel="Contraseña inicial del usuario"
           />
 
-          <View className="mt-3 flex-row gap-2">
-            {(['operador', 'admin'] as Rol[]).map((r) => (
-              <Pressable
-                key={r}
-                onPress={() => {
-                  hapticoToque();
-                  setRol(r);
-                }}
-                className={`min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl py-2 ${rol === r ? 'bg-primary-container' : 'bg-surface-container-low'}`}
-                accessibilityRole="radio"
-                accessibilityLabel={`Rol ${r}`}
-              >
-                <MaterialIcons
-                  name={r === 'admin' ? 'admin-panel-settings' : 'person'}
-                  size={18}
-                  color={rol === r ? tema.onPrimaryContainer : tema.onSurfaceVariant}
-                />
-                <Text
-                  className={`text-label-md font-semibold ${rol === r ? 'text-on-primary-container' : 'text-on-surface-variant'}`}
-                >
-                  {r === 'admin' ? 'Admin' : 'Operador'}
-                </Text>
-              </Pressable>
-            ))}
+          <View className="mt-3">
+            <SelectorRol valor={rol} onCambiar={setRol} />
           </View>
 
           {error && <Text className="mt-2 text-body-sm text-error">{error}</Text>}
@@ -168,7 +210,7 @@ export default function AdminUsuarios() {
   const insets = useSafeAreaInsets();
 
   const { usuario } = useSesion();
-  const esAdmin = (usuario?.rol ?? 'operador') === 'admin';
+  const esAdmin = rolEsAdmin(usuario?.rol);
   const consultas = useQueryClient();
 
   const usuarios = useQuery({
@@ -275,7 +317,7 @@ export default function AdminUsuarios() {
               Gestión de Usuarios
             </Text>
             <Text className="text-body-sm text-on-surface-variant">
-              {usuarios.data.length} cuentas · invitado control por rol admin
+              {usuarios.data.length} cuentas · los permisos dependen del rol
             </Text>
           </View>
 
@@ -295,10 +337,15 @@ export default function AdminUsuarios() {
           </Pressable>
         </View>
 
+        {cambiarRol.error && (
+          <Text className="px-gutter-mobile text-body-sm text-error">
+            No se pudo cambiar el rol: {cambiarRol.error.message}
+          </Text>
+        )}
+
         <View className="gap-2 p-space-md">
           {usuarios.data.map((u) => {
             const esYo = u.id === usuario?.id;
-            const cambiarAdmin = u.rol === 'admin';
 
             return (
               <View
@@ -338,28 +385,17 @@ export default function AdminUsuarios() {
 
                 {esYo ? (
                   <Text className="pt-2 text-body-sm text-on-surface-variant">
-                    No puedes cambiar tu propio rol ni eliminar tu cuenta mientras seas el administrador en sesión.
+                    No puedes cambiar tu propio rol ni eliminar tu cuenta: pídeselo a otro administrador.
                   </Text>
                 ) : (
-                  <View className="flex-row items-center justify-between pt-3">
-                    <View className="flex-1 flex-row items-center gap-2 pr-2">
-                      <Switch
-                        value={cambiarAdmin}
-                        onValueChange={(v) =>
-                          void cambiarRol.mutateAsync({
-                            id: u.id,
-                            rol: v ? 'admin' : 'operador',
-                          })
-                        }
-                        trackColor={{
-                          false: tema.surfaceContainerHighest,
-                          true: tema.primary,
-                        }}
-                        accessibilityLabel={`Cambiar rol de ${u.nombre}`}
+                  <View className="flex-row items-center justify-between gap-2 pt-3">
+                    <View className="flex-1">
+                      <SelectorRol
+                        valor={u.rol}
+                        nombreUsuario={u.nombre}
+                        deshabilitado={cambiarRol.isPending}
+                        onCambiar={(rol) => void cambiarRol.mutateAsync({ id: u.id, rol }).catch(() => undefined)}
                       />
-                      <Text className="text-body-sm text-on-surface">
-                        {cambiarAdmin ? 'Admin' : 'Operador'}
-                      </Text>
                     </View>
 
                     <Pressable

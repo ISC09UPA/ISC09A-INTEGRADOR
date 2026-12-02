@@ -1,3 +1,4 @@
+using InvernaderoInteligente.API.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using System.Text.Json;
 using InvernaderoInteligente.Application.Exceptions;
@@ -10,7 +11,7 @@ namespace InvernaderoInteligente.API.Controllers;
 /// <summary>
 /// Comandos por voz: audio -> Azure Speech (fast transcription, es-MX) -> texto ->
 /// comando (regar, detener, ventilador, lámpara, modo automático, paro de emergencia, estado) ->
-/// Raspberry por IoT Hub.
+/// Raspberry por IoT Hub. Solo operador y admin (un visitante no controla el invernadero).
 /// </summary>
 [ApiController]
 [Authorize]
@@ -55,11 +56,13 @@ public sealed class SpeechController(
     /// audio se puede mandar solo el campo "transcription" con el texto.
     /// </summary>
     [HttpPost("receive")]
+    [Authorize(Policy = Politicas.Operador)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
     [ProducesResponseType(typeof(SpeechReceiveResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<SpeechReceiveResponse>> Receive(

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using InvernaderoInteligente.Domain.Entities;
 
 namespace InvernaderoInteligente.Application.DTOs;
 
@@ -31,7 +32,7 @@ public class LoginRespuestaDto
     public UsuarioDto Usuario { get; set; } = new();
 }
 
-/// <summary>Registro público: el rol NO se acepta del cliente (siempre "operador").</summary>
+/// <summary>Registro público: el rol NO se acepta del cliente (siempre "visitante"; un admin lo sube después).</summary>
 public class RegistroDto
 {
     [Required(ErrorMessage = "El nombre es obligatorio."),
@@ -90,8 +91,8 @@ public class CrearUsuarioDto
     [Required, MinLength(8), MaxLength(128)]
     public string Password { get; set; } = string.Empty;
 
-    [Required, RegularExpression("^(admin|operador)$", ErrorMessage = "Rol debe ser admin u operador.")]
-    public string Rol { get; set; } = "operador";
+    [Required, RegularExpression(Roles.Patron, ErrorMessage = "Rol debe ser admin, operador o visitante.")]
+    public string Rol { get; set; } = Roles.Operador;
 }
 
 /// <summary>Solo se cambian los campos que se mandan.</summary>
@@ -100,7 +101,7 @@ public class ActualizarUsuarioDto
     [MinLength(2), MaxLength(80)]
     public string? Nombre { get; set; }
 
-    [RegularExpression("^(admin|operador)$", ErrorMessage = "Rol debe ser admin u operador.")]
+    [RegularExpression(Roles.Patron, ErrorMessage = "Rol debe ser admin, operador o visitante.")]
     public string? Rol { get; set; }
 
     public bool? Activo { get; set; }
