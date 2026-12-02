@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import type { Rol, Usuario } from '../types';
 import { BackendApiError, backendApiEnabled, fijarTokenSesion, solicitarApi } from './backendApi';
 
-// Autenticación real: POST /api/Auth/login devuelve un JWT (12 h) que se guarda en SecureStore
+// Autenticación real: POST /api/Auth/login (o /api/Auth/registro) devuelve un JWT (12 h) que se guarda en SecureStore
 // y viaja en cada petición. El rol (admin/operador) sale del propio token.
 
 const CLAVE_SESION = 'riegosmart.sesion';
@@ -79,6 +79,18 @@ async function eliminarSesion(): Promise<void> {
   else await SecureStore.deleteItemAsync(CLAVE_SESION);
 }
 
+/** Guarda el JWT de /login o /registro y devuelve el usuario que trae. */
+async function abrirSesion(respuesta: RespuestaLogin): Promise<Usuario> {
+  const usuario = usuarioDeToken(respuesta.token);
+  if (!usuario) throw new Error('La API devolvió un token inválido.');
+  fijarTokenSesion(respuesta.token);
+  await guardarSesion({ token: respuesta.token, expiraEn: respuesta.expiraEn });
+  return usuario;
+}
+
+const MENSAJE_SIN_CONEXION = 'No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.';
+const MENSAJE_DEMASIADOS_INTENTOS = 'Demasiados intentos. Espera un minuto y vuelve a intentarlo.';
+
 export async function iniciarSesion(email: string, contrasena: string): Promise<Usuario> {
   if (!backendApiEnabled) {
     throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para iniciar sesión.');
@@ -93,19 +105,40 @@ export async function iniciarSesion(email: string, contrasena: string): Promise<
     if (e instanceof BackendApiError && (e.status === 401 || e.status === 400)) {
       throw new Error('Correo o contraseña incorrectos.');
     }
+    if (e instanceof BackendApiError && e.status === 429) throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
+    if (e instanceof BackendApiError && e.status === undefined) throw new Error(MENSAJE_SIN_CONEXION);
     throw e;
   }
-
-  const usuario = usuarioDeToken(respuesta.token);
-  if (!usuario) throw new Error('La API devolvió un token inválido.');
-  fijarTokenSesion(respuesta.token);
-  await guardarSesion({ token: respuesta.token, expiraEn: respuesta.expiraEn });
-  return usuario;
+  return abrirSesion(respuesta);
 }
 
-/** Las cuentas las crea un admin desde "Gestión de usuarios". */
-export async function registrar(_nombre: string, _email: string, _contrasena: string): Promise<Usuario> {
-  throw new Error('Las cuentas las crea un administrador. Pídele que te dé de alta.');
+/** Crea la cuenta (siempre como operador) con POST /api/Auth/registro y deja la sesión iniciada. */
+export async function registrar(nombre: string, email: string, contrasena: string): Promise<Usuario> {
+  if (!backendApiEnabled) {
+    throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para crear tu cuenta.');
+  }
+  let respuesta: RespuestaLogin;
+  try {
+    respuesta = await solicitarApi<RespuestaLogin>('/api/Auth/registro', {
+      method: 'POST',
+      body: JSON.stringify({ nombre: nombre.trim(), email: email.trim(), password: contrasena }),
+    });
+  } catch (e) {
+    if (!(e instanceof BackendApiError)) throw e;
+    switch (e.status) {
+      case 409:
+        throw new Error('Este correo ya está registrado. Inicia sesión o usa otro correo.');
+      case 400:
+        throw new Error('Revisa tus datos: nombre obligatorio, correo válido y contraseña de 8 a 128 caracteres.');
+      case 429:
+        throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
+      case undefined:
+        throw new Error(MENSAJE_SIN_CONEXION);
+      default:
+        throw new Error('No se pudo crear la cuenta. Inténtalo de nuevo en unos minutos.');
+    }
+  }
+  return abrirSesion(respuesta);
 }
 
 /**

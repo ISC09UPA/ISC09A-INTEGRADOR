@@ -11,6 +11,9 @@ public interface IUsuarioService
     Task<IReadOnlyList<UsuarioDto>> ListarAsync(CancellationToken ct = default);
     Task<UsuarioDto> CrearAsync(CrearUsuarioDto dto, CancellationToken ct = default);
 
+    /// <summary>Alta pública: siempre rol "operador", activo y con alertas. Correo repetido → RegistroDuplicadoException.</summary>
+    Task<UsuarioDto> RegistrarAsync(RegistroDto dto, CancellationToken ct = default);
+
     /// <param name="idSolicitante">El admin que hace el cambio (no puede quitarse el rol ni desactivarse).</param>
     Task<UsuarioDto?> ActualizarAsync(int id, ActualizarUsuarioDto dto, int idSolicitante, CancellationToken ct = default);
     Task<bool> EliminarAsync(int id, int idSolicitante, CancellationToken ct = default);

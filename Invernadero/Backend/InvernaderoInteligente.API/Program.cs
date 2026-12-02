@@ -113,6 +113,9 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+// Límite de intentos en /api/Auth/login y /api/Auth/registro (por IP): RateLimit__AuthPorMinuto (10 por defecto)
+builder.Services.AgregarLimiteAuth(builder.Configuration.GetValue("RateLimit:AuthPorMinuto", 10));
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -120,6 +123,7 @@ app.UseCors("MobileWeb");
 app.UseMiddleware<ApiKeyMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // SQLite local usa EnsureCreated (si tu invernadero.db es viejo, bórralo para que se cree Diagnosticos).
 // En Azure SQL se crean al arrancar las tablas nuevas que falten (idempotente, ver EsquemaSqlServer).

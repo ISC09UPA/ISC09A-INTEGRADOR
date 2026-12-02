@@ -1,7 +1,9 @@
+using InvernaderoInteligente.API.Servicios;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace InvernaderoInteligente.API.Controllers;
 
@@ -12,13 +14,32 @@ public class AuthController(IUsuarioService usuarios, IGeneradorToken tokens) : 
     /// <summary>Correo y contraseña → JWT (expira en 12 h).</summary>
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(LimiteAuth.Politica)]
     [ProducesResponseType(typeof(LoginRespuestaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<LoginRespuestaDto>> Login(LoginDto dto, CancellationToken ct)
     {
         var usuario = await usuarios.ValidarAsync(dto.Email, dto.Password, ct);
         if (usuario is null)
             return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Correo o contraseña incorrectos.");
+        return Ok(tokens.Generar(usuario));
+    }
+
+    /// <summary>
+    /// Crea una cuenta nueva y deja la sesión iniciada (misma respuesta que /login).
+    /// El rol siempre es "operador"; un admin puede cambiarlo después.
+    /// </summary>
+    [HttpPost("registro")]
+    [AllowAnonymous]
+    [EnableRateLimiting(LimiteAuth.Politica)]
+    [ProducesResponseType(typeof(LoginRespuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<LoginRespuestaDto>> Registro(RegistroDto dto, CancellationToken ct)
+    {
+        var usuario = await usuarios.RegistrarAsync(dto, ct);
         return Ok(tokens.Generar(usuario));
     }
 
