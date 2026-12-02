@@ -50,7 +50,8 @@ export interface Riego {
   plantaId: string;
   inicio: string;
   duracionSeg: number;
-  volumenMl: number;
+  /** mL medidos por el caudalímetro; undefined si el riego llegó sin medición. */
+  volumenMl?: number;
   origen: OrigenRiego;
   humedadAntes?: number;
   humedadDespues?: number;

@@ -260,7 +260,7 @@ export default function Inicio() {
               titulo="Último riego"
               subtitulo={
                 ultimoRiego
-                  ? `${ultimoRiego.volumenMl} mL · ${formatearFecha(
+                  ? `${textoConUnidad(ultimoRiego.volumenMl, ' mL', 0)} · ${formatearFecha(
                       ultimoRiego.inicio,
                       config.formatoFecha,
                     )} ${formatearHora(

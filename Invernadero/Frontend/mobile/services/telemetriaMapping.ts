@@ -1,5 +1,6 @@
 import { PLANTAS_SEMILLA } from '@/mocks/datos';
 import type { EstadoDispositivo, EventoTimeline, OrigenRiego, Riego } from '../types';
+import { textoConUnidad } from '../utils/valoresSensor';
 
 export interface LecturaApi {
   id: number;
@@ -137,7 +138,7 @@ export function mapearRiegoApi(riego: RiegoApi): Riego {
     plantaId: planta?.id ?? String(riego.invernaderoId ?? INVERNADERO_ID),
     inicio: riego.fechaHoraInicio,
     duracionSeg: riego.duracionSegundos,
-    volumenMl: riego.volumenMl ?? 0,
+    volumenMl: riego.volumenMl ?? undefined,
     origen: riego.origen,
     humedadAntes: riego.humedadDetectada ?? undefined,
   };
@@ -150,7 +151,10 @@ export function mapearRiegoTimeline(riego: Riego): EventoTimeline {
     id: riego.id,
     tipo: 'riego',
     titulo: `Riego ${riego.origen}`,
-    descripcion: `Riego registrado de ${riego.volumenMl} mL en ${riego.plantaId}.`,
+    descripcion:
+      riego.volumenMl === undefined
+        ? `Riego registrado en ${planta?.nombre ?? riego.plantaId} (sin medición de agua).`
+        : `Riego registrado de ${textoConUnidad(riego.volumenMl, ' mL', 0)} en ${planta?.nombre ?? riego.plantaId}.`,
     fecha: riego.inicio,
     plantaId: riego.plantaId,
     plantaNombre: planta?.nombre ?? riego.plantaId,
