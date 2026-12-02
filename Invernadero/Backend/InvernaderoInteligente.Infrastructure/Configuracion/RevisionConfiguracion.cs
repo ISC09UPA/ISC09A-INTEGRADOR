@@ -96,7 +96,7 @@ public static class RevisionConfiguracion
             }),
             Servicio("Mapa de viveros (Azure Maps)", "Viveros cercanos y teselas del mapa", Importancia.Opcional, f =>
                 Requerida(leer, f, "AzureMaps:Key")),
-            Servicio("Correo de alertas (ACS)", "Correos de alertas críticas", Importancia.Opcional, f =>
+            Servicio("Correo (ACS)", "Código de verificación del registro (sin esto nadie puede crear cuenta) y correos de alertas críticas", Importancia.Opcional, f =>
                 Requerida(leer, f, "AcsEmail:ConnectionString", "AcsEmail:Remitente")),
             Servicio("CORS", "Usar la app desde el navegador (no afecta a Android/iOS)", Importancia.Opcional, f =>
                 Requerida(leer, f, "Cors:AllowedOrigins"))

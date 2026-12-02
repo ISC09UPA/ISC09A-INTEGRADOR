@@ -65,10 +65,10 @@ public class LecturasController : ControllerBase
             AgregarFilaCsv(
                 csv,
                 lectura.Id.ToString(CultureInfo.InvariantCulture),
-                lectura.SensorId,
-                lectura.Tipo,
+                EscaparTexto(lectura.SensorId),
+                EscaparTexto(lectura.Tipo),
                 lectura.Valor.ToString("R", CultureInfo.InvariantCulture),
-                lectura.Unidad,
+                EscaparTexto(lectura.Unidad),
                 lectura.InvernaderoId?.ToString(CultureInfo.InvariantCulture),
                 lectura.FechaHora.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         }
@@ -108,6 +108,14 @@ public class LecturasController : ControllerBase
     {
         csv.AppendJoin(',', valores.Select(EscaparCsv)).Append("\r\n");
     }
+
+    /// <summary>
+    /// Texto que viene del dispositivo: si empieza con = + - @ (o tab/retorno), Excel y Sheets lo
+    /// ejecutan como fórmula al abrir el CSV. Se le antepone ' para que se vea como texto.
+    /// No se usa en columnas numéricas (un -5.2 debe quedar igual).
+    /// </summary>
+    public static string? EscaparTexto(string? valor) =>
+        valor is { Length: > 0 } && "=+-@\t\r".Contains(valor[0]) ? "'" + valor : valor;
 
     private static string EscaparCsv(string? valor)
     {

@@ -18,9 +18,23 @@ interface Props {
 }
 
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
+// Hashes de integridad (SRI) de Leaflet 1.9.4: si el CDN sirviera otro archivo, el WebView no lo ejecuta
+const SRI_CSS = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+const SRI_JS = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
 
-function html(props: Props, colorPrimario: string): string {
-  const datos = JSON.stringify({
+/**
+ * JSON seguro para ir dentro de <script>: escapa "<" (un nombre de vivero con "</script>" cerraba el
+ * script y podía inyectar código) y los separadores de línea U+2028/U+2029.
+ */
+export function jsonParaScript(valor: unknown): string {
+  return JSON.stringify(valor)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+export function html(props: Props, colorPrimario: string): string {
+  const datos = jsonParaScript({
     usuario: props.usuario,
     viveros: props.viveros.map((v) => ({ id: v.id, nombre: v.nombre, lat: v.latitud, lon: v.longitud, km: v.distanciaKm })),
     seleccionado: props.seleccionado ?? null,
@@ -29,10 +43,10 @@ function html(props: Props, colorPrimario: string): string {
   });
   return `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="${LEAFLET}/leaflet.css">
+<link rel="stylesheet" href="${LEAFLET}/leaflet.css" integrity="${SRI_CSS}" crossorigin="">
 <style>html,body,#mapa{height:100%;margin:0}.yo{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 4px #0006}</style>
 </head><body><div id="mapa"></div>
-<script src="${LEAFLET}/leaflet.js"></script>
+<script src="${LEAFLET}/leaflet.js" integrity="${SRI_JS}" crossorigin=""></script>
 <script>
 const d = ${datos};
 const mapa = L.map('mapa', { zoomControl: false }).setView([d.usuario.latitud, d.usuario.longitud], 13);
