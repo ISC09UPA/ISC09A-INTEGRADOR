@@ -6,6 +6,7 @@ import { espera, escribir, leer } from './bd';
 import { nuevoIdEscaneo } from './ids';
 import { IMG_VISTA_VIVA, PLANTAS_SEMILLA } from '@/mocks/datos';
 import { archivoParaSubir } from './archivoLocal';
+import { buscarFichaEspecie } from './catalogoEspecies';
 
 // Identificación de plantas con foto. Con la API configurada usa Custom Vision
 // (POST /api/Diagnosticos: especie + estado + humedad de suelo real); sin API, el catálogo de ejemplo.
@@ -107,26 +108,20 @@ async function diagnosticarConApi(uri: string): Promise<EscaneoPlanta> {
     method: 'POST',
     body: await formularioFoto(uri),
   });
-  const conocida = CATALOGO_MOCK.find(
-    (c) => d.especie && c.especie.toLowerCase().includes(d.especie.toLowerCase()),
-  );
+  // Ficha de cultivo de la etiqueta de Custom Vision (ignora mayúsculas y acentos)
+  const ficha = buscarFichaEspecie(d.especie);
   const humedad = d.humedadSuelo != null ? ` · Humedad de suelo ${d.humedadSuelo.toFixed(0)}%` : '';
   const escaneo: EscaneoPlanta = {
     id: `diag-${d.id}`,
     fecha: d.fechaHora,
     especie: d.especie ?? 'Especie no identificada',
-    nombreCientifico: conocida?.nombreCientifico ?? '',
+    nombreCientifico: ficha?.nombreCientifico ?? '',
     confianzaPct: Math.round((d.probabilidadEspecie ?? d.probabilidadEstado ?? 0) * 1000) / 10,
     salud: SALUD_POR_NIVEL[d.nivel] ?? 'observar',
     descripcionSalud: `${d.estado ? `${d.estado} · ` : ''}${d.recomendacion}${humedad}`,
     imagenUrl: uri,
-    condicionesOptimas: conocida?.condicionesOptimas ?? {
-      humedadSustrato: '—',
-      temperatura: '—',
-      fotoperiodo: '—',
-      riegoSugerido: '—',
-    },
-    perfilAgronomico: conocida?.perfilAgronomico ?? 'Diagnóstico generado con Azure Custom Vision.',
+    condicionesOptimas: ficha?.condicionesOptimas,
+    perfilAgronomico: ficha?.perfilAgronomico ?? 'Diagnóstico generado con Azure Custom Vision.',
   };
   await escribir((bd) => {
     bd.escaneos.unshift(escaneo);

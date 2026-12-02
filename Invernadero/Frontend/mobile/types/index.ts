@@ -142,7 +142,8 @@ export interface EscaneoPlanta {
   descripcionSalud: string;
   imagenUrl: string;
   sectorAsignado?: string;
-  condicionesOptimas: {
+  /** Sin datos de la especie se omite (la pantalla oculta la sección). */
+  condicionesOptimas?: {
     humedadSustrato: string;
     temperatura: string;
     fotoperiodo: string;

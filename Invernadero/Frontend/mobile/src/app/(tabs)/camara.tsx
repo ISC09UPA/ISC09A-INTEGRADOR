@@ -38,6 +38,20 @@ const VOLUMEN_RIEGO_ML = 180;
 const IMAGEN_PREDETERMINADA =
   'https://lh3.googleusercontent.com/aida-public/AB6AXuCEEDiT32I33dn49coYdCDPASJuFq1S9endItkzyLqhs-dM7kQhWH_KtfOPQNxdrCwHioPWip-YmtI6l78XajbwB7qvuvqlt4JyKtgE3oamhfH_V_56lgftT1-D246Z3AYbBVvHUHRHiWl0Ao9Gbt25tMEffj0pLj3C00FsJ-AU5KfiD_zvxKkMrP1SgBonnLjjoGe-unTTUmKIsui69SpWM7TAXPtVcDytwMe7GZhBDFGJPrxQQb_8';
 
+/** Barra de pestañas + lo que sobresale el botón del micrófono + respiro. */
+const ESPACIO_INFERIOR = 140;
+
+const ICONO_SALUD: Record<EstadoSaludEscaneo, keyof typeof MaterialCommunityIcons.glyphMap> = {
+  vigorosa_sana: 'leaf',
+  observar: 'eye-outline',
+  plaga_detectada: 'alert-circle-outline',
+};
+
+/** Hay condiciones reales (no undefined ni los "—" de escaneos viejos). */
+function tieneCondiciones(c: EscaneoPlanta['condicionesOptimas']): boolean {
+  return !!c && Object.values(c).some((v) => v && v.trim() !== '—');
+}
+
 export default function Camara() {
   const dispositivo = useDispositivo();
   const actuador = useActuador();
@@ -166,6 +180,11 @@ export default function Camara() {
     }
   }
 
+  // Escaneos viejos guardados con "—" también cuentan como "sin datos"
+  const condiciones = tieneCondiciones(resultado?.condicionesOptimas)
+    ? resultado?.condicionesOptimas
+    : undefined;
+
   const saludColor: Record<EstadoSaludEscaneo, string> = {
     vigorosa_sana: tema.primaryContainer,
     observar: tema.tertiaryContainer,
@@ -214,7 +233,8 @@ export default function Camara() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 96 }}
+        // El botón del micrófono sobresale de la barra: margen extra para no tapar los botones
+        contentContainerStyle={{ paddingBottom: ESPACIO_INFERIOR }}
         showsVerticalScrollIndicator={false}
       >
         <View className="px-gutter-mobile pt-3">
@@ -425,109 +445,117 @@ export default function Camara() {
 
               {/* Resultado de identificación */}
               {resultado && !escaneoEnCurso && (
-                <Card className="mt-2 gap-2">
-                  <View className="flex-row items-start justify-between">
-                    <View
-                      className="flex-row items-center gap-2"
-                      style={{ flex: 1 }}
-                    >
-                      {imagenIdentificada && (
-                        <Image
-                          source={{ uri: imagenIdentificada }}
-                          style={{
-                            width: 56,
-                            height: 56,
-                            borderRadius: 12,
-                          }}
-                        />
-                      )}
+                <Card className="mt-2 gap-3">
+                  {/* Encabezado: foto + especie (hasta 2 líneas, nunca se corta) + certeza */}
+                  <View className="flex-row items-center gap-3">
+                    {imagenIdentificada && (
+                      <Image
+                        source={{ uri: imagenIdentificada }}
+                        style={{
+                          width: 64,
+                          height: 64,
+                          borderRadius: 12,
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
 
-                      <View
-                        className="min-w-0 flex-col"
-                        style={{ flex: 1 }}
+                    <View className="min-w-0 flex-1 gap-1">
+                      <Text className="text-label-sm font-semibold uppercase text-primary">
+                        Especie identificada
+                      </Text>
+
+                      <Text
+                        className="text-title-lg text-on-surface"
+                        numberOfLines={2}
                       >
-                        <Text className="text-label-sm font-semibold uppercase text-primary">
-                          Especie identificada
-                        </Text>
-                        <Text className="text-title-lg text-on-surface">
-                          {resultado.especie}
-                        </Text>
+                        {resultado.especie}
+                      </Text>
+
+                      {!!resultado.nombreCientifico && (
                         <Text
                           className="text-body-sm text-on-surface-variant"
                           style={{ fontStyle: 'italic' }}
+                          numberOfLines={1}
                         >
                           {resultado.nombreCientifico}
                         </Text>
-                      </View>
-                    </View>
+                      )}
 
-                    <View className="items-end gap-1">
-                      <View className="rounded-full bg-primary-container px-2.5 py-1">
+                      <View className="self-start rounded-full bg-primary-container px-2.5 py-1">
                         <Text className="text-label-sm font-semibold text-on-primary-container">
                           {resultado.confianzaPct.toFixed(1)}% Certeza
                         </Text>
                       </View>
-
-                      <View
-                        className="rounded-full px-2 py-0.5"
-                        style={{
-                          backgroundColor: saludColor[resultado.salud],
-                        }}
-                      >
-                        <Text className="text-label-sm text-on-surface">
-                          {resultado.descripcionSalud}
-                        </Text>
-                      </View>
                     </View>
                   </View>
 
-                  {/* Condiciones óptimas */}
-                  <Text
-                    className="text-title-sm text-on-surface"
-                    style={{ fontWeight: '600' }}
+                  {/* Estado de salud: fila propia a todo lo ancho, con su color */}
+                  <View
+                    className="flex-row items-start gap-2 rounded-xl px-3 py-2"
+                    style={{ backgroundColor: saludColor[resultado.salud] }}
                   >
-                    Condiciones óptimas de cultivo
-                  </Text>
-
-                  <View className="flex-row gap-2">
-                    <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                      <Text className="text-label-sm font-semibold text-secondary">
-                        Sustrato
-                      </Text>
-                      <Text className="text-title-sm text-on-surface">
-                        {resultado.condicionesOptimas.humedadSustrato}
-                      </Text>
-                    </View>
-
-                    <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                      <Text className="text-label-sm font-semibold text-tertiary">
-                        Térmico
-                      </Text>
-                      <Text className="text-title-sm text-on-surface">
-                        {resultado.condicionesOptimas.temperatura}
-                      </Text>
-                    </View>
+                    <MaterialCommunityIcons
+                      name={ICONO_SALUD[resultado.salud]}
+                      size={18}
+                      color={tema.onSurface}
+                    />
+                    <Text className="flex-1 text-body-sm text-on-surface">
+                      {resultado.descripcionSalud}
+                    </Text>
                   </View>
 
-                  <View className="flex-row gap-2">
-                    <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                      <Text className="text-label-sm font-semibold text-tertiary">
-                        Fotoperiodo
+                  {/* Condiciones óptimas: solo si hay ficha de la especie */}
+                  {condiciones && (
+                    <>
+                      <Text
+                        className="text-title-sm text-on-surface"
+                        style={{ fontWeight: '600' }}
+                      >
+                        Condiciones óptimas de cultivo
                       </Text>
-                      <Text className="text-title-sm text-on-surface">
-                        {resultado.condicionesOptimas.fotoperiodo}
-                      </Text>
-                    </View>
 
-                    <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                      <Text className="text-label-sm font-semibold text-secondary">
-                        Riego Smart
-                      </Text>
-                      <Text className="text-title-sm text-on-surface">
-                        {resultado.condicionesOptimas.riegoSugerido}
-                      </Text>
-                    </View>
-                  </View>
+                      <View className="flex-row gap-2">
+                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
+                          <Text className="text-label-sm font-semibold text-secondary">
+                            Sustrato
+                          </Text>
+                          <Text className="text-title-sm text-on-surface">
+                            {condiciones.humedadSustrato}
+                          </Text>
+                        </View>
+
+                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
+                          <Text className="text-label-sm font-semibold text-tertiary">
+                            Térmico
+                          </Text>
+                          <Text className="text-title-sm text-on-surface">
+                            {condiciones.temperatura}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View className="flex-row gap-2">
+                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
+                          <Text className="text-label-sm font-semibold text-tertiary">
+                            Fotoperiodo
+                          </Text>
+                          <Text className="text-title-sm text-on-surface">
+                            {condiciones.fotoperiodo}
+                          </Text>
+                        </View>
+
+                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
+                          <Text className="text-label-sm font-semibold text-secondary">
+                            Riego Smart
+                          </Text>
+                          <Text className="text-title-sm text-on-surface">
+                            {condiciones.riegoSugerido}
+                          </Text>
+                        </View>
+                      </View>
+                    </>
+                  )}
 
                   <View className="rounded-xl bg-surface-container-low p-2">
                     <Text className="text-label-md font-semibold text-on-surface">
@@ -539,7 +567,7 @@ export default function Camara() {
                   </View>
 
                   {/* Acciones */}
-                  <View className="gap-2 pt-1">
+                  <View className="gap-2 pb-1 pt-1">
                     <Pressable
                       onPress={() => {
                         hapticoToque();
