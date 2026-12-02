@@ -18,14 +18,38 @@ try {
   console.warn('expo-notifications no disponible en este entorno:', e);
 }
 
+/** Preferencias de Opciones que deciden cómo se muestra una alerta con la app abierta. */
+export interface PreferenciasAviso {
+  notificaciones: boolean;
+  sonido: boolean;
+  avisosInternos: boolean;
+}
+
+let preferencias: PreferenciasAviso = { notificaciones: true, sonido: true, avisosInternos: true };
+
+/** Lo llama ConfiguracionContext al cargar y al cambiar las opciones. */
+export function fijarPreferenciasAviso(nuevas: PreferenciasAviso): void {
+  preferencias = { ...nuevas };
+}
+
+/**
+ * Qué hace una alerta que llega con la app abierta:
+ * - Notificaciones apagado: nada (además el teléfono se da de baja del push en el servidor).
+ * - Avisos dentro de la aplicación: el aviso emergente (banner).
+ * - Sonido: si suena.
+ */
+export function comportamientoAviso(p: PreferenciasAviso) {
+  return {
+    shouldShowBanner: p.notificaciones && p.avisosInternos,
+    shouldShowList: p.notificaciones,
+    shouldPlaySound: p.notificaciones && p.sonido,
+    shouldSetBadge: false,
+  };
+}
+
 try {
   Notifications?.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async () => comportamientoAviso(preferencias),
   });
 } catch (e) {
   console.warn('No se pudo configurar el handler de notificaciones:', e);
@@ -132,18 +156,46 @@ export async function registrarPush(usuario?: string): Promise<string | null> {
   }
 }
 
-/** Al cerrar sesión el teléfono deja de recibir alertas. */
+/** Token push de este teléfono sin pedir permiso (null si no hay permiso o no se puede). */
+async function tokenActual(): Promise<string | null> {
+  if (tokenRegistrado) return tokenRegistrado;
+  const projectId = projectIdEas();
+  if (!Notifications || !Device.isDevice || !projectId) return null;
+  try {
+    if ((await consultarPermisos()) !== 'granted') return null;
+    return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * El teléfono deja de recibir alertas (al cerrar sesión o al apagar "Notificaciones").
+ * Funciona aunque el token se haya registrado en una sesión anterior de la app.
+ */
 export async function desregistrarPush(): Promise<void> {
-  if (!tokenRegistrado || !backendApiEnabled) return;
+  if (!backendApiEnabled) return;
+  const token = await tokenActual();
+  if (!token) return;
   try {
     await solicitarApi<void>('/api/Dispositivos/push-token', {
       method: 'POST',
-      body: JSON.stringify({ token: tokenRegistrado, plataforma: Platform.OS, activo: false }),
+      body: JSON.stringify({ token, plataforma: Platform.OS, activo: false }),
     });
   } catch (e) {
     console.warn('No se pudo desregistrar el push:', e);
   }
   tokenRegistrado = null;
+}
+
+/** Registra o da de baja el push según el switch "Notificaciones". */
+export async function sincronizarPush(activas: boolean, usuario?: string): Promise<void> {
+  if (!activas) {
+    await desregistrarPush();
+    return;
+  }
+  const motivo = await registrarPush(usuario);
+  if (motivo) console.info('Push sin registrar:', motivo);
 }
 
 /** Se llama cuando llega un push con la app abierta (para refrescar la lista). */
