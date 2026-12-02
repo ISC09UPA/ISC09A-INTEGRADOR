@@ -5,6 +5,7 @@ import { backendApiEnabled, solicitarApi } from './backendApi';
 import { espera, escribir, leer } from './bd';
 import { nuevoIdEscaneo } from './ids';
 import { IMG_VISTA_VIVA, PLANTAS_SEMILLA } from '@/mocks/datos';
+import { archivoParaSubir } from './archivoLocal';
 
 // Identificación de plantas con foto. Con la API configurada usa Custom Vision
 // (POST /api/Diagnosticos: especie + estado + humedad de suelo real); sin API, el catálogo de ejemplo.
@@ -94,9 +95,8 @@ async function formularioFoto(uri: string): Promise<FormData> {
     const archivo = await (await fetch(uri)).blob();
     datos.append('foto', archivo, 'planta.jpg');
   } else {
-    const tipo = uri.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-    // React Native acepta { uri, name, type } como archivo en FormData
-    datos.append('foto', { uri, name: tipo === 'image/png' ? 'planta.png' : 'planta.jpg', type: tipo } as unknown as Blob);
+    // image-picker (quality < 1) deja la foto como .jpg en caché: name y type (image/jpeg) salen del File
+    datos.append('foto', archivoParaSubir(uri, 'La foto ya no está disponible. Vuelve a tomarla.'));
   }
   return datos;
 }
