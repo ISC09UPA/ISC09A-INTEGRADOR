@@ -1,6 +1,7 @@
 
 import { MaterialIcons } from '@expo/vector-icons';
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -43,8 +44,14 @@ export default function ReglasScreen() {
   const tema = useTema();
   const esAdmin = useSesion((s) => s.usuario?.rol === 'admin');
 
-  // Reglas cargadas desde el servicio.
-  const [reglas, setReglas] = useState<Regla[]>([]);
+  const qc = useQueryClient();
+
+  // Reglas cargadas desde el servicio (con la API, sincronizadas con la Raspberry).
+  const consulta = useQuery({ queryKey: ['reglas'], queryFn: listarReglas });
+  const reglas = consulta.data ?? [];
+  const setReglas = (cambiar: (actuales: Regla[]) => Regla[]) =>
+    qc.setQueryData<Regla[]>(['reglas'], (actuales) => cambiar(actuales ?? []));
+  const cargarReglas = () => qc.invalidateQueries({ queryKey: ['reglas'] });
 
   // Filtro seleccionado.
   const [filtro, setFiltro] = useState<Categoria | 'todas'>('todas');
@@ -56,30 +63,14 @@ export default function ReglasScreen() {
   const [reglaAEliminar, setReglaAEliminar] = useState<Regla | null>(null);
 
   // Estados de carga.
-  const [cargando, setCargando] = useState(true);
-  const [actualizando, setActualizando] = useState(false);
+  const cargando = consulta.isLoading;
+  const actualizando = consulta.isRefetching;
 
-  // Cargar reglas desde el servicio.
-  const cargarReglas = useCallback(async () => {
-    try {
-      const resultado = await listarReglas();
-      setReglas(resultado);
-    } catch (error) {
-      if (__DEV__) {
-        console.error('Error al cargar reglas:', error);
-      }
-
-      Alert.alert('Error', 'No se pudieron cargar las reglas.');
-    } finally {
-      setCargando(false);
-      setActualizando(false);
-    }
-  }, []);
-
-  // Cargar las reglas al abrir la pantalla.
+  // Avisar si no se pudieron cargar (una vez por error, no en cada render).
+  const errorCarga = consulta.error;
   useEffect(() => {
-    void cargarReglas();
-  }, [cargarReglas]);
+    if (errorCarga) Alert.alert('Error', mensajeDeError(errorCarga, 'No se pudieron cargar las reglas.'));
+  }, [errorCarga]);
 
   // Crear o actualizar una regla.
   const guardar = async (datos: DatosRegla) => {
@@ -196,10 +187,7 @@ export default function ReglasScreen() {
         refreshControl={
           <RefreshControl
             refreshing={actualizando}
-            onRefresh={() => {
-              setActualizando(true);
-              void cargarReglas();
-            }}
+            onRefresh={() => void consulta.refetch()}
             tintColor={tema.primary}
           />
         }

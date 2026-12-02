@@ -46,6 +46,10 @@ export function BotonMicrofono() {
   const grabando = estado === 'recording';
 
   // Se crea una sola vez; los manejadores solo leen refs, nunca estado de render.
+  // El lint no distingue que los refs se leen solo dentro de los manejadores del gesto (nunca al
+  // renderizar). Crear el PanResponder en un efecto dejaría el botón sin gesto el primer render o
+  // lo reemplazaría a mitad de una grabación, que es justo lo que este diseño evita.
+  // eslint-disable-next-line react-hooks/refs
   const [responder] = useState(() => {
     /** Calcula el estado de la zona de cancelación a partir del desplazamiento. */
     const evaluar = (dx: number, dy: number) => {
