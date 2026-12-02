@@ -28,7 +28,7 @@ public class ComandoDto
     /// Solo para "umbral": nueva humedad mínima (%) para empezar a regar (riego adaptativo,
     /// normalmente el umbral sugerido por el modelo).
     /// </summary>
-    [Range(5, 90)]
+    [Range(5d, 90d)]
     public double? HumedadMinima { get; set; }
 
     /// <summary>
@@ -49,19 +49,19 @@ public class ComandoDto
 /// <summary>Umbrales de las reglas que ejecuta la Raspberry (mismos límites que Embebidos/ajustes.py).</summary>
 public class AjustesRaspberryDto : IValidatableObject
 {
-    [Range(5, 90)]
+    [Range(5d, 90d)]
     public double? HumedadMinima { get; set; }
 
-    [Range(10, 95)]
+    [Range(10d, 95d)]
     public double? HumedadObjetivo { get; set; }
 
-    [Range(15, 45)]
+    [Range(15d, 45d)]
     public double? TemperaturaVentiladorOn { get; set; }
 
-    [Range(10, 44)]
+    [Range(10d, 44d)]
     public double? TemperaturaVentiladorOff { get; set; }
 
-    [Range(0, 50)]
+    [Range(0d, 50d)]
     public double? NivelMinimo { get; set; }
 
     /// <summary>Solo los que traen valor, con el nombre que espera la Raspberry.</summary>
