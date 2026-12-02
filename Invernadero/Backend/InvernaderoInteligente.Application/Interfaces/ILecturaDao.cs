@@ -16,6 +16,9 @@ public interface ILecturaDao
     /// <summary>Lectura más reciente de un tipo (ej. "humedad_suelo"), o null si no hay.</summary>
     Task<LecturaSensor?> ObtenerUltimaAsync(string tipo, int? invernaderoId, CancellationToken ct = default);
 
+    /// <summary>La lectura más reciente de cada tipo (una fila por tipo).</summary>
+    Task<IReadOnlyList<LecturaSensor>> ObtenerActualesAsync(FiltroLecturasActualesDto filtro, CancellationToken ct = default);
+
     /// <summary>Promedio, mínimo y máximo por día local y tipo.</summary>
     Task<IReadOnlyList<ResumenDiarioDto>> ObtenerResumenDiarioAsync(FiltroResumenDiarioDto filtro, CancellationToken ct = default);
 }

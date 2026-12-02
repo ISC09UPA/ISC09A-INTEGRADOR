@@ -55,6 +55,20 @@ public class FiltroLecturasDto : FiltroExportacionLecturasDto
     public int Limite { get; set; } = 100;
 }
 
+/// <summary>Filtros de GET /api/Lecturas/actuales (la última lectura de cada tipo).</summary>
+public class FiltroLecturasActualesDto
+{
+    [Range(1, int.MaxValue)]
+    public int? InvernaderoId { get; set; }
+
+    /// <summary>
+    /// Solo se buscan lecturas de los últimos N días (1-30, por defecto 7). Así la consulta usa el índice
+    /// por fecha y no recorre todo el historial; un sensor sin datos en ese tiempo no aparece.
+    /// </summary>
+    [Range(1, 30)]
+    public int Dias { get; set; } = 7;
+}
+
 /// <summary>Filtros del resumen diario (GET /api/Lecturas/diario).</summary>
 public class FiltroResumenDiarioDto
 {

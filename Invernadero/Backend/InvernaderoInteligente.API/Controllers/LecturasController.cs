@@ -34,6 +34,19 @@ public class LecturasController : ControllerBase
         return Ok(lecturas);
     }
 
+    /// <summary>
+    /// La lectura más reciente de cada tipo (humedad_suelo, temperatura, luz…), una fila por tipo.
+    /// La usa la pantalla de inicio de la app en lugar de descargar cientos de lecturas.
+    /// </summary>
+    [HttpGet("actuales")]
+    [ProducesResponseType(typeof(IEnumerable<LecturaDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<LecturaDto>>> GetActuales(
+        [FromQuery] FiltroLecturasActualesDto filtro,
+        CancellationToken ct)
+    {
+        return Ok(await _service.ObtenerActualesAsync(filtro, ct));
+    }
+
     /// <summary>Exporta el historial filtrado de lecturas como CSV en orden cronológico.</summary>
     [HttpGet("exportar.csv")]
     [Produces("text/csv")]

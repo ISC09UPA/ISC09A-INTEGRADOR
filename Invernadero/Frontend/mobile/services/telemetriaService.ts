@@ -8,8 +8,13 @@ import {
   RiegoApi,
 } from './telemetriaMapping';
 
+const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
+
+/** Última lectura de cada sensor del invernadero (una fila por tipo, no el historial). */
 export async function obtenerLecturasBackend(): Promise<LecturasActualesApi> {
-  const lecturas = await solicitarApi<LecturaApi[]>('/api/Lecturas?limite=1000');
+  const lecturas = await solicitarApi<LecturaApi[]>(
+    `/api/Lecturas/actuales?invernaderoId=${INVERNADERO_ID}`,
+  );
   return mapearLecturasActuales(lecturas);
 }
 
@@ -54,8 +59,6 @@ async function comandoRaspberry(
 
 /** Si la última lectura tiene menos de esto, la Raspberry se considera en línea. */
 const LIMITE_EN_LINEA_MS = 2 * 60 * 1000;
-
-const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
 
 function exigirApi(): void {
   if (!backendApiEnabled) {

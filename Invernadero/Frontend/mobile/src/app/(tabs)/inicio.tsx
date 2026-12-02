@@ -42,7 +42,7 @@ import { backendApiEnabled } from '../../../services/backendApi';
 
 import {
   obtenerLecturasBackend,
-  obtenerRiegosBackend,
+  ultimoRiego as obtenerUltimoRiego,
 } from '../../../services/telemetriaService';
 
 import {
@@ -50,7 +50,9 @@ import {
   formatearHora,
 } from '../../../utils/formatoFechaHora';
 
-const INTERVALO_REFRESCO_MS = 10_000;
+// La Raspberry manda lecturas a la nube cada 30 s (Embebidos/config.py: INTERVALO_ENVIO_S);
+// preguntar más seguido solo gasta datos y batería.
+const INTERVALO_REFRESCO_MS = 30_000;
 
 function conUnidad(
   valor: number | undefined,
@@ -105,8 +107,8 @@ export default function Inicio() {
   });
 
   const riegosBackend = useQuery({
-    queryKey: ['backend', 'riegos'],
-    queryFn: obtenerRiegosBackend,
+    queryKey: ['backend', 'ultimoRiego'],
+    queryFn: () => obtenerUltimoRiego(),
     enabled: backendApiEnabled,
     refetchInterval: intervalo,
   });
@@ -129,7 +131,7 @@ export default function Inicio() {
 
   // Valores a mostrar.
   const lecturas = lecturasBackend.data;
-  const ultimoRiego = riegosBackend.data?.[0];
+  const ultimoRiego = riegosBackend.data ?? undefined;
 
   const valorHumedad = backendApiEnabled
     ? conUnidad(lecturas?.humedadSuelo, '%')

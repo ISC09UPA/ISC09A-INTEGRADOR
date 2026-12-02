@@ -44,7 +44,8 @@ export function useRegarAhora() {
       telemetriaService.regarAhora(vars.plantaId, vars.volumenMl, vars.operador),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['eventos'] });
-      qc.invalidateQueries({ queryKey: ['lecturas'] });
+      // Lecturas y último riego de Inicio (sin esperar al siguiente refresco de 30 s)
+      qc.invalidateQueries({ queryKey: ['backend'] });
       qc.invalidateQueries({ queryKey: ['dispositivo'] });
     },
   });
