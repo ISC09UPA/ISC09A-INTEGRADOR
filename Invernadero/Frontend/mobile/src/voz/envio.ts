@@ -1,4 +1,4 @@
-import { File } from 'expo-file-system';
+import { archivoParaSubir } from '../../services/archivoLocal';
 import { solicitarApi } from '../../services/backendApi';
 
 export interface GrabacionParaEnviar {
@@ -29,15 +29,6 @@ interface RespuestaSpeech extends ResultadoVoz {
   status: string;
 }
 
-/** Tipo MIME según la extensión del archivo grabado. */
-function tipoAudio(nombre: string): string {
-  const extension = nombre.split('.').pop()?.toLowerCase();
-  if (extension === 'aac') return 'audio/aac';
-  if (extension === 'wav') return 'audio/wav';
-  if (extension === 'webm') return 'audio/webm';
-  return 'audio/mp4';
-}
-
 export const envioBackend: ServicioEnvio = {
   esSimulado: false,
 
@@ -46,16 +37,10 @@ export const envioBackend: ServicioEnvio = {
       throw new Error('No se encontró el archivo de audio de la grabación.');
     }
 
-    const audio = new File(grabacion.uri);
-
-    if (!audio.exists || audio.size === 0) {
-      throw new Error('El archivo de audio ya no está disponible. Vuelve a grabar.');
-    }
-
-    const nombre = audio.name || 'grabacion.aac';
+    // .aac en Android (audio/aac) y .wav en iOS (audio/wav): name y type salen del File
+    const audio = archivoParaSubir(grabacion.uri, 'El archivo de audio ya no está disponible. Vuelve a grabar.');
     const formulario = new FormData();
-    // Forma { uri, name, type } de React Native: el tipo correcto evita que la API lo rechace
-    formulario.append('audio', { uri: grabacion.uri, name: nombre, type: tipoAudio(nombre) } as unknown as Blob);
+    formulario.append('audio', audio);
 
     const respuesta = await solicitarApi<RespuestaSpeech>('/api/speech/receive', {
       method: 'POST',
