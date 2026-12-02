@@ -51,6 +51,9 @@ jobs:
       - name: Revisar tipos (TypeScript)
         run: npx tsc --noEmit
 
+      - name: Pruebas (Jest)
+        run: npm test -- --ci
+
       - name: Lint (informativo, todavía no bloquea)
         run: npx expo lint
         continue-on-error: true

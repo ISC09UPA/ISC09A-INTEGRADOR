@@ -72,7 +72,12 @@ builder.Services.AddHttpClient<IPrediccionService, AzureMlPrediccionService>(c =
 // (llave de la directiva "service"); HostName y DeviceId ya tienen el valor del contrato.
 builder.Services.AddSingleton(builder.Configuration.GetSection("IoTHub").Get<IoTHubOpciones>()
     ?? new IoTHubOpciones());
-builder.Services.AddHttpClient<IComandosDispositivo, IoTHubComandos>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<IoTHubComandos>(c => c.Timeout = TimeSpan.FromSeconds(30));
+// "estado" se comparte unos segundos entre teléfonos (IoTHub__SegundosCacheEstado) para no gastar la cuota del hub
+builder.Services.AddSingleton<CacheEstadoDispositivo>();
+builder.Services.AddTransient<IComandosDispositivo>(sp => new ComandosConCache(
+    sp.GetRequiredService<IoTHubComandos>(),
+    sp.GetRequiredService<CacheEstadoDispositivo>()));
 
 // Azure Speech (comandos por voz): app settings AzureSpeech__Key y AzureSpeech__Region.
 builder.Services.AddSingleton(builder.Configuration.GetSection("AzureSpeech").Get<AzureSpeechOpciones>()

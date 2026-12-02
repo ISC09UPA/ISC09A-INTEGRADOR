@@ -1,5 +1,5 @@
 import { PLANTAS_SEMILLA } from '@/mocks/datos';
-import type { EventoTimeline, OrigenRiego, Riego } from '../types';
+import type { EstadoDispositivo, EventoTimeline, OrigenRiego, Riego } from '../types';
 
 export interface LecturaApi {
   id: number;
@@ -71,6 +71,54 @@ export function mapearLecturasActuales(lecturas: LecturaApi[]): LecturasActuales
   if (fechaMasReciente) resultado.timestamp = fechaMasReciente;
 
   return resultado;
+}
+
+/** Lo que contesta la Raspberry al comando "estado" (ver Embebidos/main.py). */
+export interface EstadoRaspberry {
+  ok?: boolean;
+  fechaHora?: string;
+  bomba?: boolean;
+  ventilador?: boolean;
+  lampara?: boolean;
+  riegoAutomatico?: boolean;
+  sinAgua?: boolean;
+  humedadMinima?: number;
+  humedadObjetivo?: number;
+}
+
+/** Si la última lectura tiene menos de esto, la Raspberry se considera en línea. */
+export const LIMITE_EN_LINEA_MS = 2 * 60 * 1000;
+
+/**
+ * Estado del dispositivo a partir de la respuesta al comando "estado" (null si no contestó)
+ * y de la fecha de la última lectura. Lo que no se sabe queda en null: nunca se inventa
+ * "bomba apagada" o "modo automático activo" si la Raspberry no lo dijo.
+ */
+export function construirEstadoDispositivo(
+  rpi: EstadoRaspberry | null,
+  fechaUltimaLectura: string | undefined,
+  ahoraMs: number,
+): EstadoDispositivo {
+  const msLectura = fechaUltimaLectura === undefined ? Number.NaN : Date.parse(fechaUltimaLectura);
+  const lecturaReciente = Number.isFinite(msLectura) && ahoraMs - msLectura < LIMITE_EN_LINEA_MS;
+  const online = rpi !== null || lecturaReciente;
+  const bomba = rpi?.bomba ?? null;
+  const sinAgua = rpi?.sinAgua;
+
+  return {
+    online,
+    ultimaSync: rpi?.fechaHora ?? fechaUltimaLectura ?? '',
+    bomba,
+    ventilador: rpi?.ventilador ?? null,
+    leds: rpi?.lampara ?? null,
+    valvulaLlenado: false, // la maqueta no tiene válvula de llenado
+    ledIndicador: !online ? 'rojo' : bomba === true ? 'azul' : sinAgua === true ? 'amarillo' : 'verde',
+    modoAuto: rpi?.riegoAutomatico ?? null,
+    respondeComandos: rpi !== null,
+    sinAgua,
+    humedadMinima: rpi?.humedadMinima,
+    humedadObjetivo: rpi?.humedadObjetivo,
+  };
 }
 
 export function mapearRiegoApi(riego: RiegoApi): Riego {

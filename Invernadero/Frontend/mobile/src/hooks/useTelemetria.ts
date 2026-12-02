@@ -3,8 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backendApiEnabled } from '../../services/backendApi';
 import type { EstadoDispositivo } from '../../types';
 
-/** Cada cuánto se le pregunta su estado a la Raspberry (cada consulta pasa por IoT Hub). */
-const INTERVALO_ESTADO_MS = 30_000;
+/**
+ * Cada cuánto se le pregunta su estado a la Raspberry. Cada consulta pasa por IoT Hub (cuota diaria),
+ * y la barra de pestañas la mantiene activa mientras la app está abierta. Después de un comando
+ * (regar, ventilador…) el estado se actualiza al momento, sin esperar este intervalo.
+ */
+const INTERVALO_ESTADO_MS = 60_000;
 
 export function useDispositivo() {
   return useQuery({
@@ -12,6 +16,8 @@ export function useDispositivo() {
     queryFn: telemetriaService.estadoDispositivo,
     enabled: backendApiEnabled,
     refetchInterval: INTERVALO_ESTADO_MS,
+    // Abrir otra pantalla que también muestra el estado no dispara una consulta extra
+    staleTime: INTERVALO_ESTADO_MS,
     retry: false,
   });
 }

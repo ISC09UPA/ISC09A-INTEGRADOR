@@ -21,6 +21,12 @@ public sealed class IoTHubOpciones
     public string PolicyName { get; set; } = "service";
     public string? Key { get; set; }
     public string DeviceId { get; set; } = "rpi-invernadero-01";
+
+    /// <summary>
+    /// IoTHub__SegundosCacheEstado: cuánto se reutiliza la respuesta de "estado" entre teléfonos
+    /// (0 = sin caché). Cualquier otro comando la descarta.
+    /// </summary>
+    public int SegundosCacheEstado { get; set; } = 30;
 }
 
 /// <summary>

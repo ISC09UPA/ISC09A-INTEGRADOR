@@ -1,6 +1,8 @@
-import type { LecturaSensor, Riego, EstadoDispositivo } from '../types';
+import type { Riego, EstadoDispositivo } from '../types';
 import { BackendApiError, backendApiEnabled, descargarCsvApi, solicitarApi } from './backendApi';
 import {
+  construirEstadoDispositivo,
+  EstadoRaspberry,
   LecturaApi,
   LecturasActualesApi,
   mapearLecturasActuales,
@@ -57,48 +59,16 @@ async function comandoRaspberry(
   return resultado;
 }
 
-/** Si la última lectura tiene menos de esto, la Raspberry se considera en línea. */
-const LIMITE_EN_LINEA_MS = 2 * 60 * 1000;
-
 function exigirApi(): void {
   if (!backendApiEnabled) {
     throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para ver los datos reales.');
   }
 }
 
-/** Lo que contesta la Raspberry al comando "estado" (ver Embebidos/main.py). */
-interface EstadoRaspberry {
-  ok?: boolean;
-  fechaHora?: string;
-  bomba?: boolean;
-  ventilador?: boolean;
-  lampara?: boolean;
-  riegoAutomatico?: boolean;
-  sinAgua?: boolean;
-  humedadMinima?: number;
-  humedadObjetivo?: number;
-}
-
-/** Última lectura real (la más reciente de cada sensor). */
-export async function lecturaActual(): Promise<LecturaSensor> {
-  exigirApi();
-  const l = await obtenerLecturasBackend();
-  return {
-    humedadSuelo: l.humedadSuelo ?? 0,
-    temperatura: l.temperatura ?? 0,
-    humedadAmbiente: l.humedadAmbiente ?? 0,
-    luz: l.luz ?? 0,
-    nivelDeposito: l.nivelDeposito ?? 0,
-    caudalLmin: l.caudalLmin ?? 0,
-    flotadorVacio: l.flotadorVacio ?? false,
-    timestamp: l.timestamp ?? '',
-  };
-}
-
 /**
  * Estado real del dispositivo: se le pregunta a la Raspberry con el comando "estado"
  * (app -> API -> IoT Hub) y, aparte, está "en línea" si su última lectura tiene < 2 min.
- * Si la Raspberry no contesta, bomba y ventilador quedan en false (desconocido).
+ * Si la Raspberry no contesta, bomba, ventilador y modo automático quedan en null (desconocido).
  */
 export async function estadoDispositivo(): Promise<EstadoDispositivo> {
   exigirApi();
@@ -108,28 +78,10 @@ export async function estadoDispositivo(): Promise<EstadoDispositivo> {
   ]);
 
   const fechaLectura = ultima.status === 'fulfilled' ? ultima.value[0]?.fechaHora : undefined;
-  const lecturaReciente =
-    fechaLectura !== undefined && Date.now() - Date.parse(fechaLectura) < LIMITE_EN_LINEA_MS;
   const rpi: EstadoRaspberry | null =
     comando.status === 'fulfilled' ? ((comando.value.respuesta as EstadoRaspberry | null) ?? null) : null;
 
-  const online = rpi !== null || lecturaReciente;
-  const bomba = rpi?.bomba ?? false;
-  const sinAgua = rpi?.sinAgua ?? false;
-  return {
-    online,
-    ultimaSync: rpi?.fechaHora ?? fechaLectura ?? '',
-    bomba,
-    ventilador: rpi?.ventilador ?? false,
-    leds: rpi?.lampara ?? false,
-    valvulaLlenado: false,
-    ledIndicador: !online ? 'rojo' : bomba ? 'azul' : sinAgua ? 'amarillo' : 'verde',
-    modoAuto: rpi?.riegoAutomatico ?? true,
-    respondeComandos: rpi !== null,
-    sinAgua,
-    humedadMinima: rpi?.humedadMinima,
-    humedadObjetivo: rpi?.humedadObjetivo,
-  };
+  return construirEstadoDispositivo(rpi, fechaLectura, Date.now());
 }
 
 /** Último riego registrado (null si no hay). */

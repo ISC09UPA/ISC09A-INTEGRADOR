@@ -60,12 +60,13 @@ export interface Riego {
 export interface EstadoDispositivo {
   online: boolean;
   ultimaSync: string;
-  bomba: boolean;
-  ventilador: boolean;
-  leds: boolean;
+  /** null = desconocido (la Raspberry no contestó el comando "estado"). */
+  bomba: boolean | null;
+  ventilador: boolean | null;
+  leds: boolean | null;
   valvulaLlenado: boolean;
   ledIndicador: 'verde' | 'rojo' | 'azul' | 'amarillo';
-  modoAuto: boolean;
+  modoAuto: boolean | null;
   /** true si la Raspberry contestó el comando "estado" (si no, bomba/ventilador son desconocidos). */
   respondeComandos?: boolean;
   sinAgua?: boolean;

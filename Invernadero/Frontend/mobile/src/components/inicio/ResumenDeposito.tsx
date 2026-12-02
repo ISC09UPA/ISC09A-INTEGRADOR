@@ -2,16 +2,22 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTema } from '@/hooks/useTema';
+import { anchoBarra, textoConUnidad } from '../../../utils/valoresSensor';
 
 interface Props {
-  nivelDeposito: number;
-  ultimoRiegoMl: number;
+  /** % del depósito; undefined si el sensor no ha mandado dato. */
+  nivelDeposito?: number;
+  /** mL del último riego; undefined si no hay riegos o no se midió. */
+  ultimoRiegoMl?: number;
+  /** Cuándo fue el último riego, ya formateado; undefined si no hay riegos. */
+  ultimoRiegoCuando?: string;
 }
 
 /** Fila de dos tarjetas: nivel del depósito y último riego. */
 export function ResumenDeposito({
   nivelDeposito,
   ultimoRiegoMl,
+  ultimoRiegoCuando,
 }: Props) {
   const tema = useTema();
 
@@ -34,7 +40,7 @@ export function ResumenDeposito({
         </Text>
 
         <Text style={[s.valor, { color: tema.onSurface }]}>
-          {nivelDeposito}%
+          {textoConUnidad(nivelDeposito, '%', 0)}
         </Text>
 
         <View
@@ -47,7 +53,7 @@ export function ResumenDeposito({
             style={[
               s.barra,
               {
-                width: `${nivelDeposito}%`,
+                width: anchoBarra(nivelDeposito),
                 backgroundColor: tema.secondary,
               },
             ]}
@@ -72,11 +78,11 @@ export function ResumenDeposito({
         </Text>
 
         <Text style={[s.valor, { color: tema.onSurface }]}>
-          {ultimoRiegoMl} mL
+          {textoConUnidad(ultimoRiegoMl, ' mL', 0)}
         </Text>
 
         <Text style={[s.sub, { color: tema.onSurfaceVariant }]}>
-          Hoy, 08:30 h
+          {ultimoRiegoCuando ?? 'Sin riegos registrados'}
         </Text>
       </View>
     </View>
