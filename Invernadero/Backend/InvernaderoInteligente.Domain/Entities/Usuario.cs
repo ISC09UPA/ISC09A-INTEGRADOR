@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace InvernaderoInteligente.Domain.Entities;
 
-/// <summary>Usuario de la app. Rol "admin" (control total) u "operador".</summary>
+/// <summary>Usuario de la app. Rol "admin", "operador" o "visitante" (ver <see cref="Roles"/>).</summary>
 public class Usuario
 {
     public int Id { get; set; }
@@ -19,7 +19,7 @@ public class Usuario
     public string PasswordHash { get; set; } = string.Empty;
 
     [MaxLength(20)]
-    public string Rol { get; set; } = "operador";
+    public string Rol { get; set; } = Roles.Visitante;
 
     public bool Activo { get; set; } = true;
 

@@ -90,7 +90,7 @@ public static class EsquemaSqlServer
         END;
         """;
 
-    private const string Usuarios = """
+    public const string Usuarios = """
         IF OBJECT_ID(N'[Usuarios]', N'U') IS NULL
         BEGIN
             CREATE TABLE [Usuarios] (
@@ -107,7 +107,7 @@ public static class EsquemaSqlServer
                 [CodigoVerificacionExpira] datetime2 NULL,
                 [IntentosVerificacion] int NOT NULL CONSTRAINT [DF_Usuarios_IntentosVerificacion] DEFAULT 0,
                 CONSTRAINT [PK_Usuarios] PRIMARY KEY ([Id]),
-                CONSTRAINT [CK_Usuarios_Rol] CHECK ([Rol] IN (N'admin', N'operador'))
+                CONSTRAINT [CK_Usuarios_Rol] CHECK ([Rol] IN (N'admin', N'operador', N'visitante'))
             );
             EXEC(N'CREATE UNIQUE INDEX [IX_Usuarios_Email] ON [Usuarios] ([Email])');
         END;
@@ -126,6 +126,15 @@ public static class EsquemaSqlServer
         IF COL_LENGTH(N'Usuarios', N'IntentosVerificacion') IS NULL
             EXEC(N'ALTER TABLE [Usuarios] ADD [IntentosVerificacion] int NOT NULL
                    CONSTRAINT [DF_Usuarios_IntentosVerificacion] DEFAULT 0');
+        -- Rol "visitante": el CHECK viejo (solo admin/operador) se reemplaza; si no existe se crea
+        IF EXISTS (SELECT 1 FROM sys.check_constraints
+                   WHERE [name] = N'CK_Usuarios_Rol' AND [parent_object_id] = OBJECT_ID(N'[Usuarios]')
+                     AND [definition] NOT LIKE N'%visitante%')
+            EXEC(N'ALTER TABLE [Usuarios] DROP CONSTRAINT [CK_Usuarios_Rol]');
+        IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+                       WHERE [name] = N'CK_Usuarios_Rol' AND [parent_object_id] = OBJECT_ID(N'[Usuarios]'))
+            EXEC(N'ALTER TABLE [Usuarios] ADD CONSTRAINT [CK_Usuarios_Rol]
+                   CHECK ([Rol] IN (N''admin'', N''operador'', N''visitante''))');
         """;
 
     private const string FotosCamara = """

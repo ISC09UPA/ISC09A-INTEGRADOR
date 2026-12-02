@@ -130,7 +130,7 @@ public sealed class RegistroUsuariosTests(ApiPruebas api) : IClassFixture<ApiPru
 
         var u = await EnBase(correo);
         Assert.Equal("Ana López", u.Nombre);
-        Assert.Equal("operador", u.Rol);
+        Assert.Equal("visitante", u.Rol);
         Assert.True(u.Activo);
         Assert.True(u.RecibirAlertas);
         Assert.False(u.EmailVerificado);
@@ -189,20 +189,20 @@ public sealed class RegistroUsuariosTests(ApiPruebas api) : IClassFixture<ApiPru
     }
 
     [Fact]
-    public async Task Registro_RolSiempreOperador_AunqueMandeAdmin()
+    public async Task Registro_RolSiempreVisitante_AunqueMandeAdmin()
     {
         var correo = CorreoNuevo();
         var resp = await Registrar(new { nombre = "Intruso", email = correo, password = Password, rol = "admin", emailVerificado = true, activo = false });
         Assert.Equal(HttpStatusCode.Accepted, resp.StatusCode);
 
         var u = await EnBase(correo);
-        Assert.Equal("operador", u.Rol);
+        Assert.Equal("visitante", u.Rol);
         Assert.True(u.Activo);
         Assert.False(u.EmailVerificado);
 
         var sesion = (await (await Verificar(correo, api.Correo.Codigos[correo])).Content.ReadFromJsonAsync<LoginRespuestaDto>())!;
-        Assert.Equal("operador", sesion.Usuario.Rol);
-        Assert.Equal("operador", new JwtSecurityTokenHandler().ReadJwtToken(sesion.Token).Claims.First(c => c.Type == "role").Value);
+        Assert.Equal("visitante", sesion.Usuario.Rol);
+        Assert.Equal("visitante", new JwtSecurityTokenHandler().ReadJwtToken(sesion.Token).Claims.First(c => c.Type == "role").Value);
 
         using var lista = new HttpRequestMessage(HttpMethod.Get, "/api/Usuarios");
         lista.Headers.Authorization = new("Bearer", sesion.Token);
@@ -290,7 +290,7 @@ public sealed class RegistroUsuariosTests(ApiPruebas api) : IClassFixture<ApiPru
         var sesion = (await resp.Content.ReadFromJsonAsync<LoginRespuestaDto>())!;
         Assert.False(string.IsNullOrWhiteSpace(sesion.Token));
         Assert.True(sesion.Usuario.EmailVerificado);
-        Assert.Equal("operador", sesion.Usuario.Rol);
+        Assert.Equal("visitante", sesion.Usuario.Rol);
 
         var u = await EnBase(correo);
         Assert.True(u.EmailVerificado);

@@ -6,8 +6,10 @@ import { EstadoEspera } from '@/components/voz/EstadoEspera';
 import { IndicadorGrabacion, OndasAudio } from '@/components/voz/IndicadorGrabacion';
 import { RevisionGrabacion } from '@/components/voz/RevisionGrabacion';
 import { Transcripcion } from '@/components/voz/Transcripcion';
+import { usePermisos } from '@/hooks/usePermisos';
 import { useTema } from '@/hooks/useTema';
 import { useVoz } from '@/voz/VozProvider';
+import { MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 
 /**
  * Pestaña «Voz»: muestra y controla todo el proceso de grabación.
@@ -32,6 +34,23 @@ export default function Voz() {
   } = useVoz();
 
   const sobreZona = gesto.zonaActiva;
+  const { puedeControlar } = usePermisos();
+
+  if (!puedeControlar) {
+    return (
+      <View
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8, backgroundColor: tema.surface }}
+      >
+        <MaterialIcons name="lock" size={40} color={tema.onSurfaceVariant} />
+        <Text style={{ fontSize: 18, fontWeight: '600', color: tema.onSurface, textAlign: 'center' }}>
+          Comandos por voz no disponibles
+        </Text>
+        <Text style={{ fontSize: 14, color: tema.onSurfaceVariant, textAlign: 'center' }}>
+          Tu cuenta es de visitante: puedes ver el invernadero pero no controlarlo. {MENSAJE_SIN_PERMISO}.
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: tema.surface }}>

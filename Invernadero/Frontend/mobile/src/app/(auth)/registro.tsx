@@ -113,7 +113,7 @@ export default function Registro() {
             </Text>
             <Text className="text-center text-body-md text-on-surface-variant">
               Te enviaremos un código a tu correo para activar la cuenta. Las cuentas nuevas entran como
-              operador; un administrador puede cambiar tu rol.
+              visitante (solo ver); un administrador puede darte permisos para controlar el invernadero.
             </Text>
           </View>
 

@@ -2,13 +2,14 @@ import { Confirmar } from '@/components/Confirmar';
 import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
 import { useAplicarUmbral, useDispositivo, usePrediccion } from '@/hooks/useTelemetria';
+import { usePermisos } from '@/hooks/usePermisos';
 import { useTema } from '@/hooks/useTema';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useSesion } from '../../../store/useSesionStore';
 import { proximoRelativo } from '../../../utils/formato';
+import { MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 
 /** Predicción del modelo de Azure ML: próximo riego, agua en 24 h, crecimiento y umbral. */
 export function PrediccionCard() {
@@ -16,8 +17,7 @@ export function PrediccionCard() {
   const consulta = usePrediccion();
   const dispositivo = useDispositivo();
   const aplicar = useAplicarUmbral();
-  // Cambiar el umbral de la Raspberry es solo para admin (la API también lo exige)
-  const esAdmin = useSesion((s) => s.usuario?.rol === 'admin');
+  const { puedeControlar } = usePermisos();
   const [confirmar, setConfirmar] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const resultado = consulta.data;
@@ -85,7 +85,7 @@ export function PrediccionCard() {
                 Riego adaptativo: la Raspberry empezará a regar cuando la humedad baje de este valor.
                 {umbralActual != null ? ` Hoy riega abajo de ${Math.round(umbralActual)} %.` : ''}
               </Text>
-              {esAdmin ? (
+              {puedeControlar ? (
                 <Boton
                   texto="Aplicar a la Raspberry"
                   variante="secundario"
@@ -95,7 +95,7 @@ export function PrediccionCard() {
                 />
               ) : (
                 <Text className="text-[11px] text-on-surface-variant">
-                  Solo un admin puede aplicar el umbral sugerido.
+                  {MENSAJE_SIN_PERMISO} para aplicar el umbral.
                 </Text>
               )}
               {mensaje && <Text className="text-[11px] text-primary">{mensaje}</Text>}
@@ -118,7 +118,7 @@ export function PrediccionCard() {
         <MaterialCommunityIcons name="chevron-right" size={18} color={tema.primary} />
       </Pressable>
 
-      {umbral !== null && (
+      {umbral !== null && puedeControlar && (
         <Confirmar
           visible={confirmar}
           titulo="Aplicar umbral"

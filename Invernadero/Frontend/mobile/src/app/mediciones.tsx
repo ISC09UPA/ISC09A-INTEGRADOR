@@ -2,6 +2,7 @@ import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
 import { ErrorConReintento } from '@/components/ui/Estados';
 import { useMediciones, useRegistrarMedicion } from '@/hooks/useTelemetria';
+import { usePermisos } from '@/hooks/usePermisos';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -18,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticoExito } from '../../utils/haptico';
+import { MENSAJE_SIN_PERMISO } from '../../utils/permisos';
 
 const FECHA_REGEXP = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,6 +44,7 @@ export default function Mediciones() {
   const insets = useSafeAreaInsets();
   const mediciones = useMediciones();
   const registrar = useRegistrarMedicion();
+  const { puedeControlar } = usePermisos();
 
   const [fecha, setFecha] = useState(hoy());
   const [altura, setAltura] = useState('');
@@ -134,7 +137,17 @@ export default function Mediciones() {
             colorPlaceholder={tema.onSurfaceVariant}
           />
 
-          <Boton texto="Guardar medición" onPress={() => void guardar()} cargando={registrar.isPending} />
+          <Boton
+            texto="Guardar medición"
+            onPress={() => void guardar()}
+            cargando={registrar.isPending}
+            deshabilitado={!puedeControlar}
+          />
+          {!puedeControlar && (
+            <Text className="text-body-sm text-on-surface-variant">
+              {MENSAJE_SIN_PERMISO} para registrar mediciones.
+            </Text>
+          )}
 
           {guardada && <Text className="text-body-sm text-primary">{guardada}</Text>}
           {registrar.error && (

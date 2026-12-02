@@ -12,6 +12,7 @@ import {
   UMBRAL_OCULTAR,
   ZONA_DY,
 } from './constantes';
+import { usePermisos } from '@/hooks/usePermisos';
 import { useTema } from '@/hooks/useTema';
 import { ZonaCancelacion } from './ZonaCancelacion';
 
@@ -27,6 +28,8 @@ import { ZonaCancelacion } from './ZonaCancelacion';
 export function BotonMicrofono() {
   const tema = useTema();
   const voz = useVoz();
+  // El visitante ve el botón bloqueado; al tocarlo, Voz le explica que pida permisos
+  const { puedeControlar } = usePermisos();
   const { estado, gesto } = voz;
 
   // Siempre apunta a las acciones más recientes del proveedor. Así el PanResponder
@@ -46,9 +49,7 @@ export function BotonMicrofono() {
   const grabando = estado === 'recording';
 
   // Se crea una sola vez; los manejadores solo leen refs, nunca estado de render.
-  // El lint no distingue que los refs se leen solo dentro de los manejadores del gesto (nunca al
-  // renderizar). Crear el PanResponder en un efecto dejaría el botón sin gesto el primer render o
-  // lo reemplazaría a mitad de una grabación, que es justo lo que este diseño evita.
+  // Falso positivo de react-hooks/refs: las refs se leen dentro de los manejadores del gesto, no al renderizar.
   // eslint-disable-next-line react-hooks/refs
   const [responder] = useState(() => {
     /** Calcula el estado de la zona de cancelación a partir del desplazamiento. */
@@ -146,8 +147,8 @@ export function BotonMicrofono() {
   }, [grabando, escala]);
 
   const sobreZona = grabando && gesto.zonaActiva;
-  const fondo = grabando ? tema.error : tema.primary;
-  const iconoColor = grabando ? tema.onError : tema.onPrimary;
+  const fondo = grabando ? tema.error : puedeControlar ? tema.primary : tema.surfaceContainerHighest;
+  const iconoColor = grabando ? tema.onError : puedeControlar ? tema.onPrimary : tema.onSurfaceVariant;
 
   return (
     <View style={styles.contenedor}>
@@ -156,8 +157,12 @@ export function BotonMicrofono() {
         style={styles.area}
         accessible
         accessibilityRole="button"
-        accessibilityLabel="Micrófono"
-        accessibilityHint="Mantén presionado para hablar. Suelta para terminar. Desliza hacia arriba para cancelar."
+        accessibilityLabel={puedeControlar ? 'Micrófono' : 'Micrófono bloqueado'}
+        accessibilityHint={
+          puedeControlar
+            ? 'Mantén presionado para hablar. Suelta para terminar. Desliza hacia arriba para cancelar.'
+            : 'Tu cuenta no puede dar órdenes por voz. Pide a un administrador que te dé permisos.'
+        }
       >
         <ZonaCancelacion visible={grabando && gesto.zonaVisible} activa={sobreZona} />
 
@@ -185,7 +190,7 @@ export function BotonMicrofono() {
             { backgroundColor: fondo, transform: [{ scale: escala }] },
           ]}
         >
-          <MaterialIcons name={sobreZona ? 'close' : 'mic'} size={28} color={iconoColor} />
+          <MaterialIcons name={sobreZona ? 'close' : puedeControlar ? 'mic' : 'mic-off'} size={28} color={iconoColor} />
         </Animated.View>
       </View>
     </View>

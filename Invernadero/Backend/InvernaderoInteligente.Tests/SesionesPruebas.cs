@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace InvernaderoInteligente.Tests;
 
-/// <summary>Clientes HTTP con sesión de operador (registro + verificación) o de admin (admin inicial).</summary>
+/// <summary>Clientes HTTP con sesión de visitante/operador (registro + verificación) o de admin (admin inicial).</summary>
 public static class SesionesPruebas
 {
     public const string CorreoAdmin = "admin@riegosmart.app";
@@ -25,16 +25,19 @@ public static class SesionesPruebas
         return cliente;
     }
 
-    /// <summary>Usuario nuevo (rol operador) con su token, sobre el cliente que se pase.</summary>
+    /// <summary>Usuario nuevo con rol operador (ve y controla el invernadero), sobre el cliente que se pase.</summary>
     public static async Task<HttpClient> OperadorAsync(ApiPruebas api, HttpClient? cliente = null)
     {
         cliente ??= api.CreateClient();
-        var correo = $"oper-{Guid.NewGuid():N}@x.com";
-        (await cliente.PostAsJsonAsync("/api/Auth/registro", new { nombre = "Oper", email = correo, password = "secreta123" }))
-            .EnsureSuccessStatusCode();
-        var sesion = await (await cliente.PostAsJsonAsync("/api/Auth/verificar",
-            new { email = correo, codigo = api.Correo.Codigos[correo] })).Content.ReadFromJsonAsync<LoginRespuestaDto>();
-        cliente.DefaultRequestHeaders.Authorization = new("Bearer", sesion!.Token);
+        await Sesiones.Iniciar(api, cliente, "operador");
+        return cliente;
+    }
+
+    /// <summary>Usuario nuevo tal como lo deja el registro público: visitante (solo ve).</summary>
+    public static async Task<HttpClient> VisitanteAsync(ApiPruebas api, HttpClient? cliente = null)
+    {
+        cliente ??= api.CreateClient();
+        await Sesiones.Iniciar(api, cliente, "visitante");
         return cliente;
     }
 }

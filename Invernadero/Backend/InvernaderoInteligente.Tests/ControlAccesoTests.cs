@@ -48,12 +48,12 @@ public sealed class ControlAccesoTests(ApiPruebas api) : IClassFixture<ApiPrueba
     }
 
     [Fact]
-    public async Task ConSesion_CualquierRolVeLosDatos()
+    public async Task ConSesion_HastaUnVisitanteVeLosDatos()
     {
-        var operador = await SesionesPruebas.OperadorAsync(api);
+        var visitante = await SesionesPruebas.VisitanteAsync(api);
 
-        Assert.Equal(HttpStatusCode.OK, (await operador.GetAsync("/api/Lecturas?limite=1")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await operador.GetAsync("/api/Riegos?limite=1")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitante.GetAsync("/api/Lecturas?limite=1")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitante.GetAsync("/api/Riegos?limite=1")).StatusCode);
     }
 
     [Fact]
@@ -73,13 +73,15 @@ public sealed class ControlAccesoTests(ApiPruebas api) : IClassFixture<ApiPrueba
     [InlineData("ventilador")]
     [InlineData("modo_auto")]
     [InlineData("ajustes")]
-    public async Task UnOperadorNoPuedeEncenderNiCambiarUmbrales(string accion)
+    [InlineData("detener_riego")]
+    [InlineData("paro_emergencia")]
+    public async Task UnVisitanteNoPuedeMandarComandosDeControl(string accion)
     {
         var hub = new IoTHubFalso();
-        var operador = await SesionesPruebas.OperadorAsync(api, api.WithWebHostBuilder(b =>
+        var visitante = await SesionesPruebas.VisitanteAsync(api, api.WithWebHostBuilder(b =>
             b.ConfigureTestServices(s => s.AddSingleton<IComandosDispositivo>(hub))).CreateClient());
 
-        var resp = await operador.PostAsJsonAsync("/api/Comandos", new { accion });
+        var resp = await visitante.PostAsJsonAsync("/api/Comandos", new { accion });
 
         Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
         Assert.Empty(hub.Acciones); // no llegó a la Raspberry
@@ -89,7 +91,9 @@ public sealed class ControlAccesoTests(ApiPruebas api) : IClassFixture<ApiPrueba
     [InlineData("estado")]
     [InlineData("detener_riego")]
     [InlineData("paro_emergencia")]
-    public async Task CualquierUsuarioPuedeConsultarYApagar(string accion)
+    [InlineData("regar")]
+    [InlineData("ventilador")]
+    public async Task UnOperadorConsultaYControla(string accion)
     {
         var hub = new IoTHubFalso();
         var operador = await SesionesPruebas.OperadorAsync(api, api.WithWebHostBuilder(b =>
@@ -102,19 +106,16 @@ public sealed class ControlAccesoTests(ApiPruebas api) : IClassFixture<ApiPrueba
     }
 
     [Fact]
-    public async Task PorVoz_UnOperadorTampocoPuedeRegar()
+    public async Task PorVoz_UnVisitanteTampocoPuedeRegar()
     {
         var hub = new IoTHubFalso();
-        var operador = await SesionesPruebas.OperadorAsync(api, api.WithWebHostBuilder(b =>
+        var visitante = await SesionesPruebas.VisitanteAsync(api, api.WithWebHostBuilder(b =>
             b.ConfigureTestServices(s => s.AddSingleton<IComandosDispositivo>(hub))).CreateClient());
 
         using var form = new MultipartFormDataContent { { new StringContent("riega la planta"), "transcription" } };
-        var resp = await operador.PostAsync("/api/speech/receive", form);
-        var cuerpo = await resp.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        var resp = await visitante.PostAsync("/api/speech/receive", form);
 
-        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        Assert.False(cuerpo.GetProperty("ejecutado").GetBoolean());
-        Assert.Contains("admin", cuerpo.GetProperty("mensaje").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
         Assert.Empty(hub.Acciones);
     }
 }
