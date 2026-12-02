@@ -46,7 +46,7 @@ interface RespuestaComando {
  * Si la Raspberry no está conectada, la API responde 503 y aquí se lanza el error con el mensaje.
  */
 async function comandoRaspberry(
-  accion: 'regar' | 'detener_riego' | 'ventilador' | 'modo_auto' | 'paro_emergencia' | 'estado' | 'umbral',
+  accion: 'regar' | 'detener_riego' | 'ventilador' | 'lampara' | 'modo_auto' | 'paro_emergencia' | 'estado' | 'umbral',
   extra: Record<string, unknown> = {},
 ): Promise<RespuestaComando> {
   const resultado = await solicitarApi<RespuestaComando>('/api/Comandos', {
@@ -68,7 +68,7 @@ function exigirApi(): void {
 /**
  * Estado real del dispositivo: se le pregunta a la Raspberry con el comando "estado"
  * (app -> API -> IoT Hub) y, aparte, está "en línea" si su última lectura tiene < 2 min.
- * Si la Raspberry no contesta, bomba, ventilador y modo automático quedan en null (desconocido).
+ * Si la Raspberry no contesta, bomba, ventilador, lámpara y modo automático quedan en null (desconocido).
  */
 export async function estadoDispositivo(): Promise<EstadoDispositivo> {
   exigirApi();
@@ -101,6 +101,13 @@ export async function alternarBomba(activa: boolean): Promise<EstadoDispositivo>
 export async function alternarVentilador(activa: boolean | null): Promise<EstadoDispositivo> {
   exigirApi();
   await comandoRaspberry('ventilador', { encender: activa });
+  return estadoDispositivo();
+}
+
+/** true enciende, false apaga, null regresa la lámpara a automático (por luz; apagada si no hay sensor). */
+export async function alternarLampara(activa: boolean | null): Promise<EstadoDispositivo> {
+  exigirApi();
+  await comandoRaspberry('lampara', { encender: activa });
   return estadoDispositivo();
 }
 

@@ -17,6 +17,16 @@ class Lampara:
     def encendida(self):
         return self._rele is not None and self._rele.is_active
 
+    # Automático por luz: prende abajo de LUZ_LAMPARA_ON y apaga arriba de LUZ_LAMPARA_OFF.
+    # Sin lectura de luz (no hay BH1750 o falló) se queda apagada.
+    def actualizar(self, luz):
+        if luz is None:
+            self.apagar()
+        elif not self.encendida and luz <= config.LUZ_LAMPARA_ON:
+            self.encender()
+        elif self.encendida and luz >= config.LUZ_LAMPARA_OFF:
+            self.apagar()
+
     # Enciende la lámpara
     def encender(self):
         if self._rele is not None:

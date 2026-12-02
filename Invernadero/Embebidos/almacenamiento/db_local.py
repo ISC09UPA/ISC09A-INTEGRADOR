@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS lecturas (
     caudal_lmin    REAL    NOT NULL,
     bomba          INTEGER NOT NULL CHECK (bomba IN (0, 1)),
     ventilador     INTEGER NOT NULL CHECK (ventilador IN (0, 1)),
+    lampara        INTEGER CHECK (lampara IN (0, 1)),  -- NULL en filas de antes de la lámpara
     enviado        INTEGER NOT NULL DEFAULT 0 CHECK (enviado IN (0, 1))
 );
 
@@ -68,17 +69,23 @@ class BaseLocal:
         if "humedad_aire" not in columnas:
             with self._conexion:
                 self._conexion.execute("ALTER TABLE lecturas ADD COLUMN humedad_aire REAL")
+        # Bases creadas antes de controlar la lámpara
+        if "lampara" not in columnas:
+            with self._conexion:
+                self._conexion.execute(
+                    "ALTER TABLE lecturas ADD COLUMN lampara INTEGER CHECK (lampara IN (0, 1))")
 
     # Guarda una lectura de sensores
     def guardar_lectura(self, humedad, temperatura, luz, nivel, flotador_vacio, caudal_lmin,
-                        bomba, ventilador, humedad_aire=None):
+                        bomba, ventilador, humedad_aire=None, lampara=None):
         with self._conexion:
             self._conexion.execute(
                 "INSERT INTO lecturas (fecha, humedad, temperatura, humedad_aire, luz, nivel,"
-                " flotador_vacio, caudal_lmin, bomba, ventilador)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " flotador_vacio, caudal_lmin, bomba, ventilador, lampara)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (fecha_actual(), humedad, temperatura, humedad_aire, luz, nivel,
-                 int(flotador_vacio), caudal_lmin, int(bomba), int(ventilador)))
+                 int(flotador_vacio), caudal_lmin, int(bomba), int(ventilador),
+                 None if lampara is None else int(lampara)))
 
     # Guarda un riego terminado
     def guardar_riego(self, inicio, duracion_s, agua_ml, manual, motivo_fin,

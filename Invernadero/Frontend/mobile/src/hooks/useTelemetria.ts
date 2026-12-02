@@ -57,12 +57,13 @@ export function useRegarAhora() {
   });
 }
 
-type TipoActuador = 'bomba' | 'ventilador' | 'modoAuto' | 'emergencia';
+type TipoActuador = 'bomba' | 'ventilador' | 'lampara' | 'modoAuto' | 'emergencia';
 
-/** valor null solo aplica al ventilador: lo regresa a automático. */
+/** valor null solo aplica al ventilador y a la lámpara: los regresa a automático. */
 const ACCIONES: Record<TipoActuador, (valor: boolean | null) => Promise<EstadoDispositivo>> = {
   bomba: (valor) => telemetriaService.alternarBomba(Boolean(valor)),
   ventilador: (valor) => telemetriaService.alternarVentilador(valor),
+  lampara: (valor) => telemetriaService.alternarLampara(valor),
   modoAuto: (valor) => telemetriaService.establecerModoAuto(Boolean(valor)),
   emergencia: () => telemetriaService.paradaEmergencia(),
 };

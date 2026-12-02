@@ -80,6 +80,8 @@ export interface EstadoRaspberry {
   bomba?: boolean;
   ventilador?: boolean;
   lampara?: boolean;
+  /** "auto" = por luz (BH1750), "manual" = la app la prendió/apagó. */
+  lamparaModo?: 'auto' | 'manual';
   riegoAutomatico?: boolean;
   sinAgua?: boolean;
   humedadMinima?: number;
@@ -111,6 +113,7 @@ export function construirEstadoDispositivo(
     bomba,
     ventilador: rpi?.ventilador ?? null,
     leds: rpi?.lampara ?? null,
+    lamparaAuto: rpi?.lamparaModo === undefined ? null : rpi.lamparaModo === 'auto',
     valvulaLlenado: false, // la maqueta no tiene válvula de llenado
     ledIndicador: !online ? 'rojo' : bomba === true ? 'azul' : sinAgua === true ? 'amarillo' : 'verde',
     modoAuto: rpi?.riegoAutomatico ?? null,

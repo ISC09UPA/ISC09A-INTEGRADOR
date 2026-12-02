@@ -9,7 +9,7 @@ namespace InvernaderoInteligente.API.Controllers;
 
 /// <summary>
 /// Comandos por voz: audio -> Azure Speech (fast transcription, es-MX) -> texto ->
-/// comando (regar, detener, ventilador, modo automático, paro de emergencia, estado) ->
+/// comando (regar, detener, ventilador, lámpara, modo automático, paro de emergencia, estado) ->
 /// Raspberry por IoT Hub.
 /// </summary>
 [ApiController]
@@ -102,7 +102,7 @@ public sealed class SpeechController(
         var interpretacion = InterpreteComandosVoz.Interpretar(texto);
         if (interpretacion is null)
             return Ok(new SpeechReceiveResponse("procesado", texto, null, false, false,
-                "No reconocí una orden. Prueba: \"riega la planta\", \"apaga el ventilador\", \"estado\" " +
+                "No reconocí una orden. Prueba: \"riega la planta\", \"apaga el ventilador\", \"prende la luz\", \"estado\" " +
                 "o \"paro de emergencia\".", null));
 
         logger.LogInformation("Voz: \"{Texto}\" -> {Accion}", texto, interpretacion.Comando.Accion);

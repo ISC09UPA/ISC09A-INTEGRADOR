@@ -25,7 +25,7 @@ load_dotenv()
 DISPOSITIVO = "rpi-invernadero-01"
 estado = {"humedadSuelo": 42.0, "temperatura": 24.0, "humedadAire": 60.0, "luz": 800.0,
           "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "ventilador": False,
-          "riegoAutomatico": True, "simulado": True}
+          "lampara": False, "riegoAutomatico": True, "simulado": True}
 
 
 def ahora_utc():
@@ -89,11 +89,14 @@ def main():
         elif solicitud.name == "ventilador":
             estado["ventilador"] = bool(datos.get("encender"))
             respuesta["mensaje"] = f"Ventilador {'encendido' if estado['ventilador'] else 'apagado'}"
+        elif solicitud.name == "lampara":
+            estado["lampara"] = bool(datos.get("encender"))
+            respuesta["mensaje"] = f"Lámpara {'encendida' if estado['lampara'] else 'apagada'}"
         elif solicitud.name == "modo_auto":
             estado["riegoAutomatico"] = bool(datos.get("activo", True))
             respuesta["mensaje"] = "Modo automático actualizado"
         elif solicitud.name == "paro_emergencia":
-            estado.update({"bomba": False, "ventilador": False, "riegoAutomatico": False})
+            estado.update({"bomba": False, "ventilador": False, "lampara": False, "riegoAutomatico": False})
             respuesta["mensaje"] = "Paro de emergencia (simulado)"
         elif solicitud.name == "estado":
             respuesta.update(estado, fechaHora=ahora_utc())

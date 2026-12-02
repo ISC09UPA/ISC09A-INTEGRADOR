@@ -180,6 +180,7 @@ def main():
     # Lo que la app puede consultar o cambiar con comandos
     estado = {}                     # última foto del sistema (comando "estado")
     ventilador_forzado = [None]     # None = automático por temperatura; True/False = la app manda
+    lampara_forzada = [None]        # None = automático por luz (apagada si no hay BH1750); True/False = la app manda
 
     # Atiende un comando de la app; corre en el hilo de la nube, por eso solo cambia banderas
     def atender_comando(nombre, datos):
@@ -198,6 +199,11 @@ def main():
             ventilador_forzado[0] = None if encender is None else bool(encender)
             texto_modo = "automático" if encender is None else ("encendido" if encender else "apagado")
             return 200, {"ok": True, "mensaje": f"Ventilador {texto_modo}"}
+        if nombre == "lampara":
+            encender = datos.get("encender")  # true, false o null (volver a automático por luz)
+            lampara_forzada[0] = None if encender is None else bool(encender)
+            texto_modo = "automática" if encender is None else ("encendida" if encender else "apagada")
+            return 200, {"ok": True, "mensaje": f"Lámpara {texto_modo}"}
         if nombre == "modo_auto":
             control.automatico = bool(datos.get("activo", True))
             return 200, {"ok": True, "mensaje": "Riego automático " +
@@ -206,7 +212,8 @@ def main():
             control.automatico = False
             control.solicitar_detener()
             ventilador_forzado[0] = False
-            return 200, {"ok": True, "mensaje": "Paro de emergencia: bomba y ventilador apagados"}
+            lampara_forzada[0] = False
+            return 200, {"ok": True, "mensaje": "Paro de emergencia: bomba, ventilador y lámpara apagados"}
         if nombre == "umbral":
             try:
                 minima, objetivo = ajustes.cambiar_umbral(datos.get("humedadMinima"))
@@ -255,7 +262,7 @@ def main():
             indicadores.error.value = sensor_temp.error or humedad is None
             indicadores.sin_agua.value = sin_agua
 
-            # Controlar bomba y ventilador
+            # Controlar bomba, ventilador y lámpara
             control.actualizar(humedad, sin_agua)
             if ventilador_forzado[0] is None:
                 ventilador.actualizar(temperatura)
@@ -263,12 +270,19 @@ def main():
                 ventilador.encender()
             elif not ventilador_forzado[0] and ventilador.encendido:
                 ventilador.apagar()
+            if lampara_forzada[0] is None:
+                lampara.actualizar(luz)
+            elif lampara_forzada[0] and not lampara.encendida:
+                lampara.encender()
+            elif not lampara_forzada[0] and lampara.encendida:
+                lampara.apagar()
             estado.update({
                 "fechaHora": fecha_actual(), "humedadSuelo": humedad, "temperatura": temperatura,
                 "humedadAire": sensor_temp.humedad, "luz": luz, "nivelDeposito": nivel,
                 "caudal": caudal, "sinAgua": bool(sin_agua), "bomba": bomba.encendida,
                 "ventilador": ventilador.encendido, "lampara": lampara.encendida,
                 "ventiladorModo": "auto" if ventilador_forzado[0] is None else "manual",
+                "lamparaModo": "auto" if lampara_forzada[0] is None else "manual",
                 "riegoAutomatico": control.automatico, "nubeConectada": nube.conectado,
             })
 
@@ -280,7 +294,8 @@ def main():
                       f" | Caudal {caudal:.2f} L/min"
                       f" | Agua {'SIN AGUA' if sin_agua else 'OK'}"
                       f" | Bomba {'ON' if bomba.encendida else 'off'}"
-                      f" | Vent {'ON' if ventilador.encendido else 'off'}")
+                      f" | Vent {'ON' if ventilador.encendido else 'off'}"
+                      f" | Lamp {'ON' if lampara.encendida else 'off'}")
 
             # Guardar lecturas en la base de datos
             if ahora - ultimo_envio >= config.INTERVALO_LECTURA_S:
@@ -288,7 +303,7 @@ def main():
                 # La columna flotador_vacio guarda "depósito sin agua" (ya no hay flotador en la PCB)
                 db.guardar_lectura(humedad, temperatura, luz, nivel, sin_agua, caudal,
                                    bomba.encendida, ventilador.encendido,
-                                   humedad_aire=sensor_temp.humedad)
+                                   humedad_aire=sensor_temp.humedad, lampara=lampara.encendida)
 
             # Tomar foto de la planta
             if camara and (ultima_foto is None or ahora - ultima_foto >= config.INTERVALO_FOTO_S):

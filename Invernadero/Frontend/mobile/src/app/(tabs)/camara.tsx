@@ -66,6 +66,27 @@ export default function Camara() {
 
   const [modo, setModo] = useState<Modo>('vivo');
   const [ventilando, setVentilando] = useState(false);
+  const [cambiandoLampara, setCambiandoLampara] = useState(false);
+
+  const lampara = dispositivo.data?.leds ?? null;
+  const lamparaAuto = dispositivo.data?.lamparaAuto ?? null;
+
+  /** true/false prende o apaga; null la regresa a automático (por luz). */
+  function controlarLampara(valor: boolean | null) {
+    if (cambiandoLampara) return;
+    hapticoToque();
+    setCambiandoLampara(true);
+    void actuador
+      .mutateAsync({ tipo: 'lampara', valor })
+      .then(() => hapticoExito())
+      .catch((error) =>
+        Alert.alert(
+          'No se pudo controlar la lámpara',
+          error instanceof Error ? error.message : 'Ocurrió un error inesperado.',
+        ),
+      )
+      .finally(() => setCambiandoLampara(false));
+  }
   const [escaneoEnCurso, setEscaneoEnCurso] = useState(false);
   const [resultado, setResultado] = useState<EscaneoPlanta | null>(null);
   const [modalAsignar, setModalAsignar] = useState(false);
@@ -307,6 +328,54 @@ export default function Camara() {
                     variante="secundario"
                     className="flex-1"
                   />
+                </View>
+
+                {/* Lámpara (relé 3): prender/apagar a mano o regresarla a automático por luz */}
+                <View className="flex-row items-center gap-2">
+                  <Boton
+                    texto={
+                      cambiandoLampara
+                        ? 'Cambiando…'
+                        : lampara
+                          ? 'Apagar lámpara'
+                          : 'Encender lámpara'
+                    }
+                    onPress={() => controlarLampara(!lampara)}
+                    deshabilitado={!online || !esAdmin || cambiandoLampara}
+                    variante="secundario"
+                    className="flex-1"
+                  />
+                  <Boton
+                    texto="Lámpara auto"
+                    onPress={() => controlarLampara(null)}
+                    deshabilitado={!online || !esAdmin || cambiandoLampara || lamparaAuto === true}
+                    variante="secundario"
+                    className="flex-1"
+                  />
+                </View>
+
+                {/* Estado real que reportó la Raspberry ("—" si no contestó) */}
+                <View className="flex-row flex-wrap gap-x-3 gap-y-1">
+                  {(
+                    [
+                      ['water-pump', 'Bomba', 'a', dispositivo.data?.bomba ?? null, null],
+                      ['fan', 'Ventilador', 'o', dispositivo.data?.ventilador ?? null, null],
+                      ['lightbulb-outline', 'Lámpara', 'a', lampara, lamparaAuto],
+                    ] as const
+                  ).map(([icono, nombre, genero, encendido, auto]) => (
+                    <View key={nombre} className="flex-row items-center gap-1">
+                      <MaterialCommunityIcons
+                        name={icono}
+                        size={14}
+                        color={encendido ? tema.primary : tema.onSurfaceVariant}
+                      />
+                      <Text className="text-[11px] text-on-surface-variant">
+                        {nombre}:{' '}
+                        {encendido === null ? '—' : `${encendido ? 'encendid' : 'apagad'}${genero}`}
+                        {auto === null ? '' : auto ? ' (auto)' : ' (manual)'}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
 
                 {regar.error && (

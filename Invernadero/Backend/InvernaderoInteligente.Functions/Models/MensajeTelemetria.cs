@@ -35,6 +35,7 @@ public static class TiposLectura
         ["nivel_deposito"] = "%",
         ["caudal"] = "L/min",
         ["flotador_vacio"] = "bool",
+        ["lampara"] = "bool",
     };
 
     public static bool EsConocido(string? tipo)

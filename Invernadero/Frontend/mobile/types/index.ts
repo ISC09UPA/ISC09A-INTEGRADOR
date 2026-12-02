@@ -63,7 +63,10 @@ export interface EstadoDispositivo {
   /** null = desconocido (la Raspberry no contestó el comando "estado"). */
   bomba: boolean | null;
   ventilador: boolean | null;
+  /** Lámpara (relé 3). null = desconocido. */
   leds: boolean | null;
+  /** true = la lámpara va en automático por luz; null = desconocido. */
+  lamparaAuto?: boolean | null;
   valvulaLlenado: boolean;
   ledIndicador: 'verde' | 'rojo' | 'azul' | 'amarillo';
   modoAuto: boolean | null;
