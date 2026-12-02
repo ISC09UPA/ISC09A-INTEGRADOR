@@ -14,6 +14,7 @@ public class InvernaderoDbContext : DbContext
     public DbSet<Alerta> Alertas => Set<Alerta>();
     public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<FotoCamara> FotosCamara => Set<FotoCamara>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +60,12 @@ public class InvernaderoDbContext : DbContext
         {
             e.ToTable("DispositivosPush");
             e.HasIndex(x => x.Token).IsUnique();
+        });
+
+        modelBuilder.Entity<FotoCamara>(e =>
+        {
+            e.ToTable("FotosCamara");
+            e.HasIndex(x => new { x.InvernaderoId, x.FechaHora });
         });
 
         modelBuilder.Entity<Usuario>(e =>

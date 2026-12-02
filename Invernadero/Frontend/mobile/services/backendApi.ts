@@ -18,6 +18,11 @@ export function fijarTokenSesion(token: string | null): void {
   tokenSesion = token;
 }
 
+/** Encabezado de sesión para pedir recursos fuera de solicitarApi (ej. imágenes con expo-image). */
+export function encabezadosSesion(): Record<string, string> {
+  return tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {};
+}
+
 /** Se ejecuta cuando la API responde 401 con un token (sesión vencida o cuenta desactivada). */
 export function siNoAutorizado(fn: () => void): void {
   alNoAutorizado = fn;

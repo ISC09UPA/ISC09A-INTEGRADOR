@@ -36,7 +36,8 @@ public sealed class ApiKeyMiddleware(
     private static bool RequiereApiKey(HttpRequest request) =>
         HttpMethods.IsPost(request.Method) &&
         (request.Path.StartsWithSegments("/api/Lecturas") ||
-         request.Path.StartsWithSegments("/api/Riegos"));
+         request.Path.StartsWithSegments("/api/Riegos") ||
+         request.Path.StartsWithSegments("/api/Fotos"));
 
     private bool EsApiKeyValida(HttpRequest request)
     {

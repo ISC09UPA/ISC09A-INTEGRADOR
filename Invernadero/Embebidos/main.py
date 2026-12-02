@@ -9,6 +9,7 @@ from actuadores.indicadores import Indicadores
 from actuadores.lampara import Lampara
 from actuadores.ventilador import Ventilador
 from almacenamiento.db_local import BaseLocal, fecha_actual
+from comunicacion import subida_fotos
 from comunicacion.iot_hub import EnlaceNube
 from sensores.caudal import Caudalimetro
 from sensores.humedad_suelo import SensorHumedad
@@ -341,6 +342,8 @@ def main():
                     ruta = camara.tomar_foto()
                     db.guardar_foto(ruta)
                     print(f">> Foto guardada: {ruta}")
+                    # La app ve la última foto (si hay TELEMETRIA_API_URL y _KEY en el .env)
+                    subida_fotos.subir_en_segundo_plano(ruta)
                 except Exception as e:
                     print(f"!! No se pudo tomar la foto: {e}")
 

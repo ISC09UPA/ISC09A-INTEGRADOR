@@ -64,5 +64,9 @@ RUTA_DB_LOCAL = os.getenv("RUTA_DB_LOCAL", "riego.db")
 # IOTHUB_DEVICE_CONNECTION_STRING (ver .env.example)
 DISPOSITIVO_ID = "rpi-invernadero-01"
 INVERNADERO_ID = int(os.getenv("INVERNADERO_ID", "1"))
+
+# Subida de fotos a la API (POST /api/Fotos). Vacío = las fotos solo se guardan en la Raspberry.
+TELEMETRIA_API_URL = os.getenv("TELEMETRIA_API_URL", "").strip()
+TELEMETRIA_API_KEY = os.getenv("TELEMETRIA_API_KEY", "").strip()
 ZONA_RIEGO = os.getenv("ZONA_RIEGO", "Zona A")
 INTERVALO_ENVIO_S = 30   # cada cuánto se mandan a la nube las lecturas pendientes
