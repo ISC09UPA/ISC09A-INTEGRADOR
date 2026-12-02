@@ -130,3 +130,21 @@ Content-Type: application/json
     { "fecha": "2026-11-25", "alturaCm": 34.0, "hojas": 44 }
   ]
 }
+
+### Salud (público): solo ok / degradado / error. 200 si la API sirve, 503 si falta algo obligatorio o no hay base de datos
+GET {{host}}/salud
+
+### Iniciar sesión como admin (copia el "token" de la respuesta en @tokenAdmin)
+# @name login
+POST {{host}}/api/Auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@riegosmart.app",
+  "password": "<contraseña del admin>"
+}
+
+### Salud con detalle (solo admin): qué servicios funcionan y qué variables de App Service faltan
+@tokenAdmin = {{login.response.body.token}}
+GET {{host}}/api/Salud
+Authorization: Bearer {{tokenAdmin}}
