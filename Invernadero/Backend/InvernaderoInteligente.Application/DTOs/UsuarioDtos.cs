@@ -19,6 +19,7 @@ public class UsuarioDto
     public string Rol { get; set; } = string.Empty;
     public bool Activo { get; set; }
     public bool RecibirAlertas { get; set; }
+    public bool EmailVerificado { get; set; }
     public DateTime CreadoEn { get; set; }
 }
 
@@ -45,6 +46,37 @@ public class RegistroDto
     [Required(ErrorMessage = "La contraseña es obligatoria."),
      StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres.")]
     public string Password { get; set; } = string.Empty;
+}
+
+/// <summary>Respuesta de /registro y /reenviar-codigo: la cuenta espera el código de 6 dígitos.</summary>
+public class RegistroPendienteDto
+{
+    public string Email { get; set; } = string.Empty;
+    public DateTime CodigoExpiraEn { get; set; }
+
+    /// <summary>Segundos que faltan para poder pedir otro código.</summary>
+    public int ReenviarEnSegundos { get; set; }
+    public string Mensaje { get; set; } = string.Empty;
+}
+
+public class VerificarCorreoDto
+{
+    [Required(ErrorMessage = "El correo es obligatorio."),
+     EmailAddress(ErrorMessage = "El correo no es válido."),
+     MaxLength(120, ErrorMessage = "El correo admite máximo 120 caracteres.")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "El código es obligatorio."),
+     RegularExpression("^[0-9]{6}$", ErrorMessage = "El código son 6 dígitos.")]
+    public string Codigo { get; set; } = string.Empty;
+}
+
+public class ReenviarCodigoDto
+{
+    [Required(ErrorMessage = "El correo es obligatorio."),
+     EmailAddress(ErrorMessage = "El correo no es válido."),
+     MaxLength(120, ErrorMessage = "El correo admite máximo 120 caracteres.")]
+    public string Email { get; set; } = string.Empty;
 }
 
 public class CrearUsuarioDto

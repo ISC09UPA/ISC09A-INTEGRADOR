@@ -1,7 +1,7 @@
 import { Boton } from '@/components/ui/Botones';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Link, Redirect } from 'expo-router';
+import { Link, Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -81,9 +81,13 @@ export default function Registro() {
 
     setCargando(true);
     try {
-      await registrar(nombre, correo, contrasena);
-      // La sesión en el store dispara el <Redirect> hacia (tabs).
+      const pendiente = await registrar(nombre, correo, contrasena);
       hapticoExito();
+      // La cuenta queda pendiente: se entra al escribir el código que llegó al correo
+      router.replace({
+        pathname: '/(auth)/verificar',
+        params: { email: pendiente.email, espera: String(pendiente.reenviarEnSegundos) },
+      });
     } catch (e) {
       hapticoError();
       setErrores({ general: e instanceof Error ? e.message : 'No se pudo crear la cuenta.' });
@@ -108,7 +112,8 @@ export default function Registro() {
               Crear cuenta
             </Text>
             <Text className="text-center text-body-md text-on-surface-variant">
-              Las cuentas nuevas entran como operador. Un administrador puede cambiar tu rol.
+              Te enviaremos un código a tu correo para activar la cuenta. Las cuentas nuevas entran como
+              operador; un administrador puede cambiar tu rol.
             </Text>
           </View>
 

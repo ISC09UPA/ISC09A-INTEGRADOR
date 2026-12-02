@@ -14,7 +14,9 @@ interface EstadoSesion {
   /** Modo del dispositivo simulado: alterna desde Perfil. */
   inicializar: () => Promise<void>;
   iniciarSesion: (email: string, contrasena: string) => Promise<Usuario>;
-  registrar: (nombre: string, email: string, contrasena: string) => Promise<Usuario>;
+  /** Crea la cuenta sin verificar: la sesión se abre después con verificarCorreo. */
+  registrar: (nombre: string, email: string, contrasena: string) => Promise<authService.RegistroPendiente>;
+  verificarCorreo: (email: string, codigo: string) => Promise<Usuario>;
   cerrarSesion: () => Promise<void>;
   fijarUsuario: (usuario: Usuario) => void;
 }
@@ -34,8 +36,10 @@ export const useSesion = create<EstadoSesion>((set) => ({
     return usuario;
   },
 
-  registrar: async (nombre, email, contrasena) => {
-    const usuario = await authService.registrar(nombre, email, contrasena);
+  registrar: (nombre, email, contrasena) => authService.registrar(nombre, email, contrasena),
+
+  verificarCorreo: async (email, codigo) => {
+    const usuario = await authService.verificarCorreo(email, codigo);
     set({ usuario });
     return usuario;
   },

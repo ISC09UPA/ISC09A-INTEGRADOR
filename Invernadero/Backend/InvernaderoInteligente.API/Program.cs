@@ -93,8 +93,17 @@ builder.Services.AddInfrastructure(
 // App settings AcsEmail__ConnectionString y AcsEmail__Remitente; opcionales AcsEmail__Destinatarios (correos extra) y Alertas__*.
 // El correo llega a los usuarios activos con RecibirAlertas = true.
 builder.Services.AddSingleton(builder.Configuration.GetSection("Alertas").Get<AlertaOpciones>() ?? new AlertaOpciones());
-builder.Services.AddSingleton(builder.Configuration.GetSection("AcsEmail").Get<AcsEmailOpciones>() ?? new AcsEmailOpciones());
-builder.Services.AddSingleton<INotificadorCorreo, AcsCorreoNotificador>();
+var acsEmail = builder.Configuration.GetSection("AcsEmail").Get<AcsEmailOpciones>() ?? new AcsEmailOpciones();
+builder.Services.AddSingleton(acsEmail);
+builder.Services.AddSingleton<AcsCorreoNotificador>();
+builder.Services.AddSingleton<INotificadorCorreo>(sp => sp.GetRequiredService<AcsCorreoNotificador>());
+// Código de verificación del registro: por ACS; en desarrollo local sin ACS se escribe en el log
+if (builder.Environment.IsDevelopment() && !new AcsCorreoNotificador(acsEmail).Configurado)
+    builder.Services.AddSingleton<INotificadorCodigoVerificacion, CodigoEnLogNotificador>();
+else
+    builder.Services.AddSingleton<INotificadorCodigoVerificacion>(sp => sp.GetRequiredService<AcsCorreoNotificador>());
+// Borra las cuentas que no verificaron su correo en 24 h (al arrancar y cada hora)
+builder.Services.AddHostedService<LimpiezaCuentasSinVerificarWorker>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("ExpoPush").Get<ExpoPushOpciones>() ?? new ExpoPushOpciones());
 builder.Services.AddHttpClient<INotificadorPush, ExpoPushNotificador>(c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<ColaAlertas>();

@@ -67,6 +67,9 @@ public class InvernaderoDbContext : DbContext
             e.HasIndex(x => x.Email).IsUnique();
             // Default 1 en la base; el sentinel true hace que un false explícito sí se guarde al insertar
             e.Property(x => x.RecibirAlertas).HasDefaultValue(true).HasSentinel(true);
+            // Igual que RecibirAlertas: los usuarios previos quedan verificados; el registro guarda false
+            e.Property(x => x.EmailVerificado).HasDefaultValue(true).HasSentinel(true);
+            e.Property(x => x.IntentosVerificacion).HasDefaultValue(0);
         });
     }
 }

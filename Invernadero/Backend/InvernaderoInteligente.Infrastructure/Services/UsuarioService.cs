@@ -17,7 +17,12 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         var correo = Normalizar(email);
         var usuario = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Email == correo, ct);
         var valida = ContrasenaHasher.Verificar(password, usuario?.PasswordHash ?? HashRelleno);
-        return usuario is { Activo: true } && valida ? ADto(usuario) : null;
+        if (usuario is not { Activo: true } || !valida)
+            return null;
+        // Solo se avisa con la contraseña correcta: así no se revela qué correos están pendientes
+        if (!usuario.EmailVerificado)
+            throw new CorreoNoVerificadoException(usuario.Email);
+        return ADto(usuario);
     }
 
     public async Task<UsuarioDto?> ObtenerAsync(int id, CancellationToken ct = default)
@@ -29,29 +34,19 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
     public async Task<IReadOnlyList<UsuarioDto>> ListarAsync(CancellationToken ct = default) =>
         (await db.Usuarios.AsNoTracking().OrderBy(u => u.Nombre).ToListAsync(ct)).Select(ADto).ToList();
 
-    public Task<UsuarioDto> CrearAsync(CrearUsuarioDto dto, CancellationToken ct = default) =>
-        AgregarAsync(dto.Nombre, dto.Email, dto.Password, dto.Rol,
-            correo => $"Ya existe un usuario con el correo {correo}.", ct);
-
-    public Task<UsuarioDto> RegistrarAsync(RegistroDto dto, CancellationToken ct = default) =>
-        AgregarAsync(dto.Nombre, dto.Email, dto.Password, "operador",
-            _ => "Ese correo ya está registrado. Inicia sesión o usa otro correo.", ct);
-
-    private async Task<UsuarioDto> AgregarAsync(
-        string nombre, string email, string password, string rol, Func<string, string> mensajeDuplicado, CancellationToken ct)
+    public async Task<UsuarioDto> CrearAsync(CrearUsuarioDto dto, CancellationToken ct = default)
     {
-        var correo = Normalizar(email);
+        var correo = Normalizar(dto.Email);
         if (await db.Usuarios.AnyAsync(u => u.Email == correo, ct))
-            throw new RegistroDuplicadoException(mensajeDuplicado(correo));
+            throw new RegistroDuplicadoException($"Ya existe un usuario con el correo {correo}.");
 
+        // Las cuentas que crea un admin no pasan por la verificación de correo
         var usuario = new Usuario
         {
-            Nombre = nombre.Trim(),
+            Nombre = dto.Nombre.Trim(),
             Email = correo,
-            PasswordHash = ContrasenaHasher.Hashear(password),
-            Rol = rol,
-            Activo = true,
-            RecibirAlertas = true
+            PasswordHash = ContrasenaHasher.Hashear(dto.Password),
+            Rol = dto.Rol
         };
         db.Usuarios.Add(usuario);
         try
@@ -60,8 +55,7 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         }
         catch (DbUpdateException ex) when (ErroresBd.EsDuplicado(ex))
         {
-            // Dos altas simultáneas con el mismo correo: el índice único decide
-            throw new RegistroDuplicadoException(mensajeDuplicado(correo));
+            throw new RegistroDuplicadoException($"Ya existe un usuario con el correo {correo}.");
         }
         return ADto(usuario);
     }
@@ -113,7 +107,7 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
 
     public async Task<IReadOnlyList<string>> ObtenerCorreosParaAlertasAsync(CancellationToken ct = default) =>
         await db.Usuarios.AsNoTracking()
-            .Where(u => u.Activo && u.RecibirAlertas)
+            .Where(u => u.Activo && u.EmailVerificado && u.RecibirAlertas)
             .Select(u => u.Email)
             .ToListAsync(ct);
 
@@ -135,9 +129,9 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
     private Task<bool> HayOtroAdminActivoAsync(int excepto, CancellationToken ct) =>
         db.Usuarios.AnyAsync(u => u.Id != excepto && u.Rol == "admin" && u.Activo, ct);
 
-    private static string Normalizar(string email) => email.Trim().ToLowerInvariant();
+    internal static string Normalizar(string email) => email.Trim().ToLowerInvariant();
 
-    private static UsuarioDto ADto(Usuario u) => new()
+    internal static UsuarioDto ADto(Usuario u) => new()
     {
         Id = u.Id,
         Nombre = u.Nombre,
@@ -145,6 +139,7 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         Rol = u.Rol,
         Activo = u.Activo,
         RecibirAlertas = u.RecibirAlertas,
+        EmailVerificado = u.EmailVerificado,
         CreadoEn = DateTime.SpecifyKind(u.CreadoEn, DateTimeKind.Utc)
     };
 }
