@@ -1,9 +1,6 @@
-import { useColorScheme } from 'nativewind';
 import { Boton } from '@/components/ui/Botones';
-import { useSesion } from '../../../store/useSesionStore';
-import { colores } from '@/theme/tokens';
+import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
-import * as ExpoHaptics from 'expo-haptics';
 import { Link, Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -16,8 +13,12 @@ import {
   type TextInputProps,
   View,
 } from 'react-native';
+import { useSesion } from '../../../store/useSesionStore';
+import { hapticoError, hapticoExito } from '../../../utils/haptico';
 
 const EMAIL_REGEXP = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_CONTRASENA = 8;
+const MAX_CONTRASENA = 128;
 
 type Errores = {
   nombre?: string;
@@ -50,8 +51,7 @@ function Campo({ etiqueta, error, colorPlaceholder, ...props }: CampoProps) {
 }
 
 export default function Registro() {
-  const { colorScheme } = useColorScheme();
-  const tema = colorScheme === 'dark' ? colores.oscuro : colores.claro;
+  const tema = useTema();
   const { usuario, registrar } = useSesion();
 
   const [nombre, setNombre] = useState('');
@@ -65,20 +65,27 @@ export default function Registro() {
 
   async function crearCuenta() {
     const nuevos: Errores = {};
-    if (nombre.trim().length < 2) nuevos.nombre = 'Escribe tu nombre.';
-    if (!EMAIL_REGEXP.test(correo.trim())) nuevos.correo = 'Correo inválido.';
-    if (contrasena.length < 6) nuevos.contrasena = 'Mínimo 6 caracteres.';
+    if (!nombre.trim()) nuevos.nombre = 'Escribe tu nombre.';
+    else if (nombre.trim().length > 80) nuevos.nombre = 'El nombre admite máximo 80 caracteres.';
+    if (!EMAIL_REGEXP.test(correo.trim())) nuevos.correo = 'Escribe un correo válido.';
+    if (contrasena.length < MIN_CONTRASENA)
+      nuevos.contrasena = `La contraseña es muy corta: mínimo ${MIN_CONTRASENA} caracteres.`;
+    else if (contrasena.length > MAX_CONTRASENA)
+      nuevos.contrasena = `La contraseña admite máximo ${MAX_CONTRASENA} caracteres.`;
     if (confirmar !== contrasena) nuevos.confirmar = 'Las contraseñas no coinciden.';
     setErrores(nuevos);
-    if (Object.keys(nuevos).length > 0) return;
+    if (Object.keys(nuevos).length > 0) {
+      hapticoError();
+      return;
+    }
 
     setCargando(true);
     try {
       await registrar(nombre, correo, contrasena);
       // La sesión en el store dispara el <Redirect> hacia (tabs).
-      ExpoHaptics.notificationAsync(ExpoHaptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticoExito();
     } catch (e) {
-      ExpoHaptics.notificationAsync(ExpoHaptics.NotificationFeedbackType.Error).catch(() => undefined);
+      hapticoError();
       setErrores({ general: e instanceof Error ? e.message : 'No se pudo crear la cuenta.' });
     } finally {
       setCargando(false);
@@ -112,6 +119,7 @@ export default function Registro() {
               onChangeText={setNombre}
               placeholder="Tu nombre"
               autoComplete="name"
+              maxLength={80}
               error={errores.nombre}
               colorPlaceholder={tema.onSurfaceVariant}
             />
@@ -123,6 +131,7 @@ export default function Registro() {
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
+              maxLength={120}
               error={errores.correo}
               colorPlaceholder={tema.onSurfaceVariant}
             />
@@ -130,8 +139,10 @@ export default function Registro() {
               etiqueta="Contraseña"
               value={contrasena}
               onChangeText={setContrasena}
-              placeholder="Mínimo 6 caracteres"
+              placeholder={`Mínimo ${MIN_CONTRASENA} caracteres`}
               secureTextEntry
+              autoComplete="new-password"
+              maxLength={MAX_CONTRASENA}
               error={errores.contrasena}
               colorPlaceholder={tema.onSurfaceVariant}
             />
@@ -141,6 +152,8 @@ export default function Registro() {
               onChangeText={setConfirmar}
               placeholder="Repite la contraseña"
               secureTextEntry
+              autoComplete="new-password"
+              maxLength={MAX_CONTRASENA}
               error={errores.confirmar}
               colorPlaceholder={tema.onSurfaceVariant}
             />

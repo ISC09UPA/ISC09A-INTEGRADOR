@@ -29,21 +29,40 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
     public async Task<IReadOnlyList<UsuarioDto>> ListarAsync(CancellationToken ct = default) =>
         (await db.Usuarios.AsNoTracking().OrderBy(u => u.Nombre).ToListAsync(ct)).Select(ADto).ToList();
 
-    public async Task<UsuarioDto> CrearAsync(CrearUsuarioDto dto, CancellationToken ct = default)
+    public Task<UsuarioDto> CrearAsync(CrearUsuarioDto dto, CancellationToken ct = default) =>
+        AgregarAsync(dto.Nombre, dto.Email, dto.Password, dto.Rol,
+            correo => $"Ya existe un usuario con el correo {correo}.", ct);
+
+    public Task<UsuarioDto> RegistrarAsync(RegistroDto dto, CancellationToken ct = default) =>
+        AgregarAsync(dto.Nombre, dto.Email, dto.Password, "operador",
+            _ => "Ese correo ya está registrado. Inicia sesión o usa otro correo.", ct);
+
+    private async Task<UsuarioDto> AgregarAsync(
+        string nombre, string email, string password, string rol, Func<string, string> mensajeDuplicado, CancellationToken ct)
     {
-        var correo = Normalizar(dto.Email);
+        var correo = Normalizar(email);
         if (await db.Usuarios.AnyAsync(u => u.Email == correo, ct))
-            throw new RegistroDuplicadoException($"Ya existe un usuario con el correo {correo}.");
+            throw new RegistroDuplicadoException(mensajeDuplicado(correo));
 
         var usuario = new Usuario
         {
-            Nombre = dto.Nombre.Trim(),
+            Nombre = nombre.Trim(),
             Email = correo,
-            PasswordHash = ContrasenaHasher.Hashear(dto.Password),
-            Rol = dto.Rol
+            PasswordHash = ContrasenaHasher.Hashear(password),
+            Rol = rol,
+            Activo = true,
+            RecibirAlertas = true
         };
         db.Usuarios.Add(usuario);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ErroresBd.EsDuplicado(ex))
+        {
+            // Dos altas simultáneas con el mismo correo: el índice único decide
+            throw new RegistroDuplicadoException(mensajeDuplicado(correo));
+        }
         return ADto(usuario);
     }
 

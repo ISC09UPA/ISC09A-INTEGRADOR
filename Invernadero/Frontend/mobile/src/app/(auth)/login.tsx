@@ -2,11 +2,12 @@
 import { Boton } from '@/components/ui/Botones';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Redirect } from 'expo-router';
+import { Link, Redirect } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   Text,
   TextInput,
   View,
@@ -144,9 +145,22 @@ export default function Login() {
             className="mt-2"
           />
 
-          <Text className="text-center text-body-sm text-on-surface-variant">
-            ¿No tienes cuenta? Pídela a un administrador.
-          </Text>
+          <View className="flex-row items-center justify-center">
+            <Text className="text-body-sm text-on-surface-variant">
+              ¿No tienes cuenta?
+            </Text>
+            <Link href="/(auth)/registro" asChild>
+              <Pressable
+                className="min-h-[44px] justify-center px-2"
+                accessibilityRole="link"
+                accessibilityLabel="Crear cuenta"
+              >
+                <Text className="text-label-lg text-primary" style={{ fontWeight: '600' }}>
+                  Crear cuenta
+                </Text>
+              </Pressable>
+            </Link>
+          </View>
         </View>
 
       </View>

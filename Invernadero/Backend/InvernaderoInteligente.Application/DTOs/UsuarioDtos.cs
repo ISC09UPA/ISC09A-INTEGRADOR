@@ -30,6 +30,23 @@ public class LoginRespuestaDto
     public UsuarioDto Usuario { get; set; } = new();
 }
 
+/// <summary>Registro público: el rol NO se acepta del cliente (siempre "operador").</summary>
+public class RegistroDto
+{
+    [Required(ErrorMessage = "El nombre es obligatorio."),
+     MaxLength(80, ErrorMessage = "El nombre admite máximo 80 caracteres.")]
+    public string Nombre { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "El correo es obligatorio."),
+     EmailAddress(ErrorMessage = "El correo no es válido."),
+     MaxLength(120, ErrorMessage = "El correo admite máximo 120 caracteres.")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "La contraseña es obligatoria."),
+     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres.")]
+    public string Password { get; set; } = string.Empty;
+}
+
 public class CrearUsuarioDto
 {
     [Required, MinLength(2), MaxLength(80)]
