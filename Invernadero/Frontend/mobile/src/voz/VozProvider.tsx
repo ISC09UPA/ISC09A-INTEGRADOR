@@ -19,6 +19,8 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 
+import { usePermisos } from '@/hooks/usePermisos';
+import { MENSAJE_SIN_PERMISO } from '../../utils/permisos';
 import { servicioReconocimiento, type SesionReconocimiento } from './reconocimiento';
 import { servicioEnvio, type ResultadoVoz } from './envio';
 import {
@@ -139,6 +141,12 @@ export function VozProvider({ children }: { children: ReactNode }) {
   const temporizadoresRef = useRef<{
     aviso?: ReturnType<typeof setTimeout>;
   }>({});
+  // Solo operador y admin mandan órdenes por voz (la API responde 403 a un visitante)
+  const { puedeControlar } = usePermisos();
+  const puedeControlarRef = useRef(puedeControlar);
+  useEffect(() => {
+    puedeControlarRef.current = puedeControlar;
+  }, [puedeControlar]);
 
   const cambiarEstado = useCallback((nuevo: EstadoVoz) => {
     estadoRef.current = nuevo;
@@ -182,6 +190,10 @@ export function VozProvider({ children }: { children: ReactNode }) {
   const iniciarGrabacion = useCallback((): boolean => {
     const actual = estadoRef.current;
 
+    if (!puedeControlarRef.current) {
+      avisar(`${MENSAJE_SIN_PERMISO} para usar los comandos por voz.`);
+      return false;
+    }
     if (actual === 'review') {
       avisar('Confirma o elimina la grabación actual antes de grabar otra.');
       return false;
@@ -301,6 +313,10 @@ export function VozProvider({ children }: { children: ReactNode }) {
   const confirmarYEnviar = useCallback(async () => {
     const conservada = grabacionRef.current;
     if (estadoRef.current !== 'review' || !conservada || enviandoRef.current) return;
+    if (!puedeControlarRef.current) {
+      avisar(`${MENSAJE_SIN_PERMISO} para usar los comandos por voz.`);
+      return;
+    }
 
     enviandoRef.current = true;
     setEnviando(true);

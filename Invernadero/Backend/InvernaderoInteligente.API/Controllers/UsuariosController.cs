@@ -1,3 +1,4 @@
+using InvernaderoInteligente.API.Seguridad;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -8,7 +9,7 @@ namespace InvernaderoInteligente.API.Controllers;
 /// <summary>Gestión de usuarios: solo admin.</summary>
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "admin")]
+[Authorize(Policy = Politicas.Admin)]
 public class UsuariosController(IUsuarioService usuarios) : ControllerBase
 {
     private int IdSolicitante => int.Parse(User.FindFirst("sub")!.Value);

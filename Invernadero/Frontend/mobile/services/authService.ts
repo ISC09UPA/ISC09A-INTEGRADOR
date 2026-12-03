@@ -2,10 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { Rol, Usuario } from '../types';
+import { normalizarRol } from '../utils/permisos';
 import { BackendApiError, backendApiEnabled, fijarTokenSesion, solicitarApi } from './backendApi';
 
 // Autenticación real: POST /api/Auth/login (o /api/Auth/verificar tras el registro) devuelve un JWT (12 h) que se guarda en SecureStore
-// y viaja en cada petición. El rol (admin/operador) sale del propio token.
+// y viaja en cada petición. El rol (admin/operador/visitante) sale del propio token.
 
 const CLAVE_SESION = 'riegosmart.sesion';
 
@@ -50,7 +51,7 @@ function usuarioDeToken(token: string): Usuario | null {
     id: datos.sub,
     nombre: datos.name,
     email: datos.email,
-    rol: datos.role === 'admin' ? 'admin' : 'operador',
+    rol: normalizarRol(datos.role),
   };
 }
 
@@ -149,7 +150,7 @@ export async function iniciarSesion(email: string, contrasena: string): Promise<
 }
 
 /**
- * Crea la cuenta (siempre como operador) con POST /api/Auth/registro. No inicia sesión:
+ * Crea la cuenta (siempre como visitante: un admin le sube el rol) con POST /api/Auth/registro. No inicia sesión:
  * la API manda un código de 6 dígitos al correo y la sesión se abre con verificarCorreo().
  */
 export async function registrar(nombre: string, email: string, contrasena: string): Promise<RegistroPendiente> {

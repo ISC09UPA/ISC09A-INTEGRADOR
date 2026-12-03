@@ -1,4 +1,5 @@
 import type { Rol, Usuario } from '../types';
+import { normalizarRol } from '../utils/permisos';
 import { solicitarApi } from './backendApi';
 
 // Gestión de usuarios (solo admin): /api/Usuarios. La API responde 403 si el rol no es admin.
@@ -13,7 +14,7 @@ interface UsuarioApi {
 }
 
 function aUsuario(u: UsuarioApi): Usuario {
-  return { id: String(u.id), nombre: u.nombre, email: u.email, rol: u.rol };
+  return { id: String(u.id), nombre: u.nombre, email: u.email, rol: normalizarRol(u.rol) };
 }
 
 export async function listarUsuarios(): Promise<Usuario[]> {

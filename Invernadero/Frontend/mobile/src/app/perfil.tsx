@@ -10,12 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSesion } from '../../store/useSesionStore';
 import { relativo } from '../../utils/formato';
 import { hapticoToque } from '../../utils/haptico';
+import { ETIQUETA_ROL } from '../../utils/permisos';
 import { useTema } from '@/hooks/useTema';
-
-const ETIQUETA_ROL: Record<string, string> = {
-  admin: 'Administrador · control total',
-  operador: 'Operador · lectura y acciones básicas',
-};
 
 export default function Perfil() {
   const tema = useTema();
@@ -81,7 +77,7 @@ export default function Perfil() {
 
           <View className="mt-1 rounded-full bg-primary-container px-3 py-1">
             <Text className="text-label-md font-semibold text-on-primary-container">
-              {ETIQUETA_ROL[usuario?.rol ?? 'operador']}
+              {ETIQUETA_ROL[usuario?.rol ?? 'visitante']}
             </Text>
           </View>
         </View>

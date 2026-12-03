@@ -8,6 +8,7 @@ import {
   useDispositivo,
   useRegarAhora,
 } from '@/hooks/useTelemetria';
+import { usePermisos } from '@/hooks/usePermisos';
 import { useTema } from '@/hooks/useTema';
 import { escaneosService } from '@/services';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
@@ -29,6 +30,7 @@ import { useSesion } from '../../../store/useSesionStore';
 import type { EscaneoPlanta, EstadoSaludEscaneo } from '../../../types';
 import { relativo, urlImagenSegura } from '../../../utils/formato';
 import { hapticoExito, hapticoToque } from '../../../utils/haptico';
+import { MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 
 type Modo = 'vivo' | 'identificar';
 
@@ -60,7 +62,8 @@ export default function Camara() {
   const { usuario } = useSesion();
 
   const online = dispositivo.data?.online ?? false;
-  const esAdmin = usuario?.rol === 'admin';
+  // Operador y admin controlan; el visitante solo ve el estado
+  const { puedeControlar } = usePermisos();
 
   const tema = useTema();
 
@@ -285,7 +288,7 @@ export default function Camara() {
                         .then(() => hapticoExito())
                         .catch(() => undefined)
                     }
-                    deshabilitado={!online || !esAdmin || regar.isPending}
+                    deshabilitado={!online || !puedeControlar || regar.isPending}
                     className="flex-1"
                   />
 
@@ -324,7 +327,7 @@ export default function Camara() {
                         )
                         .finally(() => setVentilando(false));
                     }}
-                    deshabilitado={!online || !esAdmin || ventilando}
+                    deshabilitado={!online || !puedeControlar || ventilando}
                     variante="secundario"
                     className="flex-1"
                   />
@@ -341,14 +344,14 @@ export default function Camara() {
                           : 'Encender lámpara'
                     }
                     onPress={() => controlarLampara(!lampara)}
-                    deshabilitado={!online || !esAdmin || cambiandoLampara}
+                    deshabilitado={!online || !puedeControlar || cambiandoLampara}
                     variante="secundario"
                     className="flex-1"
                   />
                   <Boton
                     texto="Lámpara auto"
                     onPress={() => controlarLampara(null)}
-                    deshabilitado={!online || !esAdmin || cambiandoLampara || lamparaAuto === true}
+                    deshabilitado={!online || !puedeControlar || cambiandoLampara || lamparaAuto === true}
                     variante="secundario"
                     className="flex-1"
                   />
@@ -391,9 +394,9 @@ export default function Camara() {
                   </Text>
                 )}
 
-                {!esAdmin && (
+                {!puedeControlar && (
                   <Text className="text-[11px] text-on-surface-variant">
-                    Solo un administrador puede usar el control manual.
+                    {MENSAJE_SIN_PERMISO} para usar el control manual.
                   </Text>
                 )}
               </Card>
