@@ -5,8 +5,10 @@ import { useTema } from '@/hooks/useTema';
 import { anchoBarra, textoConUnidad } from '../../../utils/valoresSensor';
 
 interface Props {
-  /** % del depósito; undefined si el sensor no ha mandado dato. */
+  /** % del depósito; undefined si el sensor no ha mandado dato (o el dato ya no es actual). */
   nivelDeposito?: number;
+  /** "última hace X" si la lectura del nivel ya no es actual. */
+  notaNivel?: string;
   /** mL del último riego; undefined si no hay riegos o no se midió. */
   ultimoRiegoMl?: number;
   /** Cuándo fue el último riego, ya formateado; undefined si no hay riegos. */
@@ -16,6 +18,7 @@ interface Props {
 /** Fila de dos tarjetas: nivel del depósito y último riego. */
 export function ResumenDeposito({
   nivelDeposito,
+  notaNivel,
   ultimoRiegoMl,
   ultimoRiegoCuando,
 }: Props) {
@@ -42,6 +45,10 @@ export function ResumenDeposito({
         <Text style={[s.valor, { color: tema.onSurface }]}>
           {textoConUnidad(nivelDeposito, '%', 0)}
         </Text>
+
+        {notaNivel && (
+          <Text style={[s.sub, { color: tema.onSurfaceVariant }]}>{notaNivel}</Text>
+        )}
 
         <View
           style={[

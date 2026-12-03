@@ -4,6 +4,8 @@ using InvernaderoInteligente.Infrastructure.DataAccess;
 using InvernaderoInteligente.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using InvernaderoInteligente.Application.DTOs;
 
 namespace InvernaderoInteligente.Infrastructure;
 
@@ -36,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IRegistroService, RegistroService>();
         services.AddScoped<IBitacoraComandos, BitacoraComandosService>();
         services.AddSingleton(TimeProvider.System);
+        services.TryAddSingleton(new LecturasOpciones()); // Program.cs la sustituye con Lecturas__MinutosVigencia
 
         return services;
     }

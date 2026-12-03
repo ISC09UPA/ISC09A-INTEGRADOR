@@ -93,6 +93,8 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMaps").Get<
     ?? new AzureMapsOpciones());
 builder.Services.AddHttpClient<IViverosService, AzureMapsViveros>(c => c.Timeout = TimeSpan.FromSeconds(20));
 
+// Una lectura de más de Lecturas__MinutosVigencia (5) no se muestra como actual ni se usa en el diagnóstico
+builder.Services.AddSingleton(builder.Configuration.GetSection("Lecturas").Get<LecturasOpciones>() ?? new LecturasOpciones());
 builder.Services.AddInfrastructure(
     connectionString ?? "Data Source=invernadero.db",
     usarSqlServer);
