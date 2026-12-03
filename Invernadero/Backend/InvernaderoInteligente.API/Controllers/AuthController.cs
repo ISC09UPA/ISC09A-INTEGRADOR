@@ -76,7 +76,6 @@ public class AuthController(
     [ProducesResponseType(typeof(RecuperacionPendienteDto), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
-    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<RecuperacionPendienteDto>> OlvideContrasena(OlvideContrasenaDto dto, CancellationToken ct) =>
         Accepted(await recuperacion.SolicitarAsync(dto.Email, ct));
 

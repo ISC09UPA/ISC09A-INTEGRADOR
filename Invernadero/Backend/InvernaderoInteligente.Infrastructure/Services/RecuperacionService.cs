@@ -11,7 +11,8 @@ namespace InvernaderoInteligente.Infrastructure.Services;
 
 /// <summary>
 /// "Olvidé mi contraseña": código de 6 dígitos al correo con las mismas reglas que la verificación
-/// (hash PBKDF2, vence en 15 min, 5 intentos, 1 por minuto). No revela si el correo existe.
+/// (hash PBKDF2, vence en 15 min, 5 intentos, 1 por minuto). No revela si el correo existe: responde lo mismo
+/// si no existe, si no está verificada o si falló el envío del correo.
 /// </summary>
 public sealed class RecuperacionService(
     InvernaderoDbContext db,
@@ -56,10 +57,11 @@ public sealed class RecuperacionService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // Se regresa el código anterior (así no hay que esperar el minuto) y se responde igual que si el correo
+            // no existiera: un error distinto revelaría qué cuentas están registradas
             logger.LogError(ex, "No se pudo enviar el código para restablecer la contraseña");
             (usuario.CodigoRecuperacionHash, usuario.CodigoRecuperacionExpira, usuario.IntentosRecuperacion) = anterior;
             await db.SaveChangesAsync(CancellationToken.None);
-            throw new CorreoNoDisponibleException("No se pudo enviar el correo con el código. Inténtalo de nuevo en unos minutos.", ex);
         }
         return respuesta;
     }

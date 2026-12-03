@@ -299,18 +299,22 @@ public sealed class RecuperarContrasenaTests : IDisposable
     }
 
     [Fact]
-    public async Task CorreoCaido_503_YSePuedeReintentarSinEsperar()
+    public async Task CorreoCaido_MismaRespuestaQueSiNoExistiera_YSePuedeReintentarSinEsperar()
     {
         var (_, correo) = await Cuenta();
+        var noExiste = await Olvide($"nadie-{Guid.NewGuid():N}@x.com");
         _api.Correo.Fallar = true;
         try
         {
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Olvide(correo)).StatusCode);
+            var caido = await Olvide(correo);
+            Assert.Equal(HttpStatusCode.Accepted, caido.StatusCode);
+            Assert.Equal(await noExiste.Content.ReadAsStringAsync(), await caido.Content.ReadAsStringAsync());
         }
         finally
         {
             _api.Correo.Fallar = false;
         }
+        Assert.False(_api.Correo.CodigosRecuperacion.ContainsKey(correo));
         var antes = _api.Correo.EnviadosRecuperacion;
         await Olvide(correo);
         Assert.Equal(antes + 1, _api.Correo.EnviadosRecuperacion);
