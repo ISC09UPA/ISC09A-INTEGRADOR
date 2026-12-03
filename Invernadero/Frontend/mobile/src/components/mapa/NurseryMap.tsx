@@ -2,12 +2,13 @@ import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useTema } from '@/hooks/useTema';
-import { urlBaseApi } from '../../../services/backendApi';
+import { tokenSesionActual, urlBaseApi } from '../../../services/backendApi';
 import type { PuntoMapa } from '../../../services/viverosService';
 import type { Vivero } from '../../../types';
 
 // Mapa con Leaflet dentro de un WebView. Las teselas de Azure Maps llegan a través de la API
-// (/api/Viveros/teselas/z/x/y.png), así la llave de Azure Maps nunca va dentro del APK.
+// (/api/Viveros/teselas/z/x/y.png), así la llave de Azure Maps nunca va dentro del APK. La API pide sesión:
+// cada tesela se descarga con fetch + Authorization (un <img> no puede mandar encabezados).
 
 interface Props {
   usuario: PuntoMapa;
@@ -19,8 +20,9 @@ interface Props {
 
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
 
-function html(props: Props, colorPrimario: string): string {
+function html(props: Props, colorPrimario: string, token: string | null): string {
   const datos = JSON.stringify({
+    token,
     usuario: props.usuario,
     viveros: props.viveros.map((v) => ({ id: v.id, nombre: v.nombre, lat: v.latitud, lon: v.longitud, km: v.distanciaKm })),
     seleccionado: props.seleccionado ?? null,
@@ -36,7 +38,23 @@ function html(props: Props, colorPrimario: string): string {
 <script>
 const d = ${datos};
 const mapa = L.map('mapa', { zoomControl: false }).setView([d.usuario.latitud, d.usuario.longitud], 13);
-L.tileLayer(d.teselas, { maxZoom: 19, attribution: '© Microsoft Azure Maps, © TomTom' }).addTo(mapa);
+const CapaConSesion = L.TileLayer.extend({
+  createTile(coords, listo) {
+    const img = document.createElement('img');
+    img.alt = '';
+    fetch(this.getTileUrl(coords), { headers: d.token ? { Authorization: 'Bearer ' + d.token } : {} })
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then((b) => {
+        const url = URL.createObjectURL(b);
+        img.onload = () => { URL.revokeObjectURL(url); listo(null, img); };
+        img.onerror = () => { URL.revokeObjectURL(url); listo(new Error('tesela'), img); };
+        img.src = url;
+      })
+      .catch((e) => listo(e, img));
+    return img;
+  },
+});
+new CapaConSesion(d.teselas, { maxZoom: 19, attribution: '© Microsoft Azure Maps, © TomTom' }).addTo(mapa);
 const yo = L.marker([d.usuario.latitud, d.usuario.longitud], { icon: L.divIcon({ className: '', html: '<div class="yo"></div>', iconSize: [22, 22] }) })
   .addTo(mapa).bindPopup('Tú estás aquí');
 const puntos = [[d.usuario.latitud, d.usuario.longitud]];
@@ -59,7 +77,7 @@ if (d.seleccionado && marcas[d.seleccionado]) {
 export default function NurseryMap(props: Props) {
   const tema = useTema();
   const fuente = useMemo(
-    () => ({ html: html(props, tema.primary), baseUrl: urlBaseApi ?? '' }),
+    () => ({ html: html(props, tema.primary, tokenSesionActual()), baseUrl: urlBaseApi ?? '' }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [props.usuario.latitud, props.usuario.longitud, props.viveros, props.seleccionado, tema.primary],
   );

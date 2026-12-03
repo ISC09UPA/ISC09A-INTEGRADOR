@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
@@ -5,6 +6,7 @@ using InvernaderoInteligente.Application.Interfaces;
 namespace InvernaderoInteligente.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class RiegosController : ControllerBase
 {
@@ -12,8 +14,9 @@ public class RiegosController : ControllerBase
 
     public RiegosController(IRiegoService service) => _service = service;
 
-    /// <summary>Registra un riego (manual o automático por umbral).</summary>
+    /// <summary>Registra un riego (manual o automático por umbral). Solo la Function: sin sesión, con X-Api-Key (ApiKeyMiddleware).</summary>
     [HttpPost]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(RiegoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

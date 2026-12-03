@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ using InvernaderoInteligente.Application.Interfaces;
 namespace InvernaderoInteligente.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class LecturasController : ControllerBase
 {
@@ -14,8 +16,9 @@ public class LecturasController : ControllerBase
 
     public LecturasController(ILecturaService service) => _service = service;
 
-    /// <summary>Registra una nueva lectura de sensor.</summary>
+    /// <summary>Registra una nueva lectura de sensor. Solo la Function: sin sesión, con X-Api-Key (ApiKeyMiddleware).</summary>
     [HttpPost]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(LecturaDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

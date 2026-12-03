@@ -18,6 +18,16 @@ export function fijarTokenSesion(token: string | null): void {
   tokenSesion = token;
 }
 
+/** Token de la sesión actual (lo usa el mapa de viveros para pedir las teselas). */
+export function tokenSesionActual(): string | null {
+  return tokenSesion;
+}
+
+/** Encabezado Authorization de la sesión (vacío si no hay sesión). */
+export function encabezadoSesion(): Record<string, string> {
+  return tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {};
+}
+
 /** Se ejecuta cuando la API responde 401 con un token (sesión vencida o cuenta desactivada). */
 export function siNoAutorizado(fn: () => void): void {
   alNoAutorizado = fn;
@@ -104,7 +114,7 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
       ...init,
       headers: {
         Accept: 'application/json',
-        ...(tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {}),
+        ...encabezadoSesion(),
         ...(init?.body && !esSubida ? { 'Content-Type': 'application/json' } : {}),
         ...init?.headers,
       },
@@ -137,11 +147,15 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
 export async function descargarCsvApi(path: string): Promise<string> {
   const response = await peticion(
     path,
-    { headers: { Accept: 'text/csv' } },
+    { headers: { Accept: 'text/csv', ...encabezadoSesion() } },
     TIMEOUT_CONSULTA_MS,
   );
 
   if (!response.ok) {
+    if (response.status === 401 && tokenSesion) {
+      alNoAutorizado?.();
+      throw new BackendApiError('Tu sesión expiró. Vuelve a iniciar sesión.', 401);
+    }
     throw new BackendApiError(
       `La API no pudo exportar el CSV (HTTP ${response.status}).`,
       response.status,

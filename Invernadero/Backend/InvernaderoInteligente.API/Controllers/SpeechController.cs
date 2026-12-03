@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using InvernaderoInteligente.API.Seguridad;
 using InvernaderoInteligente.API.Servicios;
 using InvernaderoInteligente.Domain.Entities;
@@ -61,6 +62,7 @@ public sealed class SpeechController(
     /// </summary>
     [HttpPost("receive")]
     [Authorize(Policy = Politicas.Operador)]
+    [EnableRateLimiting(LimiteAuth.PoliticaAzure)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]

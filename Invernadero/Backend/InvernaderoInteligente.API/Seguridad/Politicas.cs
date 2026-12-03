@@ -56,6 +56,9 @@ public static class Politicas
                 .RequireRole(Roles.Todos)
                 .Build();
             o.DefaultPolicy = lectura;
+            // Todo endpoint sin [Authorize] ni [AllowAnonymous] también exige sesión: lo público se marca a mano
+            // (ver EndpointsPublicosTests, que falla si aparece un endpoint abierto que no está en la lista)
+            o.FallbackPolicy = lectura;
             o.AddPolicy(Lectura, lectura);
             o.AddPolicy(Operador, p => p.RequireAuthenticatedUser().RequireRole(Roles.Admin, Roles.Operador));
             o.AddPolicy(Admin, p => p.RequireAuthenticatedUser().RequireRole(Roles.Admin));
