@@ -8,7 +8,9 @@ import { buscarFichaEspecie } from './catalogoEspecies';
 // POST /api/Diagnosticos analiza la foto; GET /api/Diagnosticos es el historial (de la app y de la Raspberry).
 
 const INVERNADERO_ID = process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1';
-const LIMITE_HISTORIAL = 50;
+/** En Cámara se ven los 5 más recientes; "Ver todo" pide hasta el máximo de la API. */
+export const LIMITE_HISTORIAL = 5;
+export const LIMITE_HISTORIAL_COMPLETO = 200;
 
 /** Respuesta de /api/Diagnosticos. */
 export interface DiagnosticoApi {
@@ -81,12 +83,29 @@ export async function identificarPlanta(uriImagenLocal: string): Promise<Escaneo
 }
 
 /** Historial de diagnósticos (más recientes primero), de la app y de la Raspberry. */
-export async function listarEscaneos(): Promise<EscaneoPlanta[]> {
+export async function listarEscaneos(limite: number = LIMITE_HISTORIAL): Promise<EscaneoPlanta[]> {
   exigirApi();
   const lista = await solicitarApi<DiagnosticoApi[]>(
-    `/api/Diagnosticos?invernaderoId=${INVERNADERO_ID}&limite=${LIMITE_HISTORIAL}`,
+    `/api/Diagnosticos?invernaderoId=${INVERNADERO_ID}&limite=${limite}`,
   );
   return lista.map((d) => aEscaneo(d));
+}
+
+/** Id numérico de la API a partir del id del escaneo ("diag-7" → 7); null si no viene de la API. */
+export function idDiagnostico(e: Pick<EscaneoPlanta, 'id'>): number | null {
+  const m = /^diag-(\d+)$/.exec(e.id);
+  return m ? Number(m[1]) : null;
+}
+
+/** Un diagnóstico por su id (GET /api/Diagnosticos/{id}); null si no existe. */
+export async function obtenerDiagnostico(id: number): Promise<EscaneoPlanta | null> {
+  exigirApi();
+  try {
+    return aEscaneo(await solicitarApi<DiagnosticoApi>(`/api/Diagnosticos/${id}`));
+  } catch (e) {
+    if (e instanceof BackendApiError && e.status === 404) return null;
+    throw e;
+  }
 }
 
 /** Último diagnóstico real (null si todavía no hay ninguno). */
