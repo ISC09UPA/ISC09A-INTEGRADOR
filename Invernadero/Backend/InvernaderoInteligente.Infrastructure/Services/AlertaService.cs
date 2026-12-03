@@ -29,6 +29,12 @@ public sealed class AlertaOpciones
     /// <summary>Igual para la temperatura (°C): con máximo 32 °C, se normaliza en 31 °C.</summary>
     public double HisteresisC { get; set; } = 1;
 
+    /// <summary>
+    /// Si hubo una lectura de nivel_deposito en estos minutos, el flotador en 0 no cierra "sin agua":
+    /// lo decide el sensor de nivel con su margen (el flotador solo cierra cuando no hay sensor de nivel).
+    /// </summary>
+    public int MinutosSensorNivelReciente { get; set; } = 5;
+
     /// <summary>Lecturas más viejas que esto (respaldo que llega tarde) no generan alertas.</summary>
     public int MinutosLecturaReciente { get; set; } = 10;
 }
@@ -78,7 +84,7 @@ public sealed class AlertaService(
                     await AbrirEpisodioAsync(id, "deposito_vacio", "critica", "Sin agua en el depósito",
                         "El sensor de nivel indica que el depósito está vacío. Rellénalo: la bomba no regará.", null, ct);
                     break;
-                case "flotador_vacio":
+                case "flotador_vacio" when !await HaySensorDeNivelAsync(id, lectura.FechaHora, ct):
                     await CerrarEpisodioAsync(id, "deposito_vacio", ct);
                     break;
                 case "humedad_suelo" when v < opciones.HumedadMinimaPct:
@@ -254,6 +260,15 @@ public sealed class AlertaService(
             // Otra lectura abrió el mismo episodio al mismo tiempo (índice UX_Alertas_Abierta): ya está avisado
             db.ChangeTracker.Clear();
         }
+    }
+
+    /// <summary>¿Llegó una lectura de nivel_deposito de ese invernadero en los últimos minutos (antes de esta lectura)?</summary>
+    private Task<bool> HaySensorDeNivelAsync(int? invernaderoId, DateTime fechaLectura, CancellationToken ct)
+    {
+        var fecha = Utc(fechaLectura);
+        var desde = fecha - TimeSpan.FromMinutes(opciones.MinutosSensorNivelReciente);
+        return db.Lecturas.AnyAsync(l => l.Tipo == "nivel_deposito" && l.InvernaderoId == invernaderoId &&
+                                         l.FechaHora >= desde && l.FechaHora <= fecha, ct);
     }
 
     /// <summary>El valor volvió a la normalidad: el próximo problema será un episodio nuevo (y una alerta nueva).</summary>

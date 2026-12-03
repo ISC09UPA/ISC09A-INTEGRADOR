@@ -93,6 +93,47 @@ public sealed class AlertasEpisodioTests : IDisposable
         Assert.NotNull(Assert.Single(await Alertas("deposito_vacio")).ResueltaEn);
     }
 
+    /// <summary>Guarda la lectura como la Function (POST /api/Lecturas → LecturaService), que también evalúa la alerta.</summary>
+    private async Task LecturaGuardada(string tipo, double valor)
+    {
+        using var scope = _api.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ILecturaService>().CrearAsync(new CrearLecturaDto
+        {
+            SensorId = $"S-{tipo}", Tipo = tipo, Valor = valor, Unidad = "%", InvernaderoId = _id, FechaHora = Ahora
+        });
+        Pasan(1);
+    }
+
+    [Fact]
+    public async Task ConSensorDeNivel_ElFlotadorEnCeroNoCierra_LoDecideElNivelConSuMargen()
+    {
+        await LecturaGuardada("nivel_deposito", 9);
+        await LecturaGuardada("flotador_vacio", 1);
+        await LecturaGuardada("nivel_deposito", 11);
+        await LecturaGuardada("flotador_vacio", 0); // hay nivel reciente: no cierra
+        Assert.Null(Assert.Single(await Alertas("deposito_vacio")).ResueltaEn);
+        await LecturaGuardada("nivel_deposito", 9);
+        await LecturaGuardada("flotador_vacio", 1);
+
+        var alerta = Assert.Single(await Alertas("deposito_vacio"));
+        Assert.Null(alerta.ResueltaEn);
+
+        // Solo el nivel con su margen (15 %) cierra el episodio
+        await LecturaGuardada("nivel_deposito", 15);
+        Assert.NotNull(Assert.Single(await Alertas("deposito_vacio")).ResueltaEn);
+    }
+
+    [Fact]
+    public async Task SinSensorDeNivelReciente_ElFlotadorEnCeroSiCierra()
+    {
+        await LecturaGuardada("nivel_deposito", 9);
+        Pasan(10); // el sensor de nivel dejó de mandar hace más de 5 min
+        await LecturaGuardada("flotador_vacio", 1);
+        await LecturaGuardada("flotador_vacio", 0);
+
+        Assert.NotNull(Assert.Single(await Alertas("deposito_vacio")).ResueltaEn);
+    }
+
     [Theory]
     [InlineData("humedad_suelo", "estres_hidrico", 20, 32, 36)]  // mínimo 30 %, normal desde 35 %
     [InlineData("temperatura", "temperatura_alta", 35, 31.5, 30.5)] // máximo 32 °C, normal desde 31 °C
