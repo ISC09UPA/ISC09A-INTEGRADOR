@@ -25,7 +25,7 @@ load_dotenv()
 DISPOSITIVO = "rpi-invernadero-01"
 estado = {"humedadSuelo": 42.0, "temperatura": 24.0, "humedadAire": 60.0, "luz": 800.0,
           "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "ventilador": False,
-          "lampara": False, "riegoAutomatico": True, "simulado": True}
+          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True}
 
 
 def ahora_utc():
@@ -80,7 +80,9 @@ def main():
         print(f">> comando recibido: {solicitud.name} {solicitud.payload}")
         datos = solicitud.payload or {}
         status, respuesta = 200, {"ok": True}
-        if solicitud.name == "regar":
+        if solicitud.name == "regar" and estado["paroEmergencia"]:
+            status, respuesta = 409, {"ok": False, "mensaje": "Detenido por paro de emergencia; un administrador debe reanudar"}
+        elif solicitud.name == "regar":
             pendientes.append(mensaje_riego("manual", 8))
             estado["humedadSuelo"] = min(90, estado["humedadSuelo"] + 12)
             respuesta["mensaje"] = "Riego manual simulado (8 s)"
@@ -94,9 +96,12 @@ def main():
             respuesta["mensaje"] = f"Lámpara {'encendida' if estado['lampara'] else 'apagada'}"
         elif solicitud.name == "modo_auto":
             estado["riegoAutomatico"] = bool(datos.get("activo", True))
+            if estado["riegoAutomatico"]:
+                estado["paroEmergencia"] = False
             respuesta["mensaje"] = "Modo automático actualizado"
         elif solicitud.name == "paro_emergencia":
-            estado.update({"bomba": False, "ventilador": False, "lampara": False, "riegoAutomatico": False})
+            estado.update({"bomba": False, "ventilador": False, "lampara": False, "riegoAutomatico": False,
+                           "paroEmergencia": True})
             respuesta["mensaje"] = "Paro de emergencia (simulado)"
         elif solicitud.name == "estado":
             respuesta.update(estado, fechaHora=ahora_utc())

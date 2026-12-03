@@ -181,10 +181,15 @@ def main():
     estado = {}                     # última foto del sistema (comando "estado")
     ventilador_forzado = [None]     # None = automático por temperatura; True/False = la app manda
     lampara_forzada = [None]        # None = automático por luz (apagada si no hay BH1750); True/False = la app manda
+    # Paro de emergencia: se queda así hasta que un admin reanuda (modo_auto con activo=true)
+    paro = [False]
+    MENSAJE_PARO = "Detenido por paro de emergencia; un administrador debe reanudar"
 
     # Atiende un comando de la app; corre en el hilo de la nube, por eso solo cambia banderas
     def atender_comando(nombre, datos):
         if nombre == "regar":
+            if paro[0]:
+                return 409, {"ok": False, "mensaje": MENSAJE_PARO}
             if control.regando:
                 return 409, {"ok": False, "mensaje": "Ya hay un riego en curso"}
             if estado.get("sinAgua"):
@@ -206,14 +211,20 @@ def main():
             return 200, {"ok": True, "mensaje": f"Lámpara {texto_modo}"}
         if nombre == "modo_auto":
             control.automatico = bool(datos.get("activo", True))
-            return 200, {"ok": True, "mensaje": "Riego automático " +
-                         ("activado" if control.automatico else "pausado")}
+            reanudado = control.automatico and paro[0]
+            if control.automatico:
+                paro[0] = False  # activar el riego automático es "reanudar" después de un paro
+            return 200, {"ok": True, "paroEmergencia": paro[0], "mensaje":
+                         "Reanudado después del paro de emergencia: riego automático activado" if reanudado
+                         else "Riego automático " + ("activado" if control.automatico else "pausado")}
         if nombre == "paro_emergencia":
+            paro[0] = True
             control.automatico = False
             control.solicitar_detener()
             ventilador_forzado[0] = False
             lampara_forzada[0] = False
-            return 200, {"ok": True, "mensaje": "Paro de emergencia: bomba, ventilador y lámpara apagados"}
+            return 200, {"ok": True, "paroEmergencia": True,
+                         "mensaje": "Paro de emergencia: bomba, ventilador y lámpara apagados"}
         if nombre == "umbral":
             try:
                 minima, objetivo = ajustes.cambiar_umbral(datos.get("humedadMinima"))
@@ -283,7 +294,8 @@ def main():
                 "ventilador": ventilador.encendido, "lampara": lampara.encendida,
                 "ventiladorModo": "auto" if ventilador_forzado[0] is None else "manual",
                 "lamparaModo": "auto" if lampara_forzada[0] is None else "manual",
-                "riegoAutomatico": control.automatico, "nubeConectada": nube.conectado,
+                "riegoAutomatico": control.automatico, "paroEmergencia": paro[0],
+                "nubeConectada": nube.conectado,
             })
 
             # Mostrar lecturas en pantalla

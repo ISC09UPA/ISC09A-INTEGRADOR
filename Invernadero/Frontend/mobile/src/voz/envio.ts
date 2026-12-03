@@ -1,5 +1,5 @@
 import { archivoParaSubir } from '../../services/archivoLocal';
-import { solicitarApi } from '../../services/backendApi';
+import { BackendApiError, solicitarApi } from '../../services/backendApi';
 
 export interface GrabacionParaEnviar {
   /** URI local del archivo de audio (AAC en Android, WAV en iOS). */
@@ -42,10 +42,17 @@ export const envioBackend: ServicioEnvio = {
     const formulario = new FormData();
     formulario.append('audio', audio);
 
-    const respuesta = await solicitarApi<RespuestaSpeech>('/api/speech/receive', {
-      method: 'POST',
-      body: formulario,
-    });
+    let respuesta: RespuestaSpeech;
+    try {
+      respuesta = await solicitarApi<RespuestaSpeech>('/api/speech/receive', {
+        method: 'POST',
+        body: formulario,
+      });
+    } catch (e) {
+      const rechazo = resultadoDeRechazo(e);
+      if (rechazo) return rechazo;
+      throw e;
+    }
 
     if (respuesta.status !== 'procesado') {
       throw new Error('La API devolvió un estado inesperado para la solicitud de voz.');
@@ -53,5 +60,22 @@ export const envioBackend: ServicioEnvio = {
     return respuesta;
   },
 };
+
+/**
+ * La API entendió la orden pero no la mandó a la Raspberry: sin permiso (403), paro de emergencia (409)
+ * o límite de riegos manuales (429). Se muestra como resultado con el motivo, no como error de envío.
+ */
+export function resultadoDeRechazo(e: unknown): ResultadoVoz | null {
+  if (!(e instanceof BackendApiError) || !e.datos) return null;
+  const codigo = e.datos.codigo;
+  if (codigo !== 'sin_permiso' && codigo !== 'paro_emergencia' && codigo !== 'limite_riegos') return null;
+  return {
+    texto: typeof e.datos.texto === 'string' ? e.datos.texto : '',
+    accion: typeof e.datos.accion === 'string' ? e.datos.accion : null,
+    entendido: true,
+    ejecutado: false,
+    mensaje: e.message,
+  };
+}
 
 export const servicioEnvio: ServicioEnvio = envioBackend;

@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IAlertaService, AlertaService>();
         services.AddScoped<IUsuarioService, UsuarioService>();
         services.AddScoped<IRegistroService, RegistroService>();
+        services.AddScoped<IBitacoraComandos, BitacoraComandosService>();
         services.AddSingleton(TimeProvider.System);
 
         return services;

@@ -24,6 +24,9 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             CorreoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Correo no disponible"),
             ServicioIaNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Servicio de IA no disponible"),
             DispositivoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Raspberry no disponible"),
+            ComandoSinPermisoException => (StatusCodes.Status403Forbidden, "Sin permiso"),
+            LimiteRiegosException => (StatusCodes.Status429TooManyRequests, "Límite de riegos manuales"),
+            ParoEmergenciaActivoException => (StatusCodes.Status409Conflict, "Paro de emergencia activo"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
             _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
         };
@@ -36,6 +39,8 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         http.Response.StatusCode = status;
         if (ex is EsperaReenvioException espera)
             http.Response.Headers.RetryAfter = espera.Segundos.ToString();
+        if (ex is LimiteRiegosException limite)
+            http.Response.Headers.RetryAfter = limite.Segundos.ToString();
 
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
@@ -64,6 +69,10 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         {
             problema.Extensions["reenviarEnSegundos"] = espera.Segundos;
         }
+        if (ex is ComandoRechazadoException rechazado)
+            problema.Extensions["codigo"] = rechazado.Codigo;
+        if (ex is LimiteRiegosException limiteRiegos)
+            problema.Extensions["esperaSegundos"] = limiteRiegos.Segundos;
         return problema;
     }
 }

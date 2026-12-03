@@ -148,6 +148,7 @@ export default function LayoutRaiz() {
               <Stack.Screen name="opciones" />
               <Stack.Screen name="perfil" />
               <Stack.Screen name="admin/usuarios" />
+              <Stack.Screen name="admin/bitacora" />
               <Stack.Screen name="vivero-mapa" />
               <Stack.Screen name="mediciones" />
             </Stack.Protected>

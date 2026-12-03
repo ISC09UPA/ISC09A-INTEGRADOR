@@ -20,16 +20,30 @@ Raspberry (Juan) ─MQTT─▶ IoT Hub ─ruta─▶ Service Bus (cola "telemetr
 - `Infrastructure/DataAccess` implementa los DAOs con `InvernaderoDbContext` y Entity Framework Core; los proveedores configurados son SQLite local y SQL Server/Azure SQL.
 - `Infrastructure/Services` aplica las operaciones de aplicación y usa los DAOs para consultar y guardar.
 
-## Roles y permisos (`API/Seguridad/Politicas.cs`)
+## Roles y permisos (`API/Seguridad/Politicas.cs` y `API/Servicios/EjecutorComandos.cs`)
 
 | Rol | Puede |
 |---|---|
 | `visitante` (lo crea el registro público) | Ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar plantas con foto; ver viveros; comando `estado`. |
-| `operador` | Lo de visitante + todos los comandos (`regar`, `detener_riego`, `ventilador`, `lampara`, `modo_auto`, `paro_emergencia`, `umbral`), voz (`POST /api/speech/receive`) y registrar mediciones. |
-| `admin` | Todo + `/api/Usuarios` y `/api/Salud`. |
+| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara` y `paro_emergencia` (botón y voz) y registrar mediciones. |
+| `admin` | Todo + `umbral`, `modo_auto` (incluido reanudar después de un paro), los ajustes del riego, `/api/Usuarios`, `/api/Bitacora` y `/api/Salud`. |
 
-`[Authorize]` sin política exige sesión con uno de los tres roles. Un visitante recibe `403` en cualquier
-comando distinto de `estado` y en voz. Solo un admin cambia roles y nadie puede cambiar el suyo.
+- `[Authorize]` sin política exige sesión con uno de los tres roles. Un comando que no esté en ninguna lista
+  es solo de admin.
+- Botón (`POST /api/Comandos`) y voz (`POST /api/speech/receive`) pasan por las mismas reglas. Lo que el rol
+  no permite responde `403` (`codigo: "sin_permiso"`) y no llega a la Raspberry; por voz la respuesta trae
+  además `texto` y `accion`.
+- **Paro de emergencia:** después de un `paro_emergencia`, un no-admin recibe `409`
+  (`codigo: "paro_emergencia"`, "Detenido por paro de emergencia; un administrador debe reanudar") en `regar`,
+  `ventilador` y `lampara`. Se quita cuando un admin manda `modo_auto` con `activo: true`. La Raspberry
+  también lo guarda (`paroEmergencia` en `estado`) y rechaza `regar` mientras dure.
+- **Límite de riegos manuales:** `Comandos__MaxRiegosManualesPorHora` (6 por defecto), contando botón y voz de
+  todos los usuarios. Al pasarlo: `429` con `Retry-After`, `codigo: "limite_riegos"` y `esperaSegundos`.
+  Los riegos que la Raspberry no ejecutó no cuentan.
+- **Bitácora:** tabla `BitacoraComandos`. Se guarda cada comando (menos `estado`) con usuario, rol, origen
+  (`app`/`voz`), parámetros y resultado: `ok`, `rechazado_rpi`, `sin_permiso`, `limite`, `paro` o
+  `no_disponible`. `GET /api/Bitacora?pagina=1&tamano=50` (máximo 100, filtros `accion` y `resultado`), solo admin.
+- Solo un admin cambia roles y nadie puede cambiar el suyo.
 
 ## Speech (solo desarrollo)
 

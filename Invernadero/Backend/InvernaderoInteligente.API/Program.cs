@@ -78,6 +78,9 @@ builder.Services.AddSingleton<CacheEstadoDispositivo>();
 builder.Services.AddTransient<IComandosDispositivo>(sp => new ComandosConCache(
     sp.GetRequiredService<IoTHubComandos>(),
     sp.GetRequiredService<CacheEstadoDispositivo>()));
+// Permisos por comando, paro de emergencia, límite de riegos manuales (Comandos__MaxRiegosManualesPorHora) y bitácora
+builder.Services.AddSingleton(builder.Configuration.GetSection("Comandos").Get<ComandosOpciones>() ?? new ComandosOpciones());
+builder.Services.AddScoped<EjecutorComandos>();
 
 // Azure Speech (comandos por voz): app settings AzureSpeech__Key y AzureSpeech__Region.
 builder.Services.AddSingleton(builder.Configuration.GetSection("AzureSpeech").Get<AzureSpeechOpciones>()
