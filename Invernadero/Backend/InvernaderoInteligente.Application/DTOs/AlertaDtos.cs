@@ -12,7 +12,11 @@ public class AlertaDto
     public string Mensaje { get; set; } = string.Empty;
     public double? Valor { get; set; }
     public DateTime FechaHora { get; set; }
+    /// <summary>Leída por el usuario de la sesión.</summary>
     public bool Leida { get; set; }
+
+    /// <summary>true mientras el problema sigue (el episodio no ha terminado).</summary>
+    public bool Activa { get; set; }
 }
 
 public class FiltroAlertasDto

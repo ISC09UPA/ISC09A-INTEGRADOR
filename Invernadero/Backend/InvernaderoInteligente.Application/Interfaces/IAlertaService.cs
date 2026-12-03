@@ -12,12 +12,13 @@ public interface IAlertaService
     /// <summary>Avisa de un riego recién guardado (nunca lanza excepción).</summary>
     Task EvaluarRiegoAsync(Riego riego, CancellationToken ct = default);
 
-    /// <summary>Lo llama el timer: alerta si la Raspberry lleva más de 5 min sin mandar datos.</summary>
+    /// <summary>Lo llama el timer: alerta (una por desconexión) si la Raspberry lleva más de 5 min sin mandar datos.</summary>
     Task RevisarSinDatosAsync(CancellationToken ct = default);
 
-    Task<IReadOnlyList<AlertaDto>> ObtenerAsync(FiltroAlertasDto filtro, CancellationToken ct = default);
-    Task<bool> MarcarLeidaAsync(int id, CancellationToken ct = default);
-    Task<int> MarcarTodasLeidasAsync(int? invernaderoId, CancellationToken ct = default);
+    /// <summary>Leida es la del usuario que pregunta (cada quien marca las suyas).</summary>
+    Task<IReadOnlyList<AlertaDto>> ObtenerAsync(FiltroAlertasDto filtro, int usuarioId, CancellationToken ct = default);
+    Task<bool> MarcarLeidaAsync(int id, int usuarioId, CancellationToken ct = default);
+    Task<int> MarcarTodasLeidasAsync(int? invernaderoId, int usuarioId, CancellationToken ct = default);
     Task RegistrarPushTokenAsync(RegistrarPushTokenDto dto, CancellationToken ct = default);
 }
 

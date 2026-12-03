@@ -15,7 +15,7 @@ public class AlertasController(IAlertaService alertas, INotificadorCorreo correo
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<AlertaDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<AlertaDto>>> Get([FromQuery] FiltroAlertasDto filtro, CancellationToken ct) =>
-        Ok(await alertas.ObtenerAsync(filtro, ct));
+        Ok(await alertas.ObtenerAsync(filtro, UsuarioId, ct));
 
     /// <summary>¿El correo está configurado?</summary>
     [AllowAnonymous]
@@ -26,9 +26,12 @@ public class AlertasController(IAlertaService alertas, INotificadorCorreo correo
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> MarcarLeida(int id, CancellationToken ct) =>
-        await alertas.MarcarLeidaAsync(id, ct) ? NoContent() : NotFound();
+        await alertas.MarcarLeidaAsync(id, UsuarioId, ct) ? NoContent() : NotFound();
 
     [HttpPost("leidas")]
     public async Task<ActionResult<object>> MarcarTodasLeidas([FromQuery] int? invernaderoId, CancellationToken ct) =>
-        Ok(new { marcadas = await alertas.MarcarTodasLeidasAsync(invernaderoId, ct) });
+        Ok(new { marcadas = await alertas.MarcarTodasLeidasAsync(invernaderoId, UsuarioId, ct) });
+
+    /// <summary>Las leídas son por usuario: cada quien marca las suyas.</summary>
+    private int UsuarioId => int.Parse(User.FindFirst("sub")!.Value);
 }
