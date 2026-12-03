@@ -218,7 +218,11 @@ public sealed class AlertaService(
         return ids.Count;
     }
 
-    public async Task RegistrarPushTokenAsync(RegistrarPushTokenDto dto, CancellationToken ct = default)
+    public Task DesactivarPushTokenAsync(string token, CancellationToken ct = default) =>
+        db.DispositivosPush.Where(d => d.Token == token)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Activo, false).SetProperty(d => d.ActualizadoEn, Ahora), ct);
+
+    public async Task RegistrarPushTokenAsync(RegistrarPushTokenDto dto, int usuarioId, CancellationToken ct = default)
     {
         var dispositivo = await db.DispositivosPush.FirstOrDefaultAsync(d => d.Token == dto.Token, ct);
         if (dispositivo is null)
@@ -229,7 +233,8 @@ public sealed class AlertaService(
         dispositivo.Plataforma = dto.Plataforma;
         dispositivo.Usuario = dto.Usuario;
         dispositivo.Activo = dto.Activo;
-        dispositivo.ActualizadoEn = DateTime.UtcNow;
+        dispositivo.UsuarioId = usuarioId; // si el teléfono cambia de cuenta, pasa a la nueva
+        dispositivo.ActualizadoEn = Ahora;
         await db.SaveChangesAsync(ct);
     }
 

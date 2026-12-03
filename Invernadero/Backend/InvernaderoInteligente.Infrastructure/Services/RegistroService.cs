@@ -205,4 +205,10 @@ public sealed class CodigoEnLogNotificador(ILogger<CodigoEnLogNotificador> logge
         logger.LogWarning("[DESARROLLO] Código de verificación para {Email}: {Codigo}", email, codigo);
         return Task.CompletedTask;
     }
+
+    public Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
+    {
+        logger.LogWarning("[DESARROLLO] Código para restablecer la contraseña de {Email}: {Codigo}", email, codigo);
+        return Task.CompletedTask;
+    }
 }

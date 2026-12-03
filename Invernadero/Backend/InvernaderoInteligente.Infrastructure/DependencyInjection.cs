@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IAlertaService, AlertaService>();
         services.AddScoped<IUsuarioService, UsuarioService>();
         services.AddScoped<IRegistroService, RegistroService>();
+        services.AddScoped<IRecuperacionService, RecuperacionService>();
         services.AddScoped<IBitacoraComandos, BitacoraComandosService>();
         services.AddSingleton(TimeProvider.System);
         services.TryAddSingleton(new LecturasOpciones()); // Program.cs la sustituye con Lecturas__MinutosVigencia

@@ -87,6 +87,30 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
         return destinatarios.Count;
     }
 
+    public Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
+    {
+        if (!Configurado)
+            throw new InvalidOperationException("Falta AcsEmail__ConnectionString o AcsEmail__Remitente para mandar el código.");
+
+        var minutos = (int)vigencia.TotalMinutes;
+        var saludo = WebUtility.HtmlEncode(nombre);
+        var html = $"""
+            <div style="font-family:Arial,sans-serif;max-width:520px">
+              <h2 style="color:#2e7d32;margin:0 0 8px">Restablece tu contraseña</h2>
+              <p style="font-size:15px;color:#222">Hola {saludo}, este es tu código para poner una contraseña nueva en RiegoSmart IA:</p>
+              <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1b5e20;margin:16px 0">{codigo}</p>
+              <p style="font-size:13px;color:#555">Vence en {minutos} minutos. Si no lo pediste, ignora este correo: tu contraseña no cambia.</p>
+            </div>
+            """;
+        var contenido = new EmailContent($"Tu código para restablecer la contraseña: {codigo}")
+        {
+            Html = html,
+            PlainText = $"Hola {nombre}, tu código para restablecer la contraseña de RiegoSmart IA es {codigo}. " +
+                        $"Vence en {minutos} minutos.\nSi no lo pediste, ignora este correo: tu contraseña no cambia."
+        };
+        return _cliente.Value.SendAsync(WaitUntil.Started, new EmailMessage(opciones.Remitente, email, contenido), ct);
+    }
+
     public async Task EnviarCodigoAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
     {
         if (!Configurado)

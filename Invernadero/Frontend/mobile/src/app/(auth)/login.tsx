@@ -151,6 +151,18 @@ export default function Login() {
             className="mt-2"
           />
 
+          <Link href={{ pathname: '/(auth)/recuperar', params: { email: correo.trim() } }} asChild>
+            <Pressable
+              className="min-h-[44px] items-center justify-center"
+              accessibilityRole="link"
+              accessibilityLabel="Olvidé mi contraseña"
+            >
+              <Text className="text-label-lg text-primary" style={{ fontWeight: '600' }}>
+                ¿Olvidaste tu contraseña?
+              </Text>
+            </Pressable>
+          </Link>
+
           <View className="flex-row items-center justify-center">
             <Text className="text-body-sm text-on-surface-variant">
               ¿No tienes cuenta?

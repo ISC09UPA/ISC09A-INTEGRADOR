@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InvernaderoInteligente.Infrastructure.Services;
 
-public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
+public sealed class UsuarioService(InvernaderoDbContext db, ICacheSesiones? sesiones = null) : IUsuarioService
 {
     // Hash de relleno: si el correo no existe se calcula igual un PBKDF2 (mismo tiempo de respuesta)
     private static readonly string HashRelleno = ContrasenaHasher.Hashear(Guid.NewGuid().ToString());
@@ -77,11 +77,17 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         if (pierdeAdmin && !await HayOtroAdminActivoAsync(id, ct))
             throw new OperacionNoPermitidaException("Debe quedar al menos un admin activo.");
 
+        // Cambiar rol, desactivar o poner otra contraseña invalida las sesiones abiertas de ese usuario
+        var invalidaSesiones = (dto.Rol is not null && dto.Rol != usuario.Rol) ||
+                               (dto.Activo == false && usuario.Activo) ||
+                               dto.Password is not null;
         if (dto.Nombre is not null) usuario.Nombre = dto.Nombre.Trim();
         if (dto.Rol is not null) usuario.Rol = dto.Rol;
         if (dto.Activo is not null) usuario.Activo = dto.Activo.Value;
         if (dto.Password is not null) usuario.PasswordHash = ContrasenaHasher.Hashear(dto.Password);
+        if (invalidaSesiones) usuario.SelloSeguridad = Usuario.NuevoSello();
         await db.SaveChangesAsync(ct);
+        sesiones?.Invalidar(id);
         return ADto(usuario);
     }
 
@@ -97,6 +103,7 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
 
         db.Usuarios.Remove(usuario);
         await db.SaveChangesAsync(ct);
+        sesiones?.Invalidar(id);
         return true;
     }
 
@@ -131,6 +138,22 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task<UsuarioDto> CambiarContrasenaAsync(int id, string actual, string nueva, CancellationToken ct = default)
+    {
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Id == id && u.Activo, ct)
+            ?? throw new ContrasenaIncorrectaException("No se encontró tu cuenta.");
+        if (!ContrasenaHasher.Verificar(actual, usuario.PasswordHash))
+            throw new ContrasenaIncorrectaException("La contraseña actual no es correcta.");
+        if (actual == nueva)
+            throw new ContrasenaIncorrectaException("La contraseña nueva debe ser distinta de la actual.");
+
+        usuario.PasswordHash = ContrasenaHasher.Hashear(nueva);
+        usuario.SelloSeguridad = Usuario.NuevoSello();
+        await db.SaveChangesAsync(ct);
+        sesiones?.Invalidar(id);
+        return ADto(usuario);
+    }
+
     private Task<bool> HayOtroAdminActivoAsync(int excepto, CancellationToken ct) =>
         db.Usuarios.AnyAsync(u => u.Id != excepto && u.Rol == Roles.Admin && u.Activo, ct);
 
@@ -145,6 +168,7 @@ public sealed class UsuarioService(InvernaderoDbContext db) : IUsuarioService
         Activo = u.Activo,
         RecibirAlertas = u.RecibirAlertas,
         EmailVerificado = u.EmailVerificado,
-        CreadoEn = DateTime.SpecifyKind(u.CreadoEn, DateTimeKind.Utc)
+        CreadoEn = DateTime.SpecifyKind(u.CreadoEn, DateTimeKind.Utc),
+        SelloSeguridad = u.SelloSeguridad
     };
 }

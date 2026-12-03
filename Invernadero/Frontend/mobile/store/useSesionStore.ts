@@ -19,6 +19,10 @@ interface EstadoSesion {
   verificarCorreo: (email: string, codigo: string) => Promise<Usuario>;
   cerrarSesion: () => Promise<void>;
   fijarUsuario: (usuario: Usuario) => void;
+  /** Cambia la contraseña (pide la actual) y guarda el token nuevo: las demás sesiones se cierran. */
+  cambiarContrasena: (actual: string, nueva: string) => Promise<void>;
+  /** "Olvidé mi contraseña": código del correo + contraseña nueva; abre la sesión. */
+  restablecerContrasena: (email: string, codigo: string, nueva: string) => Promise<Usuario>;
 }
 
 export const useSesion = create<EstadoSesion>((set) => ({
@@ -28,6 +32,8 @@ export const useSesion = create<EstadoSesion>((set) => ({
   inicializar: async () => {
     const usuario = await authService.usuarioActual();
     set({ usuario, inicializando: false });
+    // La sesión guardada ya no sirve (venció, cambió la contraseña o la cuenta): este teléfono deja de recibir push
+    if (!usuario) void desregistrarPush();
   },
 
   iniciarSesion: async (email, contrasena) => {
@@ -52,10 +58,23 @@ export const useSesion = create<EstadoSesion>((set) => ({
   },
 
   fijarUsuario: (usuario) => set({ usuario }),
+
+  cambiarContrasena: async (actual, nueva) => {
+    const usuario = await authService.cambiarContrasena(actual, nueva);
+    set({ usuario });
+  },
+
+  restablecerContrasena: async (email, codigo, nueva) => {
+    const usuario = await authService.restablecerContrasena(email, codigo, nueva);
+    set({ usuario });
+    return usuario;
+  },
 }));
 
-// Si la API responde 401 (token vencido o cuenta desactivada) se cierra la sesión y la app vuelve al login.
+// Si la API responde 401 (token vencido, cuenta desactivada, otro rol u otra contraseña) se cierra la sesión,
+// el teléfono deja de recibir push y la app vuelve al login.
 siNoAutorizado(() => {
+  void desregistrarPush();
   void authService.cerrarSesion();
   useSesion.setState({ usuario: null });
 });

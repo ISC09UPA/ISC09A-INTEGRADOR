@@ -30,6 +30,14 @@ public class FiltroAlertasDto
     public int Limite { get; set; } = 50;
 }
 
+/// <summary>POST /api/Dispositivos/push-token/baja: sin sesión (la app lo usa cuando la sesión se cierra por 401).</summary>
+public class BajaPushTokenDto
+{
+    [Required, MaxLength(200), RegularExpression(@"^Expo(nent)?PushToken\[.+\]$",
+        ErrorMessage = "El token debe tener el formato ExponentPushToken[...].")]
+    public string Token { get; set; } = string.Empty;
+}
+
 /// <summary>POST /api/Dispositivos/push-token</summary>
 public class RegistrarPushTokenDto
 {
