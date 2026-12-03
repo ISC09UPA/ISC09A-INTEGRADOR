@@ -4,6 +4,10 @@
     <ProjectReference Include="..\InvernaderoInteligente.Domain\InvernaderoInteligente.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Seguridad\contrasenas-comunes.txt" LogicalName="contrasenas-comunes.txt" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

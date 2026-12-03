@@ -60,7 +60,8 @@ public sealed class ExpoPushNotificador(
                     var error = ticket.TryGetProperty("details", out var d) && d.TryGetProperty("error", out var e)
                         ? e.GetString()
                         : null;
-                    logger.LogWarning("Push rechazado para un token: {Error}", error ?? ticket.ToString());
+                    // Solo el código de error: el ticket completo puede traer el token del teléfono
+                    logger.LogWarning("Push rechazado para un teléfono: {Error}", error ?? "desconocido");
                     if (error == "DeviceNotRegistered" && i < lote.Length)
                         invalidos.Add(lote[i]);
                 }

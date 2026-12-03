@@ -74,6 +74,16 @@ async function peticion(
 }
 
 /** Extrae un mensaje legible de una respuesta de error (sin lanzar si el cuerpo no es válido). */
+/** Primer mensaje de un ValidationProblemDetails ({ errors: { Campo: ["mensaje"] } }). */
+export function primerErrorDeValidacion(problema: Record<string, unknown> | null | undefined): string | undefined {
+  const errores = problema?.errors;
+  if (!errores || typeof errores !== 'object') return undefined;
+  for (const mensajes of Object.values(errores as Record<string, unknown>)) {
+    if (Array.isArray(mensajes) && typeof mensajes[0] === 'string') return mensajes[0];
+  }
+  return undefined;
+}
+
 async function detalleDeError(
   response: Response,
 ): Promise<{ detalle: string; datos?: Record<string, unknown> }> {
@@ -85,7 +95,8 @@ async function detalleDeError(
     if (contentType.includes('json')) {
       const problema = (await response.json()) as ({ title?: string; detail?: string } & Record<string, unknown>) | null;
       datos = problema ?? undefined;
-      detalle = problema?.detail ?? problema?.title ?? detalle;
+      // detail (ProblemDetails) o el primer error de validación (p. ej. "Esa contraseña es de las más usadas…")
+      detalle = problema?.detail ?? primerErrorDeValidacion(problema) ?? problema?.title ?? detalle;
     } else {
       const texto = await response.text();
       if (texto.trim()) detalle = texto;
@@ -94,7 +105,8 @@ async function detalleDeError(
     // Cuerpo ilegible: se conserva el mensaje con el código HTTP.
   }
 
-  if (response.status === 403) {
+  // Si la API no explicó el 403 (p. ej. la política de roles), un mensaje genérico; si lo explicó, se respeta
+  if (response.status === 403 && !datos?.detail) {
     detalle = 'Tu rol no tiene permiso para esta acción.';
   }
   return { detalle, datos };

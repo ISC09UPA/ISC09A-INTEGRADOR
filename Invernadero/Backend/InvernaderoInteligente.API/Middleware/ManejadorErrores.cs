@@ -1,3 +1,4 @@
+using InvernaderoInteligente.Application.Seguridad;
 using InvernaderoInteligente.Application.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -35,7 +36,7 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError(ex, "Error no controlado en {Metodo} {Ruta}", http.Request.Method, http.Request.Path);
         else
-            logger.LogInformation("{Titulo} en {Ruta}: {Detalle}", titulo, http.Request.Path, ex.Message);
+            logger.LogInformation("{Titulo} en {Ruta}: {Detalle}", titulo, http.Request.Path, Privacidad.Limpiar(ex.Message));
 
         http.Response.StatusCode = status;
         if (ex is EsperaReenvioException espera)

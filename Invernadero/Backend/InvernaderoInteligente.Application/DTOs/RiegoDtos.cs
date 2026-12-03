@@ -52,7 +52,9 @@ public class FiltroRiegosDto
 {
     [Range(1, int.MaxValue)]
     public int? InvernaderoId { get; set; }
+    [MaxLength(60)]
     public string? Zona { get; set; }
+    [MaxLength(20)]
     public string? Origen { get; set; }
     public DateTime? Desde { get; set; }
     public DateTime? Hasta { get; set; }

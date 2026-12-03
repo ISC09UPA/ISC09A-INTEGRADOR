@@ -6,6 +6,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Transitiva de Microsoft.Data.SqlClient: 9.0.11 tiene CVE-2026-84008 (DoS, alta). Quitar cuando SqlClient la suba. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="Azure.Communication.Email" Version="1.1.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
       <PrivateAssets>all</PrivateAssets>

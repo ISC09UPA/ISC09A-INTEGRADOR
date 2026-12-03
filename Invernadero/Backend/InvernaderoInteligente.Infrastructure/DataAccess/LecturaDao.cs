@@ -72,14 +72,21 @@ public sealed class LecturaDao(InvernaderoDbContext db, TimeProvider tiempo) : I
             .ToListAsync(ct);
     }
 
+    /// <summary>Máximo de filas del CSV (las más recientes).</summary>
+    public const int MaxFilasExportacion = 100_000;
+
     public async Task<IReadOnlyList<LecturaSensor>> ObtenerParaExportacionAsync(
         FiltroExportacionLecturasDto filtro,
         CancellationToken ct = default)
     {
-        return await AplicarFiltros(filtro)
-            .OrderBy(l => l.FechaHora)
-            .ThenBy(l => l.Id)
+        // Tope para que una exportación sin filtros no lea toda la tabla: las más recientes
+        var recientes = await AplicarFiltros(filtro)
+            .OrderByDescending(l => l.FechaHora)
+            .ThenByDescending(l => l.Id)
+            .Take(MaxFilasExportacion)
             .ToListAsync(ct);
+        recientes.Reverse();
+        return recientes;
     }
 
     public Task<LecturaSensor?> ObtenerPorIdAsync(int id, CancellationToken ct = default) =>
