@@ -115,19 +115,21 @@ describe('sin datos de ejemplo en la app', () => {
     expect(conImagenes).toEqual([]);
   });
 
-  it('el simulador, las plantas y los escaneos semilla ya no existen', () => {
-    for (const f of ['src/mocks/simulador.ts', 'services/plantasService.ts', 'src/components/inicio/CarruselCultivos.tsx'])
+  it('el simulador, las semillas y la pantalla Reglas de ejemplo ya no existen', () => {
+    for (const f of [
+      'src/mocks',
+      'services/plantasService.ts',
+      'services/reglasService.ts',
+      'services/bd.ts',
+      'src/app/(tabs)/reglas.tsx',
+      'src/components/reglas',
+      'src/components/inicio/CarruselCultivos.tsx',
+    ])
       expect(fs.existsSync(path.join(raiz, f))).toBe(false);
-    const datos = fs.readFileSync(path.join(raiz, 'src/mocks/datos.ts'), 'utf8');
-    expect(datos).not.toMatch(/PLANTAS_SEMILLA|ESCANEOS_SEMILLA|EVENTOS_SEMILLA|USUARIOS_SEMILLA/);
   });
 
-  it('solo la pantalla Reglas (Modo demostración) usa datos locales de ejemplo', () => {
-    const usanMocks = codigo
-      .filter((f) => /@\/mocks|\/mocks\//.test(fs.readFileSync(f, 'utf8')))
-      .map((f) => path.relative(raiz, f))
-      .sort();
-    expect(usanMocks).toEqual(['services/bd.ts']);
-    expect(fs.readFileSync(path.join(raiz, 'src/app/(tabs)/reglas.tsx'), 'utf8')).toContain('Modo demostración');
+  it('nadie importa datos de ejemplo', () => {
+    const usanMocks = codigo.filter((f) => /@\/mocks|\/mocks\//.test(fs.readFileSync(f, 'utf8')));
+    expect(usanMocks).toEqual([]);
   });
 });
