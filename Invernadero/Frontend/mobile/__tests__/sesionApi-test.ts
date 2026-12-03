@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 
-import { encabezadoSesion, fijarTokenSesion, tokenSesionActual } from '../services/backendApi';
+import { encabezadoSesion, fijarTokenSesion } from '../services/backendApi';
 
 describe('token de la sesión', () => {
   afterEach(() => {
@@ -10,13 +10,11 @@ describe('token de la sesión', () => {
 
   it('sin sesión no manda Authorization', () => {
     expect(encabezadoSesion()).toEqual({});
-    expect(tokenSesionActual()).toBeNull();
   });
 
-  it('con sesión lo manda como Bearer (lo usan el CSV y las teselas del mapa)', () => {
+  it('con sesión lo manda como Bearer (lo usa el CSV)', () => {
     fijarTokenSesion('abc.def.ghi');
     expect(encabezadoSesion()).toEqual({ Authorization: 'Bearer abc.def.ghi' });
-    expect(tokenSesionActual()).toBe('abc.def.ghi');
   });
 
   it('exportar CSV manda el token', async () => {

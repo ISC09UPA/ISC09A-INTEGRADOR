@@ -18,11 +18,6 @@ export function fijarTokenSesion(token: string | null): void {
   tokenSesion = token;
 }
 
-/** Token de la sesión actual (lo usa el mapa de viveros para pedir las teselas). */
-export function tokenSesionActual(): string | null {
-  return tokenSesion;
-}
-
 /** Encabezado Authorization de la sesión (vacío si no hay sesión). */
 export function encabezadoSesion(): Record<string, string> {
   return tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {};
