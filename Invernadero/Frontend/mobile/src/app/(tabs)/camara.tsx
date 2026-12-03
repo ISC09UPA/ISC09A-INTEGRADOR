@@ -3,7 +3,6 @@ import { LiveFeed } from '@/components/LiveFeed';
 import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
 import { Vacio } from '@/components/ui/Estados';
-import { Select } from '@/components/ui/Select';
 import {
   useActuador,
   useDispositivo,
@@ -21,7 +20,6 @@ import { useState } from 'react';
 import {
   Alert,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -35,11 +33,8 @@ import { MENSAJE_PARO, MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 
 type Modo = 'vivo' | 'identificar';
 
-const PLANTA_CONTROL = 'albahaca-1';
-const VOLUMEN_RIEGO_ML = 180;
-
-const IMAGEN_PREDETERMINADA =
-  'https://lh3.googleusercontent.com/aida-public/AB6AXuCEEDiT32I33dn49coYdCDPASJuFq1S9endItkzyLqhs-dM7kQhWH_KtfOPQNxdrCwHioPWip-YmtI6l78XajbwB7qvuvqlt4JyKtgE3oamhfH_V_56lgftT1-D246Z3AYbBVvHUHRHiWl0Ao9Gbt25tMEffj0pLj3C00FsJ-AU5KfiD_zvxKkMrP1SgBonnLjjoGe-unTTUmKIsui69SpWM7TAXPtVcDytwMe7GZhBDFGJPrxQQb_8';
+/** Zona con la que se registra el riego manual (la Raspberry riega una sola maceta). */
+const ZONA_RIEGO = 'principal';
 
 /** Barra de pestañas + lo que sobresale el botón del micrófono + respiro. */
 const ESPACIO_INFERIOR = 140;
@@ -110,11 +105,9 @@ export default function Camara() {
   }
   const [escaneoEnCurso, setEscaneoEnCurso] = useState(false);
   const [resultado, setResultado] = useState<EscaneoPlanta | null>(null);
-  const [modalAsignar, setModalAsignar] = useState(false);
 
-  const imagenResultado =
-    urlImagenSegura(resultado?.imagenUrl) ??
-    urlImagenSegura(IMAGEN_PREDETERMINADA);
+  // Solo la foto que el usuario acaba de tomar; sin foto, el área de captura queda vacía (nada de imágenes de ejemplo)
+  const imagenResultado = urlImagenSegura(resultado?.imagenUrl);
   const imagenIdentificada = resultado
     ? urlImagenSegura(resultado.imagenUrl)
     : undefined;
@@ -313,12 +306,12 @@ export default function Camara() {
 
                 <View className="flex-row gap-2">
                   <Boton
-                    texto={`Regar ${VOLUMEN_RIEGO_ML} mL`}
+                    texto="Regar ahora"
                     onPress={() =>
                       void regar
                         .mutateAsync({
-                          plantaId: PLANTA_CONTROL,
-                          volumenMl: VOLUMEN_RIEGO_ML,
+                          plantaId: ZONA_RIEGO,
+                          volumenMl: 0, // lo mide el caudalímetro y llega después con el riego real
                           operador: usuario?.nombre ?? 'Operador',
                         })
                         .then(() => hapticoExito())
@@ -455,13 +448,7 @@ export default function Camara() {
                     color={tema.primary}
                   />
                   <Text className="text-label-md text-on-surface">
-                    Azure AI Vision v4.2
-                  </Text>
-                </View>
-
-                <View className="rounded-full bg-primary-container px-2 py-0.5">
-                  <Text className="text-label-sm font-semibold text-on-primary-container">
-                    98.4% Precisión
+                    Azure Custom Vision · especie y estado
                   </Text>
                 </View>
               </Card>
@@ -684,24 +671,6 @@ export default function Camara() {
                   {/* Acciones */}
                   <View className="gap-2 pb-1 pt-1">
                     <Pressable
-                      onPress={() => {
-                        hapticoToque();
-                        setModalAsignar(true);
-                      }}
-                      className="min-h-[48px] flex-row items-center justify-center gap-2 rounded-xl bg-primary py-3"
-                      accessibilityRole="button"
-                    >
-                      <MaterialCommunityIcons
-                        name="sprout"
-                        size={20}
-                        color={tema.onPrimary}
-                      />
-                      <Text className="text-label-lg font-semibold text-on-primary">
-                        Asignar a Slot del Invernadero
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
                       onPress={() =>
                         router.push({
                           pathname: '/vivero-mapa',
@@ -734,7 +703,7 @@ export default function Camara() {
                       color={tema.primary}
                     />
                     <Text className="text-title-md text-on-surface">
-                      Historial de Escaneos
+                      Historial de diagnósticos
                     </Text>
                   </View>
                 </View>
@@ -803,7 +772,7 @@ export default function Camara() {
                             numberOfLines={2}
                             style={{ textAlign: 'right' }}
                           >
-                            {s.sectorAsignado ?? 'Sin slot'}
+                            {s.origen === 'raspberry' ? 'Cámara de la Raspberry' : 'Foto del teléfono'}
                           </Text>
                         </View>
                       </Card>
@@ -812,7 +781,7 @@ export default function Camara() {
 
                   {(escaneos.data ?? []).length === 0 && (
                     <Vacio
-                      titulo="Sin escaneos aún"
+                      titulo="Sin diagnósticos aún"
                       descripcion="Toma una foto para identificar tu primera planta."
                     />
                   )}
@@ -848,67 +817,6 @@ export default function Camara() {
         }}
       />
 
-      {/* Modal para asignar a slot */}
-      <Modal
-        visible={modalAsignar}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setModalAsignar(false)}
-      >
-        <View className="flex-1 items-center justify-center bg-black/50 px-6">
-          <View className="w-full max-w-[320px] rounded-2xl bg-surface-container-lowest p-4">
-            <Text className="text-title-md text-on-surface">
-              Asignar a slot
-            </Text>
-
-            <Text className="mt-1 text-body-sm text-on-surface-variant">
-              Elige el sector del invernadero donde plantarás{' '}
-              {resultado?.especie}
-            </Text>
-
-            <View className="mt-3">
-              <Select
-                valor="a1"
-                opciones={[
-                  { valor: 'a1', etiqueta: 'Sector A1 (slot libre)' },
-                  { valor: 'b2', etiqueta: 'Sector B2' },
-                  { valor: 'c1', etiqueta: 'Sector C1' },
-                ]}
-                onChange={(sector) => {
-                  if (resultado) {
-                    void escaneosService
-                      .asignarSector(resultado.id, sector.toUpperCase())
-                      .then(() => {
-                        hapticoExito();
-                        void escaneos.refetch();
-                      })
-                      .catch((error) => {
-                        Alert.alert(
-                          'No se pudo asignar el sector',
-                          error instanceof Error
-                            ? error.message
-                            : 'Ocurrió un error inesperado.',
-                        );
-                      });
-                  }
-
-                  setModalAsignar(false);
-                }}
-              />
-            </View>
-
-            <Pressable
-              onPress={() => setModalAsignar(false)}
-              className="mt-3 min-h-[44px] items-center justify-center rounded-xl bg-surface-container py-2.5"
-              accessibilityRole="button"
-            >
-              <Text className="text-label-lg font-semibold text-on-surface">
-                Ahora no
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }

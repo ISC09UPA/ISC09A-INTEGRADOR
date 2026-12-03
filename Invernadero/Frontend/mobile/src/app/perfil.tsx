@@ -193,14 +193,8 @@ export default function Perfil() {
             </View>
 
             <Text className="pt-1 text-body-sm text-on-surface-variant">
-              Versión demo 1.0 · Expo SDK 58
+              Versión 1.0 · Expo SDK 58 · datos de la API del invernadero
             </Text>
-
-            {__DEV__ && (
-              <Text className="text-[11px] text-on-surface-variant">
-                Datos simulados en la capa services/, lista para sustituir por la API real.
-              </Text>
-            )}
           </View>
         </View>
 
