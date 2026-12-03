@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using System.ComponentModel.DataAnnotations;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
+using InvernaderoInteligente.API.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 
 namespace InvernaderoInteligente.API.Controllers;
@@ -34,16 +35,17 @@ public class ViverosController(IViverosService viveros) : ControllerBase
         CancellationToken ct = default) =>
         Ok(await viveros.BuscarAsync(lat!.Value, lon!.Value, radioKm, especie, ct));
 
-    /// <summary>Tesela PNG del mapa base (la usa el mapa Leaflet de la app, con el token de la sesión).</summary>
-    [HttpGet("teselas/{z:int:range(0,20)}/{x:int:min(0)}/{y:int:min(0)}.png")]
-    [EnableRateLimiting(LimiteAuth.PoliticaTeselas)]
-    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Tesela(int z, int x, int y, CancellationToken ct)
+    /// <summary>
+    /// Token corto (10 min) que el mapa de la app usa para pedir las teselas: el WebView nunca recibe el token de sesión.
+    /// </summary>
+    [HttpGet("teselas/token")]
+    [ProducesResponseType(typeof(TokenTeselasDto), StatusCodes.Status200OK)]
+    public ActionResult<TokenTeselasDto> TokenTeselas([FromServices] TokenTeselas tokens)
     {
-        var limite = 1 << z;
-        if (x >= limite || y >= limite)
-            return NotFound();
-        Response.Headers.CacheControl = "private, max-age=86400"; // pide sesión: no la guardan proxies
-        return File(await viveros.ObtenerTeselaAsync(z, x, y, ct), "image/png");
+        var (token, expira) = tokens.Generar(User.FindFirst("sub")?.Value);
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new TokenTeselasDto(token, expira));
     }
+
+    public sealed record TokenTeselasDto(string Token, DateTime ExpiraEn);
 }

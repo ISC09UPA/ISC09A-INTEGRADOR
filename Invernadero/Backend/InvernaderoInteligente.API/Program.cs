@@ -141,7 +141,14 @@ builder.Services
             RoleClaimType = "role",
             ClockSkew = TimeSpan.FromMinutes(2)
         };
+    })
+    // Token corto de las teselas del mapa (Seguridad/TokenTeselas.cs): otra llave y otra audiencia
+    .AddJwtBearer(TokenTeselas.Esquema, o =>
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = TokenTeselas.Validacion(auth.Llave);
     });
+builder.Services.AddSingleton<TokenTeselas>();
 // Roles visitante / operador / admin: matriz de permisos en Seguridad/Politicas.cs
 builder.Services.AgregarPoliticas();
 
