@@ -1,13 +1,16 @@
-import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useTema } from '@/hooks/useTema';
 import { urlBaseApi } from '../../../services/backendApi';
-import type { PuntoMapa } from '../../../services/viverosService';
+import { obtenerTokenTeselas, type PuntoMapa } from '../../../services/viverosService';
 import type { Vivero } from '../../../types';
+import { htmlMapa, leerMensaje, origenDe, scriptNuevoToken } from './htmlMapa';
 
-// Mapa con Leaflet dentro de un WebView. Las teselas de Azure Maps llegan a través de la API
-// (/api/Viveros/teselas/z/x/y.png), así la llave de Azure Maps nunca va dentro del APK.
+// Mapa con Leaflet (empaquetado en la app) dentro de un WebView. Las teselas de Azure Maps llegan por la API
+// (/api/Viveros/teselas/z/x/y.png) con un token corto que solo sirve para eso: el token de sesión nunca entra
+// al WebView. El token dura 10 min: se renueva cada 8 min o cuando una tesela responde 401.
 
 interface Props {
   usuario: PuntoMapa;
@@ -17,68 +20,86 @@ interface Props {
   onSeleccionar?: (id: string) => void;
 }
 
-const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
-
-function html(props: Props, colorPrimario: string): string {
-  const datos = JSON.stringify({
-    usuario: props.usuario,
-    viveros: props.viveros.map((v) => ({ id: v.id, nombre: v.nombre, lat: v.latitud, lon: v.longitud, km: v.distanciaKm })),
-    seleccionado: props.seleccionado ?? null,
-    teselas: `${urlBaseApi}/api/Viveros/teselas/{z}/{x}/{y}.png`,
-    color: colorPrimario,
-  });
-  return `<!doctype html><html><head>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="${LEAFLET}/leaflet.css">
-<style>html,body,#mapa{height:100%;margin:0}.yo{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 4px #0006}</style>
-</head><body><div id="mapa"></div>
-<script src="${LEAFLET}/leaflet.js"></script>
-<script>
-const d = ${datos};
-const mapa = L.map('mapa', { zoomControl: false }).setView([d.usuario.latitud, d.usuario.longitud], 13);
-L.tileLayer(d.teselas, { maxZoom: 19, attribution: '© Microsoft Azure Maps, © TomTom' }).addTo(mapa);
-const yo = L.marker([d.usuario.latitud, d.usuario.longitud], { icon: L.divIcon({ className: '', html: '<div class="yo"></div>', iconSize: [22, 22] }) })
-  .addTo(mapa).bindPopup('Tú estás aquí');
-const puntos = [[d.usuario.latitud, d.usuario.longitud]];
-const marcas = {};
-for (const v of d.viveros) {
-  const m = L.circleMarker([v.lat, v.lon], { radius: 9, color: '#fff', weight: 2, fillColor: d.color, fillOpacity: 1 })
-    .addTo(mapa).bindPopup('<b>' + v.nombre.replace(/</g, '&lt;') + '</b><br>' + v.km + ' km');
-  m.on('click', () => window.ReactNativeWebView && window.ReactNativeWebView.postMessage(v.id));
-  marcas[v.id] = m;
-  puntos.push([v.lat, v.lon]);
-}
-if (d.seleccionado && marcas[d.seleccionado]) {
-  mapa.setView(marcas[d.seleccionado].getLatLng(), 15); marcas[d.seleccionado].openPopup();
-} else if (puntos.length > 1) {
-  mapa.fitBounds(puntos, { padding: [24, 24], maxZoom: 15 });
-}
-</script></body></html>`;
-}
+const RENOVAR_TOKEN_MS = 8 * 60_000;
 
 export default function NurseryMap(props: Props) {
   const tema = useTema();
+  // WebView<object>: con el genérico por defecto (undefined) los tipos de las props quedan en never
+  const webView = useRef<WebView<object>>(null);
+  const origen = origenDe(urlBaseApi);
+
+  const token = useQuery({
+    queryKey: ['viveros', 'tokenTeselas'],
+    queryFn: obtenerTokenTeselas,
+    enabled: origen !== null,
+    refetchInterval: RENOVAR_TOKEN_MS,
+    gcTime: 0,
+  });
+
+  // El HTML se arma con el primer token; los siguientes se inyectan sin recargar el mapa
+  const [tokenInicial, setTokenInicial] = useState<string | null>(null);
+  const tokenActual = token.data?.token ?? null;
+  if (tokenInicial === null && tokenActual !== null) setTokenInicial(tokenActual);
+
+  useEffect(() => {
+    if (tokenActual && tokenInicial && tokenActual !== tokenInicial)
+      webView.current?.injectJavaScript(scriptNuevoToken(tokenActual));
+  }, [tokenActual, tokenInicial]);
+
   const fuente = useMemo(
-    () => ({ html: html(props, tema.primary), baseUrl: urlBaseApi ?? '' }),
+    () =>
+      origen && tokenInicial
+        ? {
+            html: htmlMapa({
+              usuario: props.usuario,
+              viveros: props.viveros.map((v) => ({ id: v.id, nombre: v.nombre, lat: v.latitud, lon: v.longitud, km: v.distanciaKm })),
+              seleccionado: props.seleccionado ?? null,
+              color: tema.primary,
+              urlApi: origen,
+              tokenTeselas: tokenInicial,
+            }),
+            baseUrl: origen,
+          }
+        : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.usuario.latitud, props.usuario.longitud, props.viveros, props.seleccionado, tema.primary],
+    [origen, tokenInicial, props.usuario.latitud, props.usuario.longitud, props.viveros, props.seleccionado, tema.primary],
   );
 
-  if (!urlBaseApi) {
-    return (
-      <View className="flex-1 items-center justify-center p-4" style={{ backgroundColor: tema.surfaceContainerLow }}>
-        <Text style={{ color: tema.onSurfaceVariant }}>Configura la URL de la API para ver el mapa.</Text>
-      </View>
-    );
+  if (!origen) {
+    return <Aviso texto="Configura la URL de la API para ver el mapa." />;
+  }
+  if (!fuente) {
+    return <Aviso texto={token.isError ? 'No se pudo cargar el mapa. Revisa tu conexión.' : 'Cargando mapa…'} />;
   }
 
   return (
     <WebView
+      ref={webView}
       source={fuente}
-      originWhitelist={['*']}
+      originWhitelist={[origen]}
+      onShouldStartLoadWithRequest={(r) => r.url === 'about:blank' || r.url.toLowerCase().startsWith(origen)}
+      javaScriptCanOpenWindowsAutomatically={false}
+      setSupportMultipleWindows={false}
+      allowFileAccess={false}
+      allowFileAccessFromFileURLs={false}
+      allowUniversalAccessFromFileURLs={false}
+      mixedContentMode="never"
       style={{ flex: 1 }}
-      onMessage={(e) => props.onSeleccionar?.(e.nativeEvent.data)}
+      onMessage={(e) => {
+        const mensaje = leerMensaje(e.nativeEvent.data);
+        if (mensaje?.tipo === 'seleccionar') props.onSeleccionar?.(mensaje.id);
+        else if (mensaje?.tipo === 'renovarToken') void token.refetch();
+      }}
       accessibilityLabel="Mapa de viveros cercanos"
     />
+  );
+}
+
+function Aviso({ texto }: { texto: string }) {
+  const tema = useTema();
+  return (
+    <View className="flex-1 items-center justify-center p-4" style={{ backgroundColor: tema.surfaceContainerLow }}>
+      <Text style={{ color: tema.onSurfaceVariant }}>{texto}</Text>
+    </View>
   );
 }

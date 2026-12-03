@@ -141,12 +141,24 @@ builder.Services
             RoleClaimType = "role",
             ClockSkew = TimeSpan.FromMinutes(2)
         };
+    })
+    // Token corto de las teselas del mapa (Seguridad/TokenTeselas.cs): otra llave y otra audiencia
+    .AddJwtBearer(TokenTeselas.Esquema, o =>
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = TokenTeselas.Validacion(auth.Llave);
     });
+builder.Services.AddSingleton<TokenTeselas>();
 // Roles visitante / operador / admin: matriz de permisos en Seguridad/Politicas.cs
 builder.Services.AgregarPoliticas();
 
-// Límite de intentos en /api/Auth/login y /api/Auth/registro (por IP): RateLimit__AuthPorMinuto (10 por defecto)
-builder.Services.AgregarLimiteAuth(builder.Configuration.GetValue("RateLimit:AuthPorMinuto", 10));
+// Límites: login/registro por IP (RateLimit__AuthPorMinuto, 10); lo que gasta cuota de Azure por usuario y
+// endpoint (RateLimit__AzurePorMinuto, 20: diagnósticos, voz, predicción y viveros); teselas del mapa
+// (RateLimit__TeselasPorMinuto, 300)
+builder.Services.AgregarLimiteAuth(
+    builder.Configuration.GetValue("RateLimit:AuthPorMinuto", 10),
+    builder.Configuration.GetValue("RateLimit:AzurePorMinuto", 20),
+    builder.Configuration.GetValue("RateLimit:TeselasPorMinuto", 300));
 
 var app = builder.Build();
 
@@ -201,13 +213,13 @@ using (var scope = app.Services.CreateScope())
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous(); // solo en desarrollo
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Invernadero API v1"));
 }
 
 // Salud: /salud es público y solo dice ok / degradado / error (sirve para el "Health check" de App Service).
 // /api/Salud da el detalle por servicio y qué variables faltan: solo admin.
-app.MapHealthChecks("/salud");
+app.MapHealthChecks("/salud").AllowAnonymous();
 app.MapHealthChecks("/api/Salud", new HealthCheckOptions { ResponseWriter = RespuestaSalud.EscribirAsync })
     .RequireAuthorization(Politicas.Admin);
 
