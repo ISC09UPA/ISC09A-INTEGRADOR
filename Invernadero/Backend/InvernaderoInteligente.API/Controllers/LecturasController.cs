@@ -42,8 +42,8 @@ public class LecturasController : ControllerBase
     /// La usa la pantalla de inicio de la app en lugar de descargar cientos de lecturas.
     /// </summary>
     [HttpGet("actuales")]
-    [ProducesResponseType(typeof(IEnumerable<LecturaDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<LecturaDto>>> GetActuales(
+    [ProducesResponseType(typeof(IEnumerable<LecturaActualDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<LecturaActualDto>>> GetActuales(
         [FromQuery] FiltroLecturasActualesDto filtro,
         CancellationToken ct)
     {

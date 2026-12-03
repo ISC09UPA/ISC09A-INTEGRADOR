@@ -12,6 +12,8 @@ interface Props {
   valor: string;
   /** Texto a la derecha del valor (p. ej. "Óptimo (45-65%)"). */
   detalle?: string;
+  /** Debajo del valor, p. ej. "última hace 2 días" cuando la lectura ya no es actual. */
+  nota?: string;
   /** Fila de control debajo (FilaAccion). */
   children?: ReactNode;
 }
@@ -24,6 +26,7 @@ export function TarjetaMetrica({
   etiqueta,
   valor,
   detalle,
+  nota,
   children,
 }: Props) {
   const tema = useTema();
@@ -53,6 +56,12 @@ export function TarjetaMetrica({
             <Text style={[s.valor, { color: tema.onSurface }]}>
               {valor}
             </Text>
+
+            {nota && (
+              <Text style={[s.sub, { color: tema.onSurfaceVariant }]}>
+                {nota}
+              </Text>
+            )}
           </View>
         </View>
 

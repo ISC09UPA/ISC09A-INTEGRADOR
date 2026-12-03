@@ -36,6 +36,30 @@ public class LecturaDto
     public DateTime FechaHora { get; set; }
 }
 
+/// <summary>
+/// GET /api/Lecturas/actuales: la última lectura de cada tipo con su antigüedad. Si tiene más de
+/// Lecturas__MinutosVigencia (5 por defecto), Vigente = false y la app muestra "—" con "última hace X".
+/// </summary>
+public class LecturaActualDto : LecturaDto
+{
+    /// <summary>Segundos desde que se tomó la lectura (según el reloj del servidor).</summary>
+    public int AntiguedadSegundos { get; set; }
+
+    /// <summary>false si es más vieja que la vigencia: no debe mostrarse como valor actual.</summary>
+    public bool Vigente { get; set; }
+
+    /// <summary>Minutos de vigencia que usó el servidor (para que la app use el mismo criterio).</summary>
+    public int MinutosVigencia { get; set; }
+}
+
+/// <summary>App setting Lecturas__MinutosVigencia: una lectura más vieja no cuenta como "actual".</summary>
+public class LecturasOpciones
+{
+    public int MinutosVigencia { get; set; } = 5;
+
+    public TimeSpan Vigencia => TimeSpan.FromMinutes(Math.Max(1, MinutosVigencia));
+}
+
 /// <summary>Filtros opcionales del GET.</summary>
 public class FiltroExportacionLecturasDto
 {

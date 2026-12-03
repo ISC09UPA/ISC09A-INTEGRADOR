@@ -15,7 +15,9 @@ namespace InvernaderoInteligente.Infrastructure.Services;
 public sealed class DiagnosticoService(
     IClasificadorImagenes clasificador,
     IDiagnosticoDao dao,
-    ILecturaDao lecturas) : IDiagnosticoService
+    ILecturaDao lecturas,
+    TimeProvider tiempo,
+    LecturasOpciones opciones) : IDiagnosticoService
 {
     /// <summary>Mismo valor que HUMEDAD_MINIMA en Embebidos/config.py.</summary>
     public const double HumedadMinima = 35;
@@ -34,14 +36,19 @@ public sealed class DiagnosticoService(
 
         var especie = await clasificador.ClasificarEspecieAsync(imagen, ct);
         var estado = await clasificador.ClasificarEstadoAsync(imagen, ct);
-        var humedad = (await lecturas.ObtenerUltimaAsync("humedad_suelo", dto.InvernaderoId, ct))?.Valor;
+        var ahora = tiempo.GetUtcNow().UtcDateTime;
+        // Solo humedad reciente (Lecturas__MinutosVigencia): una de hace días no dice nada de la planta hoy
+        var ultima = await lecturas.ObtenerUltimaAsync("humedad_suelo", dto.InvernaderoId, ct);
+        var humedad = ultima is not null && ahora - DateTime.SpecifyKind(ultima.FechaHora, DateTimeKind.Utc) <= opciones.Vigencia
+            ? ultima.Valor
+            : (double?)null;
 
         var (nivel, recomendacion) = Fusionar(estado, humedad);
 
         var diagnostico = new Diagnostico
         {
             InvernaderoId = dto.InvernaderoId,
-            FechaHora = DateTime.UtcNow,
+            FechaHora = ahora,
             Especie = especie?.Etiqueta,
             ProbabilidadEspecie = especie?.Probabilidad,
             Estado = estado?.Etiqueta,

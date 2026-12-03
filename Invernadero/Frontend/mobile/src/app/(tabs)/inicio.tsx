@@ -49,7 +49,7 @@ import {
   formatearFecha,
   formatearHora,
 } from '../../../utils/formatoFechaHora';
-import { textoConUnidad } from '../../../utils/valoresSensor';
+import { textoConUnidad, ultimaHace } from '../../../utils/valoresSensor';
 
 // La Raspberry manda lecturas a la nube cada 30 s (Embebidos/config.py: INTERVALO_ENVIO_S);
 // preguntar más seguido solo gasta datos y batería.
@@ -144,6 +144,10 @@ export default function Inicio() {
     ' lx',
     0,
   );
+
+  // Lectura de más de 5 min: el valor queda "—" y debajo "última hace X"
+  const notaVieja = (campo: keyof NonNullable<NonNullable<typeof lecturas>['viejas']>) =>
+    backendApiEnabled ? ultimaHace(lecturas?.viejas?.[campo]) : undefined;
 
   const nivelDeposito = backendApiEnabled
     ? lecturas?.nivelDeposito
@@ -253,6 +257,7 @@ export default function Inicio() {
           fondoIcono={tema.secondaryContainer}
           etiqueta="Humedad Sustrato"
           valor={valorHumedad}
+          nota={notaVieja('humedadSuelo')}
           detalle={`Óptimo (${planta.humedadOptima[0]}-${planta.humedadOptima[1]}%)`}
         >
           {backendApiEnabled ? (
@@ -303,6 +308,7 @@ export default function Inicio() {
           fondoIcono={tema.tertiaryContainer}
           etiqueta="Temperatura Ambiente"
           valor={valorTemperatura}
+          nota={notaVieja('temperatura')}
         >
           {!backendApiEnabled && (
             <FilaAccion
@@ -324,6 +330,7 @@ export default function Inicio() {
           fondoIcono={tema.primaryContainer}
           etiqueta="Radiación Lumínica"
           valor={valorLuz}
+          nota={notaVieja('luz')}
         >
           {!backendApiEnabled && (
             <FilaAccion
@@ -341,6 +348,7 @@ export default function Inicio() {
 
         <ResumenDeposito
           nivelDeposito={nivelDeposito}
+          notaNivel={notaVieja('nivelDeposito')}
           ultimoRiegoMl={ultimoRiegoMl}
           ultimoRiegoCuando={ultimoRiegoCuando}
         />

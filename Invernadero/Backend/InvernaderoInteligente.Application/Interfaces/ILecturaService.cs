@@ -8,6 +8,6 @@ public interface ILecturaService
     Task<IReadOnlyList<LecturaDto>> ObtenerAsync(FiltroLecturasDto filtro, CancellationToken ct = default);
     Task<IReadOnlyList<LecturaDto>> ObtenerParaExportacionAsync(FiltroExportacionLecturasDto filtro, CancellationToken ct = default);
     Task<LecturaDto?> ObtenerPorIdAsync(int id, CancellationToken ct = default);
-    Task<IReadOnlyList<LecturaDto>> ObtenerActualesAsync(FiltroLecturasActualesDto filtro, CancellationToken ct = default);
+    Task<IReadOnlyList<LecturaActualDto>> ObtenerActualesAsync(FiltroLecturasActualesDto filtro, CancellationToken ct = default);
     Task<IReadOnlyList<ResumenDiarioDto>> ObtenerResumenDiarioAsync(FiltroResumenDiarioDto filtro, CancellationToken ct = default);
 }
