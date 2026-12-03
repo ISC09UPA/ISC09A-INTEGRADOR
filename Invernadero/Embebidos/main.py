@@ -233,9 +233,24 @@ def main():
             print(f">> Umbral cambiado desde la app: riega abajo de {minima:.0f} % hasta {objetivo:.0f} %")
             return 200, {"ok": True, "humedadMinima": minima, "humedadObjetivo": objetivo,
                          "mensaje": f"Riego automático abajo de {minima:.0f} % (hasta {objetivo:.0f} %)"}
+        if nombre == "ventilador_umbral":
+            try:
+                on, off = ajustes.cambiar_ventilador(datos.get("encenderC"), datos.get("apagarC"))
+            except (TypeError, ValueError) as e:
+                return 400, {"ok": False, "mensaje": f"Ajuste del ventilador inválido: {e}"}
+            print(f">> Ventilador desde la app: enciende a {on:g} °C y apaga a {off:g} °C")
+            return 200, {"ok": True, "ventiladorEncenderC": on, "ventiladorApagarC": off,
+                         "mensaje": f"Ventilador automático: enciende a {on:g} °C y apaga a {off:g} °C"}
+        if nombre == "lampara_umbral":
+            try:
+                on, off = ajustes.cambiar_lampara(datos.get("encenderLux"), datos.get("apagarLux"))
+            except (TypeError, ValueError) as e:
+                return 400, {"ok": False, "mensaje": f"Ajuste de la lámpara inválido: {e}"}
+            print(f">> Lámpara desde la app: enciende abajo de {on:g} lx y apaga arriba de {off:g} lx")
+            return 200, {"ok": True, "lamparaEncenderLux": on, "lamparaApagarLux": off,
+                         "mensaje": f"Lámpara automática: enciende abajo de {on:g} lx y apaga arriba de {off:g} lx"}
         if nombre == "estado":
-            return 200, {"ok": True, **estado, "humedadMinima": config.HUMEDAD_MINIMA,
-                         "humedadObjetivo": config.HUMEDAD_OBJETIVO}
+            return 200, {"ok": True, **estado, **ajustes.resumen()}
         return 404, {"ok": False, "mensaje": f"Comando desconocido: {nombre}"}
 
     nube = EnlaceNube(atender_comando)

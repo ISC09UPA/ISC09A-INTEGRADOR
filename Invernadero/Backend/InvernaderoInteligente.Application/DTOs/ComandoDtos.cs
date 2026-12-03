@@ -6,13 +6,18 @@ namespace InvernaderoInteligente.Application.DTOs;
 /// <summary>
 /// Comando para la Raspberry (método directo de IoT Hub). Acciones:
 /// regar, detener_riego, ventilador y lampara (Encender: true/false/null = automático),
-/// modo_auto (Activo), paro_emergencia, estado, umbral (HumedadMinima).
+/// modo_auto (Activo), paro_emergencia, estado, umbral (HumedadMinima),
+/// ventilador_umbral (EncenderC, ApagarC) y lampara_umbral (EncenderLux, ApagarLux).
+/// Los rangos son los mismos que valida la Raspberry (Embebidos/ajustes.py).
 /// </summary>
-public class ComandoDto
+public class ComandoDto : IValidatableObject
 {
+    public const double VentiladorMargenC = 1;
+    public const double LamparaMargenLux = 50;
+
     [Required]
-    [RegularExpression("^(regar|detener_riego|ventilador|lampara|modo_auto|paro_emergencia|estado|umbral)$",
-        ErrorMessage = "Accion debe ser regar, detener_riego, ventilador, lampara, modo_auto, paro_emergencia, estado o umbral.")]
+    [RegularExpression("^(regar|detener_riego|ventilador|lampara|modo_auto|paro_emergencia|estado|umbral|ventilador_umbral|lampara_umbral)$",
+        ErrorMessage = "Accion debe ser regar, detener_riego, ventilador, lampara, modo_auto, paro_emergencia, estado, umbral, ventilador_umbral o lampara_umbral.")]
     public string Accion { get; set; } = string.Empty;
 
     /// <summary>
@@ -30,6 +35,48 @@ public class ComandoDto
     /// </summary>
     [Range(5, 90)]
     public double? HumedadMinima { get; set; }
+
+    /// <summary>Solo para "ventilador_umbral": °C a la que enciende en automático.</summary>
+    [Range(15, 45, ErrorMessage = "El ventilador debe encender entre 15 y 45 °C.")]
+    public double? EncenderC { get; set; }
+
+    /// <summary>Solo para "ventilador_umbral": °C a la que apaga (al menos 1 °C abajo de EncenderC).</summary>
+    [Range(10, 44, ErrorMessage = "El ventilador debe apagar entre 10 y 44 °C.")]
+    public double? ApagarC { get; set; }
+
+    /// <summary>Solo para "lampara_umbral": con menos lux que esto la lámpara enciende en automático.</summary>
+    [Range(0, 20000, ErrorMessage = "La lámpara debe encender entre 0 y 20000 lux.")]
+    public double? EncenderLux { get; set; }
+
+    /// <summary>Solo para "lampara_umbral": con más lux que esto la lámpara apaga (al menos 50 arriba de EncenderLux).</summary>
+    [Range(10, 50000, ErrorMessage = "La lámpara debe apagar entre 10 y 50000 lux.")]
+    public double? ApagarLux { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        switch (Accion)
+        {
+            case "umbral" when HumedadMinima is null:
+                yield return new ValidationResult("Falta HumedadMinima.", [nameof(HumedadMinima)]);
+                break;
+            case "ventilador_umbral" when EncenderC is null || ApagarC is null:
+                yield return new ValidationResult("Faltan EncenderC y ApagarC.", [nameof(EncenderC), nameof(ApagarC)]);
+                break;
+            case "ventilador_umbral" when ApagarC > EncenderC - VentiladorMargenC:
+                yield return new ValidationResult(
+                    $"La temperatura de apagado debe ser al menos {VentiladorMargenC} °C menor que la de encendido.",
+                    [nameof(ApagarC)]);
+                break;
+            case "lampara_umbral" when EncenderLux is null || ApagarLux is null:
+                yield return new ValidationResult("Faltan EncenderLux y ApagarLux.", [nameof(EncenderLux), nameof(ApagarLux)]);
+                break;
+            case "lampara_umbral" when ApagarLux < EncenderLux + LamparaMargenLux:
+                yield return new ValidationResult(
+                    $"La luz de apagado debe ser al menos {LamparaMargenLux} lux mayor que la de encendido.",
+                    [nameof(ApagarLux)]);
+                break;
+        }
+    }
 }
 
 /// <summary>Lo que contestó la Raspberry.</summary>

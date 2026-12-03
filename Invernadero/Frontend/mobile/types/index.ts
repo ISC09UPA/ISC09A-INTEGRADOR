@@ -8,30 +8,6 @@ export interface Usuario {
   avatarUrl?: string;
 }
 
-export type EstadoSaludPlanta = 'sana' | 'estres_hidrico' | 'hoja_enferma_plaga';
-
-export interface Diagnostico {
-  vigorPct: number;
-  estado: EstadoSaludPlanta;
-  descripcion: string;
-  fecha: string;
-  humedadSueloPct: number;
-}
-
-export interface Planta {
-  id: string;
-  nombre: string;
-  nombreCientifico: string;
-  sector: string;
-  subtitulo: string;
-  imagenUrl: string;
-  diagnostico: Diagnostico;
-  humedadOptima: [number, number];
-  temperaturaOptima: [number, number];
-  riegoSugeridoMl: number;
-  intervaloRiegoHoras: number;
-}
-
 export interface LecturaSensor {
   humedadSuelo: number;
   temperatura: number;
@@ -78,6 +54,11 @@ export interface EstadoDispositivo {
   /** Humedad mínima / objetivo con que riega ahora la Raspberry. */
   humedadMinima?: number;
   humedadObjetivo?: number;
+  /** Ajustes del ventilador y la lámpara en automático (los guarda la Raspberry en ajustes.json). */
+  ventiladorEncenderC?: number;
+  ventiladorApagarC?: number;
+  lamparaEncenderLux?: number;
+  lamparaApagarLux?: number;
 }
 
 export type TendenciaCrecimiento = 'creciente' | 'estable' | 'decreciente';
@@ -87,33 +68,6 @@ export interface Prediccion {
   volumenSugeridoMl: number;
   tendencia: TendenciaCrecimiento;
   resumen: string;
-}
-
-export type CategoriaRegla = 'riego' | 'clima' | 'iluminacion' | 'seguridad';
-export type PrioridadRegla = 'alta' | 'media' | 'baja';
-export type SensorRegla = 'humedadSuelo' | 'temperatura' | 'luz' | 'nivelDeposito' | 'horario';
-export type ActuadorRegla = 'bomba' | 'ventilador' | 'leds' | 'valvulaLlenado';
-
-export interface Regla {
-  id: string;
-  nombre: string;
-  categoria: CategoriaRegla;
-  activa: boolean;
-  prioridad: PrioridadRegla;
-  si: {
-    sensor: SensorRegla;
-    operador: '<' | '>' | '<=' | '>=' | 'entre';
-    umbral: string;
-    duranteMin?: number;
-  };
-  entonces: {
-    actuador: ActuadorRegla;
-    accion: 'encender' | 'apagar' | 'regar_volumen' | 'bloquear';
-    volumenMl?: number;
-    hastaValor?: number;
-  };
-  ultimaEjecucion?: string;
-  bloqueadaPorSeguridad?: boolean;
 }
 
 export type TipoEventoTimeline = 'riego' | 'alerta' | 'clima' | 'ia';
@@ -171,16 +125,6 @@ export interface Vivero {
   longitud: number;
   distanciaKm: number;
   categorias: string[];
-}
-
-export interface Umbrales {
-  humedadMinimaPct: number;
-  humedadObjetivoPct: number;
-  temperaturaVentiladorC: number;
-  temperaturaApagadoVentiladorC: number;
-  depositoCriticoPct: number;
-  maxBombaSeg: number;
-  esperaMinRiegosMin: number;
 }
 
 export type TipoNotificacion =

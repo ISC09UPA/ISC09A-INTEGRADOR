@@ -107,3 +107,30 @@ export function useAplicarUmbral() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dispositivo'] }),
   });
 }
+
+/** Ajustes del riego (solo admin): humedad mínima, modo automático, ventilador y lámpara. */
+export type AjusteRiego =
+  | { tipo: 'umbral'; humedadMinima: number }
+  | { tipo: 'modoAuto'; activo: boolean }
+  | { tipo: 'ventilador'; encenderC: number; apagarC: number }
+  | { tipo: 'lampara'; encenderLux: number; apagarLux: number };
+
+export function useAplicarAjuste() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ajuste: AjusteRiego): Promise<string> => {
+      switch (ajuste.tipo) {
+        case 'umbral':
+          return telemetriaService.aplicarUmbral(ajuste.humedadMinima);
+        case 'modoAuto':
+          await telemetriaService.establecerModoAuto(ajuste.activo);
+          return ajuste.activo ? 'Riego automático activado' : 'Riego automático pausado';
+        case 'ventilador':
+          return telemetriaService.aplicarAjusteVentilador(ajuste.encenderC, ajuste.apagarC);
+        case 'lampara':
+          return telemetriaService.aplicarAjusteLampara(ajuste.encenderLux, ajuste.apagarLux);
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['dispositivo'] }),
+  });
+}

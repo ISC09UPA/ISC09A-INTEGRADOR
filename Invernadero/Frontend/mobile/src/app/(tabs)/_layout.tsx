@@ -21,7 +21,7 @@ const TITULOS: Record<string, string> = {
   timeline: 'Timeline',
   voz: 'Voz',
   camara: 'C├ímara',
-  reglas: 'Reglas',
+  ajustes: 'Ajustes',
 };
 
 function HeaderPersonalizado() {
@@ -140,10 +140,10 @@ export default function LayoutPestanas() {
         />
 
         <Tabs.Screen
-          name="reglas"
+          name="ajustes"
           options={{
-            title: 'Reglas',
-            tabBarIcon: ({ color }) => <Icono nombre="smart-toy" color={String(color)} />,
+            title: 'Ajustes',
+            tabBarIcon: ({ color }) => <Icono nombre="tune" color={String(color)} />,
           }}
         />
 

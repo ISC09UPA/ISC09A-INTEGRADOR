@@ -21,11 +21,15 @@ from datetime import datetime, timezone
 from dotenv import load_dotenv
 from azure.iot.device import IoTHubDeviceClient, Message, MethodResponse
 
+import ajustes  # mismas validaciones que la Raspberry (el simulador no guarda ajustes.json)
+
 load_dotenv()
 DISPOSITIVO = "rpi-invernadero-01"
 estado = {"humedadSuelo": 42.0, "temperatura": 24.0, "humedadAire": 60.0, "luz": 800.0,
           "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "ventilador": False,
-          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True}
+          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True,
+          "humedadMinima": 35.0, "humedadObjetivo": 60.0, "ventiladorEncenderC": 30.0, "ventiladorApagarC": 28.0,
+          "lamparaEncenderLux": 2000.0, "lamparaApagarLux": 5000.0}
 
 
 def ahora_utc():
@@ -103,6 +107,28 @@ def main():
             estado.update({"bomba": False, "ventilador": False, "lampara": False, "riegoAutomatico": False,
                            "paroEmergencia": True})
             respuesta["mensaje"] = "Paro de emergencia (simulado)"
+        elif solicitud.name == "umbral":
+            try:
+                ajustes._validar_umbral(float(datos.get("humedadMinima")))
+                estado["humedadMinima"] = float(datos["humedadMinima"])
+                estado["humedadObjetivo"] = max(60.0, estado["humedadMinima"] + ajustes.MARGEN_OBJETIVO)
+                respuesta["mensaje"] = f"Riego automático abajo de {estado['humedadMinima']:.0f} % (simulado)"
+            except (TypeError, ValueError) as e:
+                status, respuesta = 400, {"ok": False, "mensaje": f"Umbral inválido: {e}"}
+        elif solicitud.name == "ventilador_umbral":
+            try:
+                on, off = ajustes.validar_ventilador(datos.get("encenderC"), datos.get("apagarC"))
+                estado.update(ventiladorEncenderC=on, ventiladorApagarC=off)
+                respuesta["mensaje"] = f"Ventilador automático: enciende a {on:g} °C y apaga a {off:g} °C (simulado)"
+            except (TypeError, ValueError) as e:
+                status, respuesta = 400, {"ok": False, "mensaje": f"Ajuste del ventilador inválido: {e}"}
+        elif solicitud.name == "lampara_umbral":
+            try:
+                on, off = ajustes.validar_lampara(datos.get("encenderLux"), datos.get("apagarLux"))
+                estado.update(lamparaEncenderLux=on, lamparaApagarLux=off)
+                respuesta["mensaje"] = f"Lámpara automática: enciende abajo de {on:g} lx y apaga arriba de {off:g} lx (simulado)"
+            except (TypeError, ValueError) as e:
+                status, respuesta = 400, {"ok": False, "mensaje": f"Ajuste de la lámpara inválido: {e}"}
         elif solicitud.name == "estado":
             respuesta.update(estado, fechaHora=ahora_utc())
         else:

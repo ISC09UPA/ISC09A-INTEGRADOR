@@ -112,6 +112,10 @@ export interface EstadoRaspberry {
   sinAgua?: boolean;
   humedadMinima?: number;
   humedadObjetivo?: number;
+  ventiladorEncenderC?: number;
+  ventiladorApagarC?: number;
+  lamparaEncenderLux?: number;
+  lamparaApagarLux?: number;
 }
 
 /** Si la última lectura tiene menos de esto, la Raspberry se considera en línea. */
@@ -148,6 +152,10 @@ export function construirEstadoDispositivo(
     sinAgua,
     humedadMinima: rpi?.humedadMinima,
     humedadObjetivo: rpi?.humedadObjetivo,
+    ventiladorEncenderC: rpi?.ventiladorEncenderC,
+    ventiladorApagarC: rpi?.ventiladorApagarC,
+    lamparaEncenderLux: rpi?.lamparaEncenderLux,
+    lamparaApagarLux: rpi?.lamparaApagarLux,
   };
 }
 
