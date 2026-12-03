@@ -425,6 +425,15 @@ export default function Opciones() {
                 icono="admin-panel-settings"
                 onPress={() => router.push('/admin/usuarios')}
               />
+
+              <Separador />
+
+              <Seccion
+                titulo="Bitácora de comandos"
+                descripcion="Quién mandó qué (botón o voz), incluidos los rechazados."
+                icono="history"
+                onPress={() => router.push('/admin/bitacora')}
+              />
             </>
           )}
         </View>

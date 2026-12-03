@@ -47,17 +47,36 @@ public static class Sesiones
 /// <summary>Matriz de permisos: visitante solo ve, operador controla, admin gestiona usuarios.</summary>
 public sealed class RolesPermisosTests(ApiPruebas api) : IClassFixture<ApiPruebas>
 {
-    /// <summary>Todos los comandos que cambian algo en la Raspberry.</summary>
-    public static TheoryData<object> ComandosDeControl => new()
-    {
+    private static readonly object[] DeOperador =
+    [
         new { accion = "regar" },
         new { accion = "detener_riego" },
         new { accion = "ventilador", encender = true },
-        new { accion = "lampara", encender = false },
+        new { accion = "lampara", encender = false }
+    ];
+
+    // El paro queda activo en la base compartida de esta clase y bloquearía las demás pruebas:
+    // aquí solo se prueba que el visitante no puede; el operador y el admin, en ParoEmergenciaTests.
+    private static readonly object Paro = new { accion = "paro_emergencia" };
+
+    private static readonly object[] DeAdmin =
+    [
         new { accion = "modo_auto", activo = false },
-        new { accion = "paro_emergencia" },
+        new { accion = "modo_auto", activo = true },
         new { accion = "umbral", humedadMinima = 40 }
-    };
+    ];
+
+    /// <summary>Comandos del día a día: operador y admin (sin el paro, ver arriba).</summary>
+    public static TheoryData<object> ComandosDeOperador => new(DeOperador);
+
+    /// <summary>Ajustes: solo admin (modo_auto incluye reanudar después de un paro).</summary>
+    public static TheoryData<object> ComandosDeAdmin => new(DeAdmin);
+
+    /// <summary>Todos los comandos que cambian algo en la Raspberry.</summary>
+    public static TheoryData<object> ComandosDeControl => new([.. DeOperador, Paro, .. DeAdmin]);
+
+    /// <summary>Lo que el admin puede mandar en la base compartida (sin el paro).</summary>
+    public static TheoryData<object> ComandosDeAdminYOperador => new([.. DeOperador, .. DeAdmin]);
 
     private (HttpClient Cliente, IoTHubFalso Hub) ClienteConHub()
     {
@@ -66,6 +85,9 @@ public sealed class RolesPermisosTests(ApiPruebas api) : IClassFixture<ApiPrueba
             s.AddSingleton<IComandosDispositivo>(hub))).CreateClient();
         return (cliente, hub);
     }
+
+    private static async Task<string> Detalle(HttpResponseMessage resp) =>
+        (await resp.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("detail").GetString()!;
 
     private static MultipartFormDataContent Voz(string texto) =>
         new() { { new StringContent(texto), "transcription" } };
@@ -98,8 +120,33 @@ public sealed class RolesPermisosTests(ApiPruebas api) : IClassFixture<ApiPrueba
     }
 
     [Theory]
-    [MemberData(nameof(ComandosDeControl))]
-    public async Task Operador_CadaComandoDeControl_200(object comando)
+    [MemberData(nameof(ComandosDeAdmin))]
+    public async Task Operador_ComandosDeAdmin_403_YNoLleganALaRaspberry(object comando)
+    {
+        var (cliente, hub) = ClienteConHub();
+        await Sesiones.Iniciar(api, cliente, "operador");
+
+        var resp = await cliente.PostAsJsonAsync("/api/Comandos", comando);
+
+        Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+        Assert.Contains("solo un administrador", await Detalle(resp));
+        Assert.Equal(0, hub.Llamadas);
+    }
+
+    [Theory]
+    [MemberData(nameof(ComandosDeAdminYOperador))]
+    public async Task Admin_TodosLosComandos_200(object comando)
+    {
+        var (cliente, hub) = ClienteConHub();
+        await Sesiones.Iniciar(api, cliente, "admin");
+
+        Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync("/api/Comandos", comando)).StatusCode);
+        Assert.Equal(1, hub.Llamadas);
+    }
+
+    [Theory]
+    [MemberData(nameof(ComandosDeOperador))]
+    public async Task Operador_ComandosDeOperador_200(object comando)
     {
         var (cliente, hub) = ClienteConHub();
         await Sesiones.Iniciar(api, cliente, "operador");
@@ -155,6 +202,37 @@ public sealed class RolesPermisosTests(ApiPruebas api) : IClassFixture<ApiPrueba
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         Assert.Contains("regar", hub.Acciones);
+    }
+
+    [Theory]
+    [InlineData("activa el modo automático", "modo_auto")]
+    [InlineData("pausa el riego automático", "modo_auto")]
+    public async Task Operador_VozDeAdmin_403_SinPermiso_YNoLlegaALaRaspberry(string texto, string accion)
+    {
+        var (cliente, hub) = ClienteConHub();
+        await Sesiones.Iniciar(api, cliente, "operador");
+
+        var resp = await cliente.PostAsync("/api/speech/receive", Voz(texto));
+
+        Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+        var json = await resp.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("sin_permiso", json.GetProperty("codigo").GetString());
+        Assert.Equal(accion, json.GetProperty("accion").GetString());
+        Assert.Equal(texto, json.GetProperty("texto").GetString());
+        Assert.Contains("solo un administrador", json.GetProperty("detail").GetString());
+        Assert.Equal(0, hub.Llamadas);
+    }
+
+    [Fact]
+    public async Task Admin_VozModoAutomatico_LlegaALaRaspberry()
+    {
+        var (cliente, hub) = ClienteConHub();
+        await Sesiones.Iniciar(api, cliente, "admin");
+
+        var resp = await cliente.PostAsync("/api/speech/receive", Voz("activa el modo automático"));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        Assert.Contains("modo_auto", hub.Acciones);
     }
 
     [Fact]
@@ -316,8 +394,18 @@ public class ComandoAutorizacionHandlerTests
     [InlineData("visitante", "umbral", false)]
     [InlineData("visitante", "paro_emergencia", false)]
     [InlineData("operador", "regar", true)]
+    [InlineData("operador", "detener_riego", true)]
+    [InlineData("operador", "ventilador", true)]
+    [InlineData("operador", "lampara", true)]
+    [InlineData("operador", "paro_emergencia", true)]
     [InlineData("operador", "estado", true)]
+    [InlineData("operador", "umbral", false)]
+    [InlineData("operador", "modo_auto", false)]
+    [InlineData("operador", "ajuste_nuevo", false)]
     [InlineData("admin", "paro_emergencia", true)]
+    [InlineData("admin", "umbral", true)]
+    [InlineData("admin", "modo_auto", true)]
+    [InlineData("admin", "ajuste_nuevo", true)]
     [InlineData("desconocido", "estado", false)]
     [InlineData(null, "estado", false)]
     public async Task Matriz(string? rol, string accion, bool permitido) =>

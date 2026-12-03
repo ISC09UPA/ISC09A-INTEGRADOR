@@ -9,27 +9,42 @@ namespace InvernaderoInteligente.API.Seguridad;
 /// <list type="bullet">
 /// <item><b>visitante</b>: ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar
 /// plantas con foto; ver viveros; comando <c>estado</c>.</item>
-/// <item><b>operador</b>: lo de visitante + todos los comandos, voz y registrar mediciones.</item>
-/// <item><b>admin</b>: todo + gestión de usuarios y /api/Salud.</item>
+/// <item><b>operador</b>: lo de visitante + <c>regar</c>, <c>detener_riego</c>, <c>ventilador</c>, <c>lampara</c>,
+/// <c>paro_emergencia</c> (botón y voz) y registrar mediciones.</item>
+/// <item><b>admin</b>: todo + <c>umbral</c>, <c>modo_auto</c> (incluido reanudar después de un paro), los ajustes
+/// del riego, gestión de usuarios, bitácora y /api/Salud.</item>
 /// </list>
 /// <c>[Authorize]</c> sin política usa la política por defecto: sesión con uno de los tres roles.
+/// Un comando que no esté en ninguna lista es solo de admin (lo nuevo nace restringido).
 /// </summary>
 public static class Politicas
 {
     /// <summary>Ver datos: cualquiera de los tres roles (es la política por defecto).</summary>
     public const string Lectura = "Lectura";
 
-    /// <summary>Controlar el invernadero (comandos que cambian algo, voz, mediciones): operador o admin.</summary>
+    /// <summary>Controlar el invernadero (voz, mediciones): operador o admin.</summary>
     public const string Operador = "Operador";
 
-    /// <summary>Gestión de usuarios y salud detallada: solo admin.</summary>
+    /// <summary>Gestión de usuarios, bitácora y salud detallada: solo admin.</summary>
     public const string Admin = "Admin";
 
-    /// <summary>Por recurso (el <see cref="ComandoDto"/>): "estado" lo manda cualquiera; lo demás, operador o admin.</summary>
+    /// <summary>Por recurso (el <see cref="ComandoDto"/>): ver <see cref="RolesPara"/>.</summary>
     public const string EnviarComando = "EnviarComando";
 
-    /// <summary>Comandos que solo consultan y no cambian nada en la Raspberry.</summary>
+    /// <summary>Comandos que solo consultan y no cambian nada en la Raspberry: cualquier rol.</summary>
     public static readonly IReadOnlySet<string> ComandosDeLectura = new HashSet<string>(StringComparer.Ordinal) { "estado" };
+
+    /// <summary>Control del día a día: operador y admin.</summary>
+    public static readonly IReadOnlySet<string> ComandosDeOperador = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "regar", "detener_riego", "ventilador", "lampara", "paro_emergencia"
+    };
+
+    /// <summary>Roles que pueden mandar esa acción (umbral, modo_auto, ajustes y cualquier acción nueva: solo admin).</summary>
+    public static IReadOnlyList<string> RolesPara(string accion) =>
+        ComandosDeLectura.Contains(accion) ? Roles.Todos
+        : ComandosDeOperador.Contains(accion) ? [Roles.Admin, Roles.Operador]
+        : [Roles.Admin];
 
     public static IServiceCollection AgregarPoliticas(this IServiceCollection services)
     {
@@ -57,10 +72,7 @@ public sealed class ComandoAutorizacionHandler : AuthorizationHandler<RequisitoC
     protected override Task HandleRequirementAsync(
         AuthorizationHandlerContext context, RequisitoComando requirement, ComandoDto comando)
     {
-        var permitidos = Politicas.ComandosDeLectura.Contains(comando.Accion)
-            ? Roles.Todos
-            : [Roles.Admin, Roles.Operador];
-        if (permitidos.Any(context.User.IsInRole))
+        if (Politicas.RolesPara(comando.Accion).Any(context.User.IsInRole))
             context.Succeed(requirement);
         return Task.CompletedTask;
     }
