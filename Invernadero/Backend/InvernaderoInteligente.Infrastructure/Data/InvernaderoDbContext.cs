@@ -12,6 +12,7 @@ public class InvernaderoDbContext : DbContext
     public DbSet<Diagnostico> Diagnosticos => Set<Diagnostico>();
     public DbSet<Medicion> Mediciones => Set<Medicion>();
     public DbSet<Alerta> Alertas => Set<Alerta>();
+    public DbSet<AlertaLeida> AlertasLeidas => Set<AlertaLeida>();
     public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<BitacoraComando> BitacoraComandos => Set<BitacoraComando>();
@@ -54,6 +55,20 @@ public class InvernaderoDbContext : DbContext
             e.ToTable("Alertas");
             e.HasIndex(x => x.FechaHora);
             e.HasIndex(x => new { x.Tipo, x.InvernaderoId, x.FechaHora });
+            // Una sola alerta abierta por tipo e invernadero (un episodio)
+            e.HasIndex(x => new { x.Tipo, x.InvernaderoId })
+                .IsUnique()
+                .HasFilter("[ResueltaEn] IS NULL")
+                .HasDatabaseName("UX_Alertas_Abierta");
+        });
+
+        modelBuilder.Entity<AlertaLeida>(e =>
+        {
+            e.ToTable("AlertasLeidas");
+            e.HasKey(x => new { x.UsuarioId, x.AlertaId });
+            e.HasIndex(x => x.AlertaId);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Alerta>().WithMany().HasForeignKey(x => x.AlertaId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<DispositivoPush>(e =>

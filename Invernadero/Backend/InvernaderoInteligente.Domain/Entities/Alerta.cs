@@ -27,6 +27,14 @@ public class Alerta
 
     public double? Valor { get; set; }
     public DateTime FechaHora { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Fin del episodio (UTC): el valor volvió a la normalidad. Mientras sea null la alerta sigue abierta y no se
+    /// crea otra del mismo tipo. Los avisos instantáneos (riego realizado) nacen ya resueltos.
+    /// </summary>
+    public DateTime? ResueltaEn { get; set; }
+
+    /// <summary>Ya no se usa: las leídas son por usuario (tabla AlertasLeidas). Se conserva por la columna vieja.</summary>
     public bool Leida { get; set; }
     public bool CorreoEnviado { get; set; }
     public bool PushEnviado { get; set; }
