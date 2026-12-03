@@ -48,6 +48,9 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
     /// <summary>Alto por defecto para que el límite de login/registro no interfiera con las demás pruebas.</summary>
     public int LimitePorMinuto { get; init; } = 1000;
 
+    /// <summary>Alto por defecto para que el límite de riegos manuales no interfiera con las demás pruebas.</summary>
+    public int MaxRiegosPorHora { get; init; } = 1000;
+
     public TiempoPruebas Tiempo { get; } = new();
     public CorreoPruebas Correo { get; } = new();
 
@@ -56,6 +59,7 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Invernadero", $"Data Source={_archivoBd}");
         builder.UseSetting("RateLimit:AuthPorMinuto", LimitePorMinuto.ToString());
+        builder.UseSetting("Comandos:MaxRiegosManualesPorHora", MaxRiegosPorHora.ToString());
         builder.UseSetting("Auth:JwtKey", "llave-de-pruebas-de-al-menos-32-bytes-0123456789");
         builder.ConfigureTestServices(s =>
         {

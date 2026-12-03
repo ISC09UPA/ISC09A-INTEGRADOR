@@ -71,6 +71,8 @@ export interface EstadoDispositivo {
   valvulaLlenado: boolean;
   ledIndicador: 'verde' | 'rojo' | 'azul' | 'amarillo';
   modoAuto: boolean | null;
+  /** true = hay un paro de emergencia y solo un admin puede reanudar; null = desconocido. */
+  paroEmergencia?: boolean | null;
   /** true si la Raspberry contestó el comando "estado" (si no, bomba/ventilador son desconocidos). */
   respondeComandos?: boolean;
   sinAgua?: boolean;

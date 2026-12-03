@@ -20,6 +20,10 @@ public static partial class InterpreteComandosVoz
             return null;
         var t = Normalizar(texto);
 
+        // Antes que Emergencia: "reanuda después del paro de emergencia" no es otro paro
+        if (Reanudar().IsMatch(t))
+            return new(new ComandoDto { Accion = "modo_auto", Activo = true }, "Reanudar después del paro de emergencia");
+
         if (Emergencia().IsMatch(t))
             return new(new ComandoDto { Accion = "paro_emergencia" }, "Paro de emergencia");
 
@@ -69,6 +73,9 @@ public static partial class InterpreteComandosVoz
         }
         return Espacios().Replace(limpio.ToString(), " ").Trim();
     }
+
+    [GeneratedRegex(@"\b(reanuda\w*|reactiva\w*)\b")]
+    private static partial Regex Reanudar();
 
     [GeneratedRegex(@"\b(paro de emergencia|emergencia|para todo|deten todo|apaga todo)\b")]
     private static partial Regex Emergencia();

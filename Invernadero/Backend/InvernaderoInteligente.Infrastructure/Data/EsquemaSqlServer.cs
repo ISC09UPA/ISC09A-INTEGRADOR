@@ -152,6 +152,33 @@ public static class EsquemaSqlServer
         END;
         """;
 
+    public const string BitacoraComandos = """
+        IF OBJECT_ID(N'[BitacoraComandos]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [BitacoraComandos] (
+                [Id] int NOT NULL IDENTITY(1, 1),
+                [FechaHora] datetime2 NOT NULL,
+                [UsuarioId] int NULL,
+                [Usuario] nvarchar(80) NULL,
+                [Rol] nvarchar(20) NULL,
+                [Accion] nvarchar(30) NOT NULL,
+                [Parametros] nvarchar(200) NULL,
+                [Origen] nvarchar(10) NOT NULL,
+                [Resultado] nvarchar(20) NOT NULL,
+                [Status] int NULL,
+                [Mensaje] nvarchar(300) NULL,
+                CONSTRAINT [PK_BitacoraComandos] PRIMARY KEY ([Id])
+            );
+        END;
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'IX_BitacoraComandos_FechaHora'
+                       AND [object_id] = OBJECT_ID(N'[BitacoraComandos]'))
+            EXEC(N'CREATE INDEX [IX_BitacoraComandos_FechaHora] ON [BitacoraComandos] ([FechaHora])');
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'IX_BitacoraComandos_Accion_Resultado_FechaHora'
+                       AND [object_id] = OBJECT_ID(N'[BitacoraComandos]'))
+            EXEC(N'CREATE INDEX [IX_BitacoraComandos_Accion_Resultado_FechaHora]
+                   ON [BitacoraComandos] ([Accion], [Resultado], [FechaHora])');
+        """;
+
     public static async Task AsegurarAsync(InvernaderoDbContext db, ILogger logger, CancellationToken ct = default)
     {
         try
@@ -198,6 +225,15 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudo verificar la tabla FotosCamara en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(BitacoraComandos, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar la tabla BitacoraComandos en Azure SQL");
         }
     }
 }

@@ -87,10 +87,10 @@ public sealed class ControlAccesoTests(ApiPruebas api) : IClassFixture<ApiPrueba
         Assert.Empty(hub.Acciones); // no llegó a la Raspberry
     }
 
+    // paro_emergencia se prueba aparte: deja bloqueado "regar" para los demás casos (base compartida)
     [Theory]
     [InlineData("estado")]
     [InlineData("detener_riego")]
-    [InlineData("paro_emergencia")]
     [InlineData("regar")]
     [InlineData("ventilador")]
     public async Task UnOperadorConsultaYControla(string accion)

@@ -25,8 +25,8 @@ load_dotenv()
 DISPOSITIVO = "rpi-invernadero-01"
 estado = {"humedadSuelo": 42.0, "temperatura": 24.0, "humedadAire": 60.0, "luz": 800.0,
           "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "ventilador": False,
-          "lampara": False, "riegoAutomatico": True, "humedadMinima": 35, "humedadObjetivo": 60,
-          "simulado": True}
+          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False,
+          "humedadMinima": 35, "humedadObjetivo": 60, "simulado": True}
 ML_POR_SEGUNDO = 1100 / 60  # bomba de ~1.1 L/min
 
 
@@ -82,7 +82,9 @@ def main():
         print(f">> comando recibido: {solicitud.name} {solicitud.payload}")
         datos = solicitud.payload or {}
         status, respuesta = 200, {"ok": True}
-        if solicitud.name == "regar":
+        if solicitud.name == "regar" and estado["paroEmergencia"]:
+            status, respuesta = 409, {"ok": False, "mensaje": "Detenido por paro de emergencia; un administrador debe reanudar"}
+        elif solicitud.name == "regar":
             # Igual que la Raspberry: con volumenMl riega esos mL; sin él, un pulso de 10 s
             volumen = datos.get("volumenMl")
             if volumen is not None and not (isinstance(volumen, (int, float)) and 20 <= volumen <= 600):
@@ -103,9 +105,12 @@ def main():
             respuesta["mensaje"] = f"Lámpara {'encendida' if estado['lampara'] else 'apagada'}"
         elif solicitud.name == "modo_auto":
             estado["riegoAutomatico"] = bool(datos.get("activo", True))
+            if estado["riegoAutomatico"]:
+                estado["paroEmergencia"] = False
             respuesta["mensaje"] = "Modo automático actualizado"
         elif solicitud.name == "paro_emergencia":
-            estado.update({"bomba": False, "ventilador": False, "lampara": False, "riegoAutomatico": False})
+            estado.update({"bomba": False, "ventilador": False, "lampara": False, "riegoAutomatico": False,
+                           "paroEmergencia": True})
             respuesta["mensaje"] = "Paro de emergencia (simulado)"
         elif solicitud.name == "umbral":
             minima = datos.get("humedadMinima")

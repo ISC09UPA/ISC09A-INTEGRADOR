@@ -1,3 +1,4 @@
+export * as bitacoraService from './bitacoraService';
 export * as authService from './authService';
 export * as configuracionService from './configuracionService';
 export * as escaneosService from './escaneosService';

@@ -1,4 +1,6 @@
 using InvernaderoInteligente.API.Seguridad;
+using InvernaderoInteligente.API.Servicios;
+using InvernaderoInteligente.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using System.Text.Json;
 using InvernaderoInteligente.Application.Exceptions;
@@ -11,7 +13,8 @@ namespace InvernaderoInteligente.API.Controllers;
 /// <summary>
 /// Comandos por voz: audio -> Azure Speech (fast transcription, es-MX) -> texto ->
 /// comando (regar, detener, ventilador, lámpara, modo automático, paro de emergencia, estado) ->
-/// Raspberry por IoT Hub. Solo operador y admin (un visitante no controla el invernadero).
+/// Raspberry por IoT Hub. Solo operador y admin, con los mismos permisos por comando, paro y límite de riegos
+/// que los botones (EjecutorComandos): lo que el rol no permite se contesta 403 y no llega a la Raspberry.
 /// </summary>
 [ApiController]
 [Authorize]
@@ -19,6 +22,7 @@ namespace InvernaderoInteligente.API.Controllers;
 public sealed class SpeechController(
     ITranscriptorVoz transcriptor,
     IComandosDispositivo comandos,
+    EjecutorComandos ejecutor,
     ILogger<SpeechController> logger) : ControllerBase
 {
     private const long MaxAudioBytes = 15 * 1024 * 1024;
@@ -63,7 +67,9 @@ public sealed class SpeechController(
     [ProducesResponseType(typeof(SpeechReceiveResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<SpeechReceiveResponse>> Receive(
         [FromForm(Name = "audio")] IFormFile? audio,
@@ -111,11 +117,31 @@ public sealed class SpeechController(
         logger.LogInformation("Voz: \"{Texto}\" -> {Accion}", texto, interpretacion.Comando.Accion);
         try
         {
-            var resultado = await comandos.EnviarAsync(interpretacion.Comando, ct);
+            var resultado = await ejecutor.EjecutarAsync(interpretacion.Comando, User, OrigenesComando.Voz, ct);
             var mensaje = MensajeDe(resultado.Respuesta) ?? interpretacion.Descripcion;
             var ejecutado = resultado.Status is >= 200 and < 300;
             return Ok(new SpeechReceiveResponse("procesado", texto, interpretacion.Comando.Accion, true, ejecutado,
                 ejecutado ? mensaje : $"La Raspberry no pudo: {mensaje}", resultado.Respuesta));
+        }
+        catch (ComandoRechazadoException ex)
+        {
+            // Permiso, paro o límite: mismo código que el botón, con lo que se entendió para mostrarlo en la app
+            var status = ex switch
+            {
+                ComandoSinPermisoException => StatusCodes.Status403Forbidden,
+                LimiteRiegosException => StatusCodes.Status429TooManyRequests,
+                _ => StatusCodes.Status409Conflict
+            };
+            if (ex is LimiteRiegosException limite)
+                Response.Headers.RetryAfter = limite.Segundos.ToString();
+            var problema = Problem(statusCode: status, title: interpretacion.Descripcion, detail: ex.Message);
+            if (problema.Value is ProblemDetails detalles)
+            {
+                detalles.Extensions["codigo"] = ex.Codigo;
+                detalles.Extensions["texto"] = texto;
+                detalles.Extensions["accion"] = interpretacion.Comando.Accion;
+            }
+            return problema;
         }
         catch (DispositivoNoDisponibleException ex)
         {

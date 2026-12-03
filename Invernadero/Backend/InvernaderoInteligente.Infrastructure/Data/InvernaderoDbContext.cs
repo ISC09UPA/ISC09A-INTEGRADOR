@@ -15,6 +15,7 @@ public class InvernaderoDbContext : DbContext
     public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<FotoCamara> FotosCamara => Set<FotoCamara>();
+    public DbSet<BitacoraComando> BitacoraComandos => Set<BitacoraComando>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -77,6 +78,13 @@ public class InvernaderoDbContext : DbContext
             // Igual que RecibirAlertas: los usuarios previos quedan verificados; el registro guarda false
             e.Property(x => x.EmailVerificado).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.IntentosVerificacion).HasDefaultValue(0);
+        });
+
+        modelBuilder.Entity<BitacoraComando>(e =>
+        {
+            e.ToTable("BitacoraComandos");
+            e.HasIndex(x => x.FechaHora);
+            e.HasIndex(x => new { x.Accion, x.Resultado, x.FechaHora });
         });
     }
 }

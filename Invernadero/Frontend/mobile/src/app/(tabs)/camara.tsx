@@ -1,3 +1,4 @@
+import { Confirmar } from '@/components/Confirmar';
 import { LiveFeed } from '@/components/LiveFeed';
 import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
@@ -30,7 +31,7 @@ import { useSesion } from '../../../store/useSesionStore';
 import type { EscaneoPlanta, EstadoSaludEscaneo } from '../../../types';
 import { relativo, urlImagenSegura } from '../../../utils/formato';
 import { hapticoExito, hapticoToque } from '../../../utils/haptico';
-import { MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
+import { MENSAJE_PARO, MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 
 type Modo = 'vivo' | 'identificar';
 
@@ -63,13 +64,30 @@ export default function Camara() {
 
   const online = dispositivo.data?.online ?? false;
   // Operador y admin controlan; el visitante solo ve el estado
-  const { puedeControlar } = usePermisos();
+  const { puedeControlar, puedeAjustar } = usePermisos();
 
   const tema = useTema();
 
   const [modo, setModo] = useState<Modo>('vivo');
   const [ventilando, setVentilando] = useState(false);
   const [cambiandoLampara, setCambiandoLampara] = useState(false);
+
+  // Después de un paro, regar/ventilador/lámpara quedan bloqueados para el operador hasta que un admin reanuda
+  const paroActivo = dispositivo.data?.paroEmergencia === true;
+  const bloqueadoPorParo = paroActivo && !puedeAjustar;
+  const [confirmarParo, setConfirmarParo] = useState(false);
+  const [confirmarReanudar, setConfirmarReanudar] = useState(false);
+
+  /** Paro de emergencia (operador y admin) o reanudar = modo automático activo (solo admin). */
+  function mandarActuador(tipo: 'emergencia' | 'modoAuto', titulo: string) {
+    hapticoToque();
+    void actuador
+      .mutateAsync({ tipo, valor: true })
+      .then(() => hapticoExito())
+      .catch((error) =>
+        Alert.alert(titulo, error instanceof Error ? error.message : 'Ocurrió un error inesperado.'),
+      );
+  }
 
   const lampara = dispositivo.data?.leds ?? null;
   const lamparaAuto = dispositivo.data?.lamparaAuto ?? null;
@@ -275,6 +293,24 @@ export default function Camara() {
                   Control manual remoto
                 </Text>
 
+                {paroActivo && (
+                  <View className="gap-2 rounded-xl bg-error-container p-3" accessibilityLiveRegion="polite">
+                    <View className="flex-row items-center gap-2">
+                      <MaterialIcons name="report" size={20} color={tema.onErrorContainer} />
+                      <Text className="flex-1 text-body-sm text-on-error-container" style={{ fontWeight: '600' }}>
+                        {puedeAjustar ? 'Paro de emergencia activo: todo está detenido.' : MENSAJE_PARO}
+                      </Text>
+                    </View>
+                    {puedeAjustar && (
+                      <Boton
+                        texto="Reanudar (riego automático)"
+                        onPress={() => setConfirmarReanudar(true)}
+                        deshabilitado={!online || actuador.isPending}
+                      />
+                    )}
+                  </View>
+                )}
+
                 <View className="flex-row gap-2">
                   <Boton
                     texto={`Regar ${VOLUMEN_RIEGO_ML} mL`}
@@ -288,7 +324,7 @@ export default function Camara() {
                         .then(() => hapticoExito())
                         .catch(() => undefined)
                     }
-                    deshabilitado={!online || !puedeControlar || regar.isPending}
+                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo || regar.isPending}
                     className="flex-1"
                   />
 
@@ -327,7 +363,7 @@ export default function Camara() {
                         )
                         .finally(() => setVentilando(false));
                     }}
-                    deshabilitado={!online || !puedeControlar || ventilando}
+                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo || ventilando}
                     variante="secundario"
                     className="flex-1"
                   />
@@ -344,18 +380,25 @@ export default function Camara() {
                           : 'Encender lámpara'
                     }
                     onPress={() => controlarLampara(!lampara)}
-                    deshabilitado={!online || !puedeControlar || cambiandoLampara}
+                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo || cambiandoLampara}
                     variante="secundario"
                     className="flex-1"
                   />
                   <Boton
                     texto="Lámpara auto"
                     onPress={() => controlarLampara(null)}
-                    deshabilitado={!online || !puedeControlar || cambiandoLampara || lamparaAuto === true}
+                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo || cambiandoLampara || lamparaAuto === true}
                     variante="secundario"
                     className="flex-1"
                   />
                 </View>
+
+                <Boton
+                  texto="Paro de emergencia"
+                  variante="peligroso"
+                  onPress={() => setConfirmarParo(true)}
+                  deshabilitado={!online || !puedeControlar || actuador.isPending}
+                />
 
                 {/* Estado real que reportó la Raspberry ("—" si no contestó) */}
                 <View className="flex-row flex-wrap gap-x-3 gap-y-1">
@@ -779,6 +822,31 @@ export default function Camara() {
           )}
         </View>
       </ScrollView>
+
+      <Confirmar
+        visible={confirmarParo}
+        titulo="Paro de emergencia"
+        descripcion={`Se apagan bomba, ventilador y lámpara y se pausa el riego automático.${puedeAjustar ? '' : ' Solo un administrador podrá reanudar.'}`}
+        textoConfirmar="Detener todo"
+        peligroso
+        onCancelar={() => setConfirmarParo(false)}
+        onConfirmar={() => {
+          setConfirmarParo(false);
+          mandarActuador('emergencia', 'No se pudo hacer el paro de emergencia');
+        }}
+      />
+
+      <Confirmar
+        visible={confirmarReanudar}
+        titulo="Reanudar"
+        descripcion="Se quita el paro de emergencia y vuelve el riego automático. ¿Continuar?"
+        textoConfirmar="Reanudar"
+        onCancelar={() => setConfirmarReanudar(false)}
+        onConfirmar={() => {
+          setConfirmarReanudar(false);
+          mandarActuador('modoAuto', 'No se pudo reanudar');
+        }}
+      />
 
       {/* Modal para asignar a slot */}
       <Modal
