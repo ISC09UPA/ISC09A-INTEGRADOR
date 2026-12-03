@@ -1,3 +1,4 @@
+import { CampoContrasena } from '@/components/auth/CampoContrasena';
 
 import { Boton } from '@/components/ui/Botones';
 import { useTema } from '@/hooks/useTema';
@@ -114,27 +115,14 @@ export default function Login() {
             )}
           </View>
 
-          <View>
-            <Text className="mb-1 text-label-lg text-on-surface-variant">
-              Contraseña
-            </Text>
-
-            <TextInput
-              value={contrasena}
-              onChangeText={setContrasena}
-              placeholder="••••••••"
-              secureTextEntry
-              accessibilityLabel="Contraseña"
-              className={`rounded-xl bg-surface-container-lowest px-4 py-3 text-body-md text-on-surface min-h-[48px] ${errores.contrasena ? 'border border-error' : ''}`}
-              placeholderTextColor={tema.onSurfaceVariant}
-            />
-
-            {errores.contrasena && (
-              <Text className="text-label-md text-error">
-                {errores.contrasena}
-              </Text>
-            )}
-          </View>
+          <CampoContrasena
+            etiqueta="Contraseña"
+            valor={contrasena}
+            onCambiar={setContrasena}
+            autoComplete="password"
+            maxLength={128}
+            error={errores.contrasena}
+          />
 
           {errores.general && (
             <View className="rounded-xl bg-error-container px-3 py-2.5">

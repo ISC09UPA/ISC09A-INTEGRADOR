@@ -4,33 +4,53 @@ import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 interface Props {
-  etiqueta: string;
+  /** Texto arriba del campo; sin etiqueta (p. ej. en un modal) usa accessibilityLabel. */
+  etiqueta?: string;
   valor: string;
   onCambiar: (texto: string) => void;
   error?: string;
   /** "password" para la actual, "new-password" para la nueva (el teclado sugiere una segura). */
   autoComplete?: 'password' | 'new-password';
+  placeholder?: string;
+  maxLength?: number;
+  accessibilityLabel?: string;
+  /** "relleno" (login, registro, perfil) o "borde" (modales de admin). */
+  variante?: 'relleno' | 'borde';
+  className?: string;
 }
 
-/** Campo de contraseña con botón para mostrarla u ocultarla. */
-export function CampoContrasena({ etiqueta, valor, onCambiar, error, autoComplete = 'password' }: Props) {
+/** Campo de contraseña con el botón del ojito para mostrarla u ocultarla. */
+export function CampoContrasena({
+  etiqueta,
+  valor,
+  onCambiar,
+  error,
+  autoComplete = 'password',
+  placeholder = '••••••••',
+  maxLength,
+  accessibilityLabel,
+  variante = 'relleno',
+  className = '',
+}: Props) {
   const tema = useTema();
   const [visible, setVisible] = useState(false);
+  const fondo = variante === 'borde' ? 'border border-outline-variant' : 'bg-surface-container-lowest';
+  const nombre = accessibilityLabel ?? etiqueta ?? 'Contraseña';
 
   return (
-    <View>
-      <Text className="mb-1 text-label-lg text-on-surface-variant">{etiqueta}</Text>
-      <View
-        className={`flex-row items-center rounded-xl bg-surface-container-lowest min-h-[48px] ${error ? 'border border-error' : ''}`}
-      >
+    <View className={className}>
+      {etiqueta && <Text className="mb-1 text-label-lg text-on-surface-variant">{etiqueta}</Text>}
+      <View className={`flex-row items-center rounded-xl min-h-[48px] ${error ? 'border border-error' : fondo}`}>
         <TextInput
           value={valor}
           onChangeText={onCambiar}
-          placeholder="••••••••"
+          placeholder={placeholder}
           secureTextEntry={!visible}
           autoCapitalize="none"
+          autoCorrect={false}
           autoComplete={autoComplete}
-          accessibilityLabel={etiqueta}
+          maxLength={maxLength}
+          accessibilityLabel={nombre}
           className="flex-1 px-4 py-3 text-body-md text-on-surface"
           placeholderTextColor={tema.onSurfaceVariant}
         />
