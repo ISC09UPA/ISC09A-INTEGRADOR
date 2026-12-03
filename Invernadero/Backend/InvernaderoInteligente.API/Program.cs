@@ -143,6 +143,16 @@ builder.Services
             RoleClaimType = "role",
             ClockSkew = TimeSpan.FromMinutes(2)
         };
+        // Usuario borrado, desactivado, con otro rol o con otra contraseña: el token deja de servir (401)
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async contexto =>
+            {
+                var validador = contexto.HttpContext.RequestServices.GetRequiredService<ValidadorSesion>();
+                if (await validador.MotivoInvalidaAsync(contexto.Principal!, contexto.HttpContext.RequestAborted) is { } motivo)
+                    contexto.Fail(motivo);
+            }
+        };
     })
     // Token corto de las teselas del mapa (Seguridad/TokenTeselas.cs): otra llave y otra audiencia
     .AddJwtBearer(TokenTeselas.Esquema, o =>
@@ -151,6 +161,8 @@ builder.Services
         o.TokenValidationParameters = TokenTeselas.Validacion(auth.Llave);
     });
 builder.Services.AddSingleton<TokenTeselas>();
+builder.Services.AddSingleton<ValidadorSesion>();
+builder.Services.AddSingleton<ICacheSesiones>(sp => sp.GetRequiredService<ValidadorSesion>());
 // Roles visitante / operador / admin: matriz de permisos en Seguridad/Politicas.cs
 builder.Services.AgregarPoliticas();
 

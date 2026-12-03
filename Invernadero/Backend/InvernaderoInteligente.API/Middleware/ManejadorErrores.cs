@@ -20,6 +20,7 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             OperacionNoPermitidaException => (StatusCodes.Status409Conflict, "Operación no permitida"),
             CorreoNoVerificadoException => (StatusCodes.Status403Forbidden, "Verifica tu correo"),
             CodigoVerificacionException => (StatusCodes.Status400BadRequest, "Código no válido"),
+            ContrasenaIncorrectaException => (StatusCodes.Status400BadRequest, "Contraseña incorrecta"),
             EsperaReenvioException => (StatusCodes.Status429TooManyRequests, "Espera para pedir otro código"),
             CorreoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Correo no disponible"),
             ServicioIaNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Servicio de IA no disponible"),

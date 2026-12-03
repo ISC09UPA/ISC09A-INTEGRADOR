@@ -23,6 +23,10 @@ public sealed partial class EndpointsPublicosTests(ApiPruebas api) : IClassFixtu
         "POST api/Auth/registro",
         "POST api/Auth/verificar",
         "POST api/Auth/reenviar-codigo",
+        "POST api/Auth/olvide-contrasena",
+        "POST api/Auth/restablecer-contrasena",
+        // Apagar el push de un teléfono cuando su sesión ya venció (solo afecta a ese token)
+        "POST api/Dispositivos/push-token/baja",
         // Solo dicen si el servicio está configurado (true/false), sin datos
         "GET api/Comandos/estado",
         "GET api/speech/estado",

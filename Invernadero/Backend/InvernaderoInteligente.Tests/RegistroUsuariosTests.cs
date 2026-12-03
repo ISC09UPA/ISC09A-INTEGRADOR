@@ -38,6 +38,19 @@ public sealed class CorreoPruebas : INotificadorCodigoVerificacion
         Interlocked.Increment(ref Enviados);
         return Task.CompletedTask;
     }
+
+    /// <summary>Último código de "olvidé mi contraseña" de cada correo.</summary>
+    public ConcurrentDictionary<string, string> CodigosRecuperacion { get; } = new();
+    public int EnviadosRecuperacion;
+
+    public Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
+    {
+        if (Fallar)
+            throw new InvalidOperationException("ACS caído (prueba)");
+        CodigosRecuperacion[email] = codigo;
+        Interlocked.Increment(ref EnviadosRecuperacion);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>API real (Development + SQLite en un archivo temporal propio de cada fábrica).</summary>

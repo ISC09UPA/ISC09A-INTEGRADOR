@@ -26,6 +26,28 @@ public interface IUsuarioService
 
     /// <summary>Crea el admin inicial si no existe una cuenta con ese correo.</summary>
     Task AsegurarAdminAsync(string email, string nombre, string password, CancellationToken ct = default);
+
+    /// <summary>
+    /// El usuario cambia su contraseña dando la actual. Cambia el sello: sus otras sesiones dejan de servir.
+    /// Contraseña actual incorrecta → ContrasenaIncorrectaException (400).
+    /// </summary>
+    Task<UsuarioDto> CambiarContrasenaAsync(int id, string actual, string nueva, CancellationToken ct = default);
+}
+
+/// <summary>"Olvidé mi contraseña" con código de 6 dígitos al correo (mismas reglas que la verificación).</summary>
+public interface IRecuperacionService
+{
+    /// <summary>Manda el código si la cuenta existe, está activa y verificada; responde igual si no existe.</summary>
+    Task<RecuperacionPendienteDto> SolicitarAsync(string email, CancellationToken ct = default);
+
+    /// <summary>Código correcto → contraseña nueva, sello nuevo (cierra las demás sesiones) y el usuario para la sesión.</summary>
+    Task<UsuarioDto> RestablecerAsync(string email, string codigo, string nueva, CancellationToken ct = default);
+}
+
+/// <summary>La API guarda 1 min si cada sesión sigue siendo válida; al cambiar algo del usuario se borra al momento.</summary>
+public interface ICacheSesiones
+{
+    void Invalidar(int usuarioId);
 }
 
 /// <summary>Registro público con verificación de correo por código de 6 dígitos.</summary>
@@ -51,6 +73,9 @@ public interface IRegistroService
 public interface INotificadorCodigoVerificacion
 {
     Task EnviarCodigoAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default);
+
+    /// <summary>Código para restablecer la contraseña ("Olvidé mi contraseña").</summary>
+    Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default);
 }
 
 /// <summary>Genera el JWT de una sesión.</summary>

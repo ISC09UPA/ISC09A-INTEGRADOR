@@ -20,6 +20,9 @@ public class CorreoNoVerificadoException(string email)
 /// <summary>Código de verificación incorrecto, vencido o agotado (la API responde 400).</summary>
 public class CodigoVerificacionException(string message) : Exception(message);
 
+/// <summary>La contraseña actual no coincide al cambiarla. La API la convierte en 400 (no 401: no es la sesión).</summary>
+public class ContrasenaIncorrectaException(string message) : Exception(message);
+
 /// <summary>Se pidió otro código antes de tiempo (la API responde 429 con Retry-After).</summary>
 public class EsperaReenvioException(int segundos)
     : Exception($"Espera {segundos} segundos para pedir otro código.")

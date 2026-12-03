@@ -75,6 +75,8 @@ public class InvernaderoDbContext : DbContext
         {
             e.ToTable("DispositivosPush");
             e.HasIndex(x => x.Token).IsUnique();
+            e.HasIndex(x => x.UsuarioId);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Usuario>(e =>
@@ -86,6 +88,11 @@ public class InvernaderoDbContext : DbContext
             // Igual que RecibirAlertas: los usuarios previos quedan verificados; el registro guarda false
             e.Property(x => x.EmailVerificado).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.IntentosVerificacion).HasDefaultValue(0);
+            e.Property(x => x.IntentosRecuperacion).HasDefaultValue(0);
+            // Filas que ya existían o que se insertan sin la columna también reciben un sello (EsquemaSqlServer hace lo mismo)
+            e.Property(x => x.SelloSeguridad).HasDefaultValueSql(Database.IsSqlite()
+                ? "lower(hex(randomblob(16)))"
+                : "REPLACE(CONVERT(nvarchar(40), NEWID()), '-', '')");
         });
 
         modelBuilder.Entity<BitacoraComando>(e =>

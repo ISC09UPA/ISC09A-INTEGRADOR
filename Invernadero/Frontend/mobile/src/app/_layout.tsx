@@ -147,6 +147,7 @@ export default function LayoutRaiz() {
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="opciones" />
               <Stack.Screen name="perfil" />
+              <Stack.Screen name="cambiar-contrasena" />
               <Stack.Screen name="admin/usuarios" />
               <Stack.Screen name="admin/bitacora" />
               <Stack.Screen name="vivero-mapa" />

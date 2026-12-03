@@ -1,3 +1,4 @@
+import { CampoContrasena } from '@/components/auth/CampoContrasena';
 import { Boton } from '@/components/ui/Botones';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -140,27 +141,23 @@ export default function Registro() {
               error={errores.correo}
               colorPlaceholder={tema.onSurfaceVariant}
             />
-            <Campo
+            <CampoContrasena
               etiqueta="Contraseña"
-              value={contrasena}
-              onChangeText={setContrasena}
+              valor={contrasena}
+              onCambiar={setContrasena}
               placeholder={`Mínimo ${MIN_CONTRASENA} caracteres`}
-              secureTextEntry
               autoComplete="new-password"
               maxLength={MAX_CONTRASENA}
               error={errores.contrasena}
-              colorPlaceholder={tema.onSurfaceVariant}
             />
-            <Campo
+            <CampoContrasena
               etiqueta="Confirmar contraseña"
-              value={confirmar}
-              onChangeText={setConfirmar}
+              valor={confirmar}
+              onCambiar={setConfirmar}
               placeholder="Repite la contraseña"
-              secureTextEntry
               autoComplete="new-password"
               maxLength={MAX_CONTRASENA}
               error={errores.confirmar}
-              colorPlaceholder={tema.onSurfaceVariant}
             />
 
             {errores.general && (

@@ -163,6 +163,27 @@ public static class EsquemaSqlServer
                    CHECK ([Rol] IN (N''admin'', N''operador'', N''visitante''))');
         """;
 
+    /// <summary>Sello de seguridad, código de recuperación y dueño de cada teléfono para push.</summary>
+    public const string SesionSegura = """
+        IF COL_LENGTH(N'Usuarios', N'SelloSeguridad') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [SelloSeguridad] nvarchar(40) NOT NULL
+                   CONSTRAINT [DF_Usuarios_SelloSeguridad] DEFAULT (REPLACE(CONVERT(nvarchar(40), NEWID()), N''-'', N''''))');
+        IF COL_LENGTH(N'Usuarios', N'CodigoRecuperacionHash') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [CodigoRecuperacionHash] nvarchar(200) NULL');
+        IF COL_LENGTH(N'Usuarios', N'CodigoRecuperacionExpira') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [CodigoRecuperacionExpira] datetime2 NULL');
+        IF COL_LENGTH(N'Usuarios', N'IntentosRecuperacion') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [IntentosRecuperacion] int NOT NULL
+                   CONSTRAINT [DF_Usuarios_IntentosRecuperacion] DEFAULT 0');
+        IF COL_LENGTH(N'DispositivosPush', N'UsuarioId') IS NULL
+        BEGIN
+            EXEC(N'ALTER TABLE [DispositivosPush] ADD [UsuarioId] int NULL');
+            EXEC(N'CREATE INDEX [IX_DispositivosPush_UsuarioId] ON [DispositivosPush] ([UsuarioId])');
+            EXEC(N'ALTER TABLE [DispositivosPush] ADD CONSTRAINT [FK_DispositivosPush_Usuarios_UsuarioId]
+                   FOREIGN KEY ([UsuarioId]) REFERENCES [Usuarios] ([Id]) ON DELETE CASCADE');
+        END;
+        """;
+
     public const string BitacoraComandos = """
         IF OBJECT_ID(N'[BitacoraComandos]', N'U') IS NULL
         BEGIN
@@ -227,6 +248,15 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudo verificar la tabla Usuarios en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(SesionSegura, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudieron verificar las columnas de sesión segura en Azure SQL");
         }
 
         try

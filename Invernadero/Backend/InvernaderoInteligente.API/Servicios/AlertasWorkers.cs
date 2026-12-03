@@ -14,6 +14,13 @@ public sealed class EnvioAlertasWorker(
     IServiceScopeFactory scopes,
     ILogger<EnvioAlertasWorker> logger) : BackgroundService
 {
+    /// <summary>ExpoPushTokens activos cuyo dueño sigue activo y con el correo verificado.</summary>
+    public static Task<List<string>> TokensPushAsync(InvernaderoDbContext db, CancellationToken ct) =>
+        db.DispositivosPush
+            .Where(d => d.Activo && db.Usuarios.Any(u => u.Id == d.UsuarioId && u.Activo && u.EmailVerificado))
+            .Select(d => d.Token)
+            .ToListAsync(ct);
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         await foreach (var id in cola.Lector.ReadAllAsync(ct))
@@ -41,7 +48,8 @@ public sealed class EnvioAlertasWorker(
         if (alerta is null)
             return;
 
-        var tokens = await db.DispositivosPush.Where(d => d.Activo).Select(d => d.Token).ToListAsync(ct);
+        // Solo teléfonos de usuarios activos y verificados (los registrados antes de ligar el dueño ya no reciben)
+        var tokens = await TokensPushAsync(db, ct);
         if (tokens.Count > 0)
         {
             try
