@@ -1,4 +1,3 @@
-import { PLANTAS_SEMILLA } from '@/mocks/datos';
 import type { EstadoDispositivo, EventoTimeline, OrigenRiego, Riego } from '../types';
 
 export interface LecturaApi {
@@ -153,16 +152,10 @@ export function construirEstadoDispositivo(
 }
 
 export function mapearRiegoApi(riego: RiegoApi): Riego {
-  const planta = PLANTAS_SEMILLA.find(
-    (item) =>
-      item.id === riego.zona ||
-      item.nombre === riego.zona ||
-      item.sector === riego.zona,
-  );
-
   return {
     id: String(riego.id),
-    plantaId: planta?.id ?? String(riego.invernaderoId ?? INVERNADERO_ID),
+    // La zona que mandó la Raspberry (o el invernadero si no mandó zona)
+    plantaId: riego.zona?.trim() || `Invernadero ${riego.invernaderoId ?? INVERNADERO_ID}`,
     inicio: riego.fechaHoraInicio,
     duracionSeg: riego.duracionSegundos,
     volumenMl: riego.volumenMl ?? 0,
@@ -172,16 +165,15 @@ export function mapearRiegoApi(riego: RiegoApi): Riego {
 }
 
 export function mapearRiegoTimeline(riego: Riego): EventoTimeline {
-  const planta = PLANTAS_SEMILLA.find((item) => item.id === riego.plantaId);
-
+  const cuanto = riego.volumenMl > 0 ? `${riego.volumenMl} mL` : `${riego.duracionSeg} s`;
   return {
     id: riego.id,
     tipo: 'riego',
     titulo: `Riego ${riego.origen}`,
-    descripcion: `Riego registrado de ${riego.volumenMl} mL en ${riego.plantaId}.`,
+    descripcion: `Riego registrado de ${cuanto} en ${riego.plantaId}.`,
     fecha: riego.inicio,
     plantaId: riego.plantaId,
-    plantaNombre: planta?.nombre ?? riego.plantaId,
+    plantaNombre: riego.plantaId,
     humedadAntes: riego.humedadAntes,
     volumenMl: riego.volumenMl,
     origen: riego.origen,

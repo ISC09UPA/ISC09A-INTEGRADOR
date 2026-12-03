@@ -1,5 +1,4 @@
 
-import { Confirmar } from '@/components/Confirmar';
 import { TimelineItem } from '@/components/TimelineItem';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
@@ -7,25 +6,21 @@ import { ErrorConReintento, Vacio } from '@/components/ui/Estados';
 import { Select, type Opcion } from '@/components/ui/Select';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { timelineService } from '../../../services';
-import { backendApiEnabled } from '../../../services/backendApi';
-import { useSesion } from '../../../store/useSesionStore';
 import { hapticoToque } from '../../../utils/haptico';
 
-type FiltroTipo = 'todo' | 'riego' | 'alerta' | 'clima' | 'ia';
-type FiltroPlanta = string; // 'todas' | id
+type FiltroTipo = 'todo' | 'riego' | 'alerta' | 'ia';
 type FiltroRango = 'hoy' | 'semana' | 'mes';
 
 const OPCIONES_TIPO: Opcion<FiltroTipo>[] = [
   { valor: 'todo', etiqueta: 'Todo' },
   { valor: 'riego', etiqueta: '💧 Riegos' },
   { valor: 'alerta', etiqueta: '⚠️ Alertas' },
-  { valor: 'clima', etiqueta: '🌡️ Clima' },
   { valor: 'ia', etiqueta: '🤖 Azure IA' },
 ];
 
@@ -35,25 +30,15 @@ const OPCIONES_RANGO: Opcion<FiltroRango>[] = [
   { valor: 'mes', etiqueta: 'Este mes' },
 ];
 
-const OPCIONES_PLANTA: Opcion<FiltroPlanta>[] = [
-  { valor: 'todas', etiqueta: '🌱 Todas las plantas' },
-  { valor: 'albahaca-1', etiqueta: '🌿 Albahaca #1' },
-  { valor: 'tomate-1', etiqueta: '🍅 Tomate Cherry' },
-  { valor: 'menta-1', etiqueta: '🍃 Menta Piperita' },
-];
 
 const DIAS_RANGO: Record<FiltroRango, number> = { hoy: 1, semana: 7, mes: 30 };
 const MS_DIA = 86_400_000;
 
 export default function Timeline() {
   const tema = useTema();
-  const qc = useQueryClient();
-  const esAdmin = useSesion((s) => s.usuario?.rol === 'admin');
 
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todo');
-  const [filtroPlanta, setFiltroPlanta] = useState<FiltroPlanta>('todas');
   const [filtroRango, setFiltroRango] = useState<FiltroRango>('semana');
-  const [confirmarLimpieza, setConfirmarLimpieza] = useState(false);
 
   // Referencia de "ahora" para el rango y los KPIs. Se inicializa de forma perezosa
   // (sin parpadeo) y se actualiza al refrescar.
@@ -61,9 +46,8 @@ export default function Timeline() {
   const hoyStr = new Date(ahoraMs).toDateString();
 
   const eventos = useInfiniteQuery({
-    queryKey: ['eventos', filtroTipo, filtroPlanta],
-    queryFn: ({ pageParam }) =>
-      timelineService.listarEventos({ tipo: filtroTipo, plantaId: filtroPlanta, pagina: pageParam }),
+    queryKey: ['eventos', filtroTipo],
+    queryFn: ({ pageParam }) => timelineService.listarEventos({ tipo: filtroTipo, pagina: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (ultima) => ultima.siguientePagina ?? undefined,
   });
@@ -90,7 +74,6 @@ export default function Timeline() {
 
   function restablecerFiltros() {
     setFiltroTipo('todo');
-    setFiltroPlanta('todas');
     setFiltroRango('semana');
     void eventos.refetch();
   }
@@ -187,19 +170,10 @@ export default function Timeline() {
                     {alertasHoy > 0 && <View className="h-2 w-2 rounded-full bg-error" />}
                   </View>
                 </View>
-                <View className="h-8 w-px bg-surface-container-highest" />
-                <View className="flex-1 items-center">
-                  <MaterialIcons name="verified" size={16} color={tema.primary} />
-                  <Text className="text-label-sm font-semibold uppercase text-primary" style={{ fontSize: 10 }}>
-                    Eficiencia
-                  </Text>
-                  <Text className="mt-0.5 text-title-md text-primary">96%</Text>
-                </View>
               </Card>
 
               {/* Filtros */}
               <View className="mt-3 flex-row gap-2">
-                <Select valor={filtroPlanta} opciones={OPCIONES_PLANTA} onChange={setFiltroPlanta} />
                 <Select valor={filtroRango} opciones={OPCIONES_RANGO} onChange={setFiltroRango} />
               </View>
 
@@ -210,7 +184,7 @@ export default function Timeline() {
                     key={o.valor}
                     texto={o.etiqueta}
                     activo={filtroTipo === o.valor}
-                    conteo={o.valor === 'todo' && filtroPlanta === 'todas' && filtroRango === 'semana' ? total : undefined}
+                    conteo={o.valor === 'todo' && filtroRango === 'semana' ? total : undefined}
                     onPress={() => {
                       hapticoToque();
                       setFiltroTipo(o.valor);
@@ -258,19 +232,6 @@ export default function Timeline() {
 
       {/* Pie: acciones secundarias */}
       <View className="flex-row items-center justify-end border-t border-surface-container-high bg-surface px-4 py-2">
-        {!backendApiEnabled && esAdmin && (
-          <Pressable
-            onPress={() => {
-              hapticoToque();
-              setConfirmarLimpieza(true);
-            }}
-            className="min-h-[44px] flex-row items-center gap-1 rounded-lg px-2 py-1.5"
-            accessibilityRole="button"
-          >
-            <MaterialIcons name="delete-sweep" size={16} color={tema.onSurfaceVariant} />
-            <Text className="text-label-md text-on-surface-variant">Limpiar historial</Text>
-          </Pressable>
-        )}
         <Pressable
           onPress={() => {
             hapticoToque();
@@ -284,22 +245,6 @@ export default function Timeline() {
         </Pressable>
       </View>
 
-      {!backendApiEnabled && esAdmin && (
-        <Confirmar
-          visible={confirmarLimpieza}
-          titulo="Limpiar historial"
-          descripcion="Se eliminarán todos los eventos del timeline de esta demo. La acción no se puede deshacer."
-          textoConfirmar="Limpiar"
-          peligroso
-          onCancelar={() => setConfirmarLimpieza(false)}
-          onConfirmar={() => {
-            setConfirmarLimpieza(false);
-            void timelineService.limpiarHistorial().then(() => {
-              qc.invalidateQueries({ queryKey: ['eventos'] });
-            });
-          }}
-        />
-      )}
     </View>
   );
 }

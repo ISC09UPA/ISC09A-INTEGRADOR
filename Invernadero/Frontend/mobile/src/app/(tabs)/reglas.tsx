@@ -202,6 +202,17 @@ export default function ReglasScreen() {
         }
         ListHeaderComponent={
           <View style={{ gap: 16, marginBottom: 16 }}>
+            {/* Esta pantalla todavía no llega a la Raspberry: se reemplaza por "Ajustes del riego" (Bloque 6) */}
+            <View
+              accessibilityRole="alert"
+              style={{ borderRadius: 12, padding: 12, backgroundColor: tema.tertiaryContainer }}
+            >
+              <Text style={{ fontWeight: '700', color: tema.onTertiaryContainer }}>Modo demostración</Text>
+              <Text style={{ fontSize: 13, color: tema.onTertiaryContainer }}>
+                Estas reglas solo se guardan en este teléfono y no cambian nada en la Raspberry.
+              </Text>
+            </View>
+
             <BannerMotor
               activas={activas}
               total={reglas.length}

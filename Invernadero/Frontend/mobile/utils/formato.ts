@@ -42,8 +42,8 @@ export function etiquetaEstadoSalud(estado: string): { texto: string; color: 'pr
 }
 
 
-// Dominios desde los que se permite cargar imágenes remotas.
-const HOSTS_IMAGEN = new Set<string>(['lh3.googleusercontent.com']); // temporal: desaparecerá con los mocks
+// Dominios desde los que se permite cargar imágenes remotas: solo la API.
+const HOSTS_IMAGEN = new Set<string>();
 
 const urlApi = (process.env.EXPO_PUBLIC_TELEMETRIA_API_URL ?? '').trim();
 const hostApi = /^https:\/\/([^/:?#]+)/i.exec(urlApi)?.[1]?.toLowerCase();
