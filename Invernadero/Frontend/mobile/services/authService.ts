@@ -168,7 +168,10 @@ export async function registrar(nombre: string, email: string, contrasena: strin
       case 409:
         throw new Error('Este correo ya está registrado. Inicia sesión o usa otro correo.');
       case 400:
-        throw new Error('Revisa tus datos: nombre obligatorio, correo válido y contraseña de 8 a 128 caracteres.');
+        // La API dice qué campo falló (p. ej. contraseña de las más usadas); si no, el aviso general
+        throw new Error(
+          e.datos?.errors ? e.message : 'Revisa tus datos: nombre obligatorio, correo válido y contraseña de 8 a 128 caracteres.',
+        );
       case 429:
         throw new EsperaReenvioError(
           e.datos?.reenviarEnSegundos ? `Espera ${segundosDeEspera(e)} segundos para volver a intentarlo.` : MENSAJE_DEMASIADOS_INTENTOS,
@@ -275,7 +278,8 @@ export async function usuarioActual(): Promise<Usuario | null> {
 
 /** Mensaje del ProblemDetails de la API (detail), o el texto por defecto. */
 function detalleApi(e: BackendApiError, porDefecto: string): string {
-  return typeof e.datos?.detail === 'string' ? e.datos.detail : porDefecto;
+  if (typeof e.datos?.detail === 'string') return e.datos.detail;
+  return e.datos?.errors ? e.message : porDefecto;
 }
 
 /**

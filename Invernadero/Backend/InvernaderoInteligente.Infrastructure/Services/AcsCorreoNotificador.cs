@@ -57,17 +57,8 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
         if (destinatarios.Count == 0)
             return 0;
 
-        var titulo = WebUtility.HtmlEncode(alerta.Titulo);
-        var mensaje = WebUtility.HtmlEncode(alerta.Mensaje);
+        var html = HtmlAlerta(alerta);
         var fecha = alerta.FechaHora.ToString("dd/MM/yyyy HH:mm") + " UTC";
-        var color = alerta.Nivel == "critica" ? "#b3261e" : alerta.Nivel == "advertencia" ? "#c77700" : "#2e7d32";
-        var html = $"""
-            <div style="font-family:Arial,sans-serif;max-width:520px">
-              <h2 style="color:{color};margin:0 0 8px">{titulo}</h2>
-              <p style="font-size:15px;color:#222">{mensaje}</p>
-              <p style="font-size:12px;color:#666">{fecha} · Invernadero inteligente (RiegoSmart IA)</p>
-            </div>
-            """;
 
         var contenido = new EmailContent($"[Invernadero] {alerta.Titulo}")
         {
@@ -93,15 +84,7 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
             throw new InvalidOperationException("Falta AcsEmail__ConnectionString o AcsEmail__Remitente para mandar el código.");
 
         var minutos = (int)vigencia.TotalMinutes;
-        var saludo = WebUtility.HtmlEncode(nombre);
-        var html = $"""
-            <div style="font-family:Arial,sans-serif;max-width:520px">
-              <h2 style="color:#2e7d32;margin:0 0 8px">Restablece tu contraseña</h2>
-              <p style="font-size:15px;color:#222">Hola {saludo}, este es tu código para poner una contraseña nueva en RiegoSmart IA:</p>
-              <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1b5e20;margin:16px 0">{codigo}</p>
-              <p style="font-size:13px;color:#555">Vence en {minutos} minutos. Si no lo pediste, ignora este correo: tu contraseña no cambia.</p>
-            </div>
-            """;
+        var html = HtmlCodigo(nombre, codigo, minutos, recuperacion: true);
         var contenido = new EmailContent($"Tu código para restablecer la contraseña: {codigo}")
         {
             Html = html,
@@ -117,15 +100,7 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
             throw new InvalidOperationException("Falta AcsEmail__ConnectionString o AcsEmail__Remitente para mandar el código.");
 
         var minutos = (int)vigencia.TotalMinutes;
-        var saludo = WebUtility.HtmlEncode(nombre);
-        var html = $"""
-            <div style="font-family:Arial,sans-serif;max-width:520px">
-              <h2 style="color:#2e7d32;margin:0 0 8px">Verifica tu correo</h2>
-              <p style="font-size:15px;color:#222">Hola {saludo}, este es tu código para activar tu cuenta de RiegoSmart IA:</p>
-              <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1b5e20;margin:16px 0">{codigo}</p>
-              <p style="font-size:13px;color:#555">Vence en {minutos} minutos. Si no creaste una cuenta, ignora este correo.</p>
-            </div>
-            """;
+        var html = HtmlCodigo(nombre, codigo, minutos, recuperacion: false);
         var contenido = new EmailContent($"Tu código de verificación: {codigo}")
         {
             Html = html,
@@ -135,5 +110,39 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
 
         // Started: ACS aceptó el correo (la entrega tarda unos segundos)
         await _cliente.Value.SendAsync(WaitUntil.Started, correo, ct);
+    }
+
+    /// <summary>Cuerpo HTML de una alerta: título y mensaje escapados.</summary>
+    public static string HtmlAlerta(Alerta alerta)
+    {
+        var titulo = WebUtility.HtmlEncode(alerta.Titulo);
+        var mensaje = WebUtility.HtmlEncode(alerta.Mensaje);
+        var fecha = alerta.FechaHora.ToString("dd/MM/yyyy HH:mm") + " UTC";
+        var color = alerta.Nivel == "critica" ? "#b3261e" : alerta.Nivel == "advertencia" ? "#c77700" : "#2e7d32";
+        return $"""
+            <div style="font-family:Arial,sans-serif;max-width:520px">
+              <h2 style="color:{color};margin:0 0 8px">{titulo}</h2>
+              <p style="font-size:15px;color:#222">{mensaje}</p>
+              <p style="font-size:12px;color:#666">{fecha} · Invernadero inteligente (RiegoSmart IA)</p>
+            </div>
+            """;
+    }
+
+    /// <summary>Cuerpo HTML del código de 6 dígitos (verificación o restablecer contraseña): todo escapado.</summary>
+    public static string HtmlCodigo(string nombre, string codigo, int minutos, bool recuperacion)
+    {
+        var saludo = WebUtility.HtmlEncode(nombre);
+        var digitos = WebUtility.HtmlEncode(codigo);
+        var (titulo, para, aviso) = recuperacion
+            ? ("Restablece tu contraseña", "poner una contraseña nueva en", "Si no lo pediste, ignora este correo: tu contraseña no cambia.")
+            : ("Verifica tu correo", "activar tu cuenta de", "Si no creaste una cuenta, ignora este correo.");
+        return $"""
+            <div style="font-family:Arial,sans-serif;max-width:520px">
+              <h2 style="color:#2e7d32;margin:0 0 8px">{titulo}</h2>
+              <p style="font-size:15px;color:#222">Hola {saludo}, este es tu código para {para} RiegoSmart IA:</p>
+              <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1b5e20;margin:16px 0">{digitos}</p>
+              <p style="font-size:13px;color:#555">Vence en {minutos} minutos. {aviso}</p>
+            </div>
+            """;
     }
 }

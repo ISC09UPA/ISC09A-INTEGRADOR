@@ -11,7 +11,7 @@ public class CrearLecturaDto
     [Required, MaxLength(30)]
     public string Tipo { get; set; } = string.Empty;
 
-    [Required]
+    [Required, Range(-100_000, 1_000_000, ErrorMessage = "Valor fuera de rango.")]
     public double? Valor { get; set; }
 
     [Required, MaxLength(10)]
@@ -63,7 +63,10 @@ public class LecturasOpciones
 /// <summary>Filtros opcionales del GET.</summary>
 public class FiltroExportacionLecturasDto
 {
+    [MaxLength(50)]
     public string? SensorId { get; set; }
+
+    [MaxLength(30)]
     public string? Tipo { get; set; }
 
     [Range(1, int.MaxValue)]

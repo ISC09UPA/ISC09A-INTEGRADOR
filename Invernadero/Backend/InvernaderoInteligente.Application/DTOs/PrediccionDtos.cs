@@ -28,6 +28,7 @@ public class SolicitarPrediccionDto
     /// Opcional: mediciones (altura y hojas). Si no se mandan, se usan las guardadas con
     /// POST /api/Mediciones.
     /// </summary>
+    [MaxLength(100, ErrorMessage = "Máximo 100 mediciones.")]
     public List<MedicionPlantaDto> Mediciones { get; set; } = [];
 }
 

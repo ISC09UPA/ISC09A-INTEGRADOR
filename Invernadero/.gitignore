@@ -1,0 +1,31 @@
+# Secretos y datos locales de todo el proyecto Invernadero (además de los .gitignore de cada carpeta).
+# Ningún secreto va al repo: se pegan en App Service / Function App / .env de la Raspberry.
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Credenciales de Firebase/Google (service account)
+*adminsdk*.json
+google-services*.json.bak
+
+# Azure Functions local y perfiles de publicación
+local.settings.json
+*.PublishSettings
+*.pubxml.user
+
+# Bases de datos locales (SQLite de la API y de la Raspberry)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Fotos de la cámara (se suben a Blob Storage)
+fotos/
+**/fotos/
+
+# Llaves y certificados
+*.pfx
+*.pem
+*.key

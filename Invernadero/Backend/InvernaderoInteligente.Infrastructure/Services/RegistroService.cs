@@ -1,3 +1,4 @@
+using InvernaderoInteligente.Application.Seguridad;
 using System.Security.Cryptography;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Exceptions;
@@ -202,13 +203,14 @@ public sealed class CodigoEnLogNotificador(ILogger<CodigoEnLogNotificador> logge
 {
     public Task EnviarCodigoAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
     {
-        logger.LogWarning("[DESARROLLO] Código de verificación para {Email}: {Codigo}", email, codigo);
+        // Solo existe en desarrollo local sin ACS (Program.cs): es la única forma de ver el código
+        logger.LogWarning("[DESARROLLO] Código de verificación para {Email}: {Codigo}", Privacidad.EnmascararCorreo(email), codigo);
         return Task.CompletedTask;
     }
 
     public Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
     {
-        logger.LogWarning("[DESARROLLO] Código para restablecer la contraseña de {Email}: {Codigo}", email, codigo);
+        logger.LogWarning("[DESARROLLO] Código para restablecer la contraseña de {Email}: {Codigo}", Privacidad.EnmascararCorreo(email), codigo);
         return Task.CompletedTask;
     }
 }

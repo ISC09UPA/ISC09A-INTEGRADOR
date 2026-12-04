@@ -1,3 +1,4 @@
+using InvernaderoInteligente.Application.Seguridad;
 using InvernaderoInteligente.API.Servicios;
 using InvernaderoInteligente.API.Middleware;
 using InvernaderoInteligente.API.Salud;
@@ -15,6 +16,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Swagger/OpenAPI: solo en desarrollo (ver más abajo, app.Environment.IsDevelopment()).
 var connectionString = builder.Configuration.GetConnectionString("Invernadero");
 var corsOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -41,6 +44,14 @@ builder.Services.AddHealthChecks()
     .AddCheck<BaseDatosHealthCheck>("baseDatos")
     .AddCheck<TelemetriaHealthCheck>("telemetria");
 
+// Cuerpo máximo por defecto 1 MB (JSON); solo voz (15 MB) y fotos (4 MB) lo suben con [RequestSizeLimit]
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.Limits.MaxRequestBodySize = LimitesPeticion.CuerpoMaximoBytes;
+    o.AddServerHeader = false; // no anunciar "Server: Kestrel"
+});
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+    o.MultipartBodyLengthLimit = LimitesPeticion.CuerpoMaximoBytes);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options =>
@@ -177,6 +188,7 @@ builder.Services.AgregarLimiteAuth(
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseMiddleware<CabecerasSeguridad>();
 app.UseCors("MobileWeb");
 app.UseMiddleware<ApiKeyMiddleware>();
 app.UseAuthentication();
@@ -205,6 +217,10 @@ using (var scope = app.Services.CreateScope())
 
     if (llaveJwtFaltante)
         app.Logger.LogWarning("Desarrollo sin Auth__JwtKey: se usa una llave temporal y las sesiones se pierden al reiniciar.");
+
+    // Nunca se escribe la contraseña: solo si es débil (menos de 12 caracteres o de las 1000 más usadas)
+    if (!string.IsNullOrWhiteSpace(auth.AdminPassword) && ContrasenasComunes.EsDebilParaAdmin(auth.AdminPassword))
+        app.Logger.LogWarning("Auth__AdminPassword es débil (menos de 12 caracteres o muy común): cámbiala en App Service.");
 
     // Admin inicial (solo si no existe una cuenta con ese correo)
     if (!string.IsNullOrWhiteSpace(auth.AdminPassword))
@@ -239,3 +255,9 @@ app.MapHealthChecks("/api/Salud", new HealthCheckOptions { ResponseWriter = Resp
 
 app.MapControllers();
 app.Run();
+
+/// <summary>Límites de tamaño de las peticiones.</summary>
+public static class LimitesPeticion
+{
+    public const long CuerpoMaximoBytes = 1024 * 1024;
+}

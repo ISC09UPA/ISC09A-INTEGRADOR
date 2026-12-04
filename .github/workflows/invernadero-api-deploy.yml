@@ -12,6 +12,7 @@ on:
       - 'Invernadero/Backend/InvernaderoInteligente.Domain/**'
       - 'Invernadero/Backend/InvernaderoInteligente.Infrastructure/**'
       - '.github/workflows/invernadero-api-deploy.yml'
+      - 'Invernadero/Backend/InvernaderoInteligente.Tests/**'
   workflow_dispatch: {}
 
 concurrency:
@@ -41,6 +42,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      # Si alguna prueba falla no se publica nada
+      - name: Pruebas antes de publicar
+        run: dotnet test Invernadero/Backend/InvernaderoInteligente.slnx --configuration Release
 
       - name: Publicar (Release)
         run: dotnet publish "$API_PROJECT" --configuration Release --output ./publish-api
