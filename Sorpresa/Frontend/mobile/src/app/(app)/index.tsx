@@ -7,14 +7,14 @@ import { useModo } from '@/context/ModoContext';
 import { useLockers } from '@/hooks/useLockers';
 
 export default function Inicio() {
-  const { modo, esAdmin } = useModo();
+  const { modo, esAdmin, puedeAlternar } = useModo();
   const datos = useLockers();
 
   return (
     <Pantalla onRefrescar={datos.recargar}>
       <Encabezado etiqueta={modo === 'admin' ? 'PANEL DE CONTROL' : 'MI ESPACIO SEGURO'} />
-      {esAdmin && <RoleToggle />}
-      {modo === 'admin' ? <AdminHome {...datos} /> : <UserHome {...datos} />}
+      {puedeAlternar && <RoleToggle />}
+      {modo === 'admin' && esAdmin ? <AdminHome {...datos} /> : <UserHome {...datos} />}
     </Pantalla>
   );
 }

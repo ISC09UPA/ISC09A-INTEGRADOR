@@ -61,6 +61,8 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
         var personId = personJson.RootElement.GetProperty("personId").GetString()
             ?? throw new InvalidOperationException("Azure Face no devolvió personId.");
 
+        _logger.LogInformation("Azure Face: persona creada. Grupo={Grupo}", _groupId);
+
         var addFace = await _http.PostAsJsonAsync(
             $"{_endpoint}/face/{_apiVersion}/persongroups/{_groupId}/persons/{personId}/persistedFaces?detectionModel=detection_03",
             new { url = imageSasUrl },
@@ -68,14 +70,39 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
 
         if (!addFace.IsSuccessStatusCode)
         {
-            await _http.DeleteAsync(
-                $"{_endpoint}/face/{_apiVersion}/persongroups/{_groupId}/persons/{personId}",
-                cancellationToken);
+            try
+            {
+                await EnsureFaceSuccessAsync(
+                    addFace,
+                    "Agregar rostro",
+                    cancellationToken);
+            }
+            catch
+            {
+                try
+                {
+                    var delete = await _http.DeleteAsync(
+                        $"{_endpoint}/face/{_apiVersion}/persongroups/{_groupId}/persons/{personId}",
+                        CancellationToken.None);
 
-            await EnsureFaceSuccessAsync(
-                addFace,
-                "Agregar rostro",
-                cancellationToken);
+                    if (!delete.IsSuccessStatusCode)
+                    {
+                        _logger.LogWarning(
+                            "Azure Face: no se pudo eliminar la persona huérfana. Grupo={Grupo} HttpStatus={HttpStatus}",
+                            _groupId,
+                            (int)delete.StatusCode);
+                    }
+                }
+                catch (Exception exLimpieza)
+                {
+                    _logger.LogWarning(
+                        exLimpieza,
+                        "Azure Face: error al eliminar la persona huérfana. Grupo={Grupo}",
+                        _groupId);
+                }
+
+                throw;
+            }
         }
 
         var train = await _http.PostAsync(
@@ -87,6 +114,8 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
             train,
             "Entrenar grupo",
             cancellationToken);
+
+        _logger.LogInformation("Azure Face: entrenamiento solicitado. Grupo={Grupo}", _groupId);
 
         await WaitForTrainingAsync(cancellationToken);
 
@@ -117,6 +146,9 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
             await detect.Content.ReadAsStringAsync(cancellationToken));
 
         var faces = detectJson.RootElement;
+        _logger.LogDebug(
+            "Azure Face: rostros detectados. Cantidad={Cantidad}",
+            faces.GetArrayLength());
 
         if (faces.GetArrayLength() != 1)
         {
@@ -155,12 +187,28 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
         var result = identifyJson.RootElement;
 
         if (result.GetArrayLength() == 0)
+        {
+            _logger.LogInformation("Azure Face: sin resultados de identificación.");
             return null;
+        }
 
         var candidates = result[0].GetProperty("candidates");
+        var cantidadCandidatos = candidates.GetArrayLength();
 
-        if (candidates.GetArrayLength() == 0)
+        if (cantidadCandidatos == 0)
+        {
+            _logger.LogInformation("Azure Face: sin candidatos sobre el umbral de confianza.");
             return null;
+        }
+
+        var confianza = candidates[0].TryGetProperty("confidence", out var confidence)
+            ? confidence.GetDouble()
+            : (double?)null;
+
+        _logger.LogInformation(
+            "Azure Face: identificación completada. Candidatos={Candidatos} Confianza={Confianza}",
+            cantidadCandidatos,
+            confianza);
 
         return candidates[0].GetProperty("personId").GetString();
     }
@@ -177,9 +225,15 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
             },
             cancellationToken);
 
-        if (response.IsSuccessStatusCode ||
-            response.StatusCode == HttpStatusCode.Conflict)
+        if (response.IsSuccessStatusCode)
         {
+            _logger.LogInformation("Azure Face: grupo verificado. Grupo={Grupo}", _groupId);
+            return;
+        }
+
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            _logger.LogInformation("Azure Face: grupo ya existente. Grupo={Grupo}", _groupId);
             return;
         }
 
@@ -197,23 +251,65 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
         if (response.IsSuccessStatusCode)
             return;
 
+        var requestId = response.Headers.TryGetValues("apim-request-id", out var ids)
+            ? ids.FirstOrDefault()
+            : response.Headers.TryGetValues("x-ms-request-id", out var ids2)
+                ? ids2.FirstOrDefault()
+                : null;
+
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
+        string? code = null;
+        string? message = null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+
+            if (doc.RootElement.TryGetProperty("error", out var error))
+            {
+                code = error.TryGetProperty("code", out var c) ? c.GetString() : null;
+                message = error.TryGetProperty("message", out var m) ? m.GetString() : null;
+            }
+        }
+        catch (JsonException)
+        {
+            // El cuerpo no era JSON; no se registra crudo.
+        }
+
         _logger.LogError(
-            "========== ERROR AZURE FACE ==========\n" +
-            "Operación: {Operation}\n" +
-            "HTTP: {StatusCode} ({StatusName})\n" +
-            "Respuesta: {ResponseBody}\n" +
-            "======================================",
+            "Azure Face falló. Operacion={Operacion} HttpStatus={HttpStatus} AzureErrorCode={AzureErrorCode} RequestId={RequestId} Mensaje={Mensaje}",
             operation,
             (int)response.StatusCode,
-            response.StatusCode,
-            body);
+            code ?? "(sin código)",
+            requestId ?? "(sin request id)",
+            Sanitizar(message));
 
         throw new InvalidOperationException(
             $"Azure Face falló en '{operation}'. " +
             $"HTTP {(int)response.StatusCode} ({response.StatusCode}). " +
-            $"Respuesta: {body}");
+            $"Código: {code ?? "desconocido"}.");
+    }
+
+    private static string? Sanitizar(string? texto, int max = 500)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+            return texto;
+
+        texto = System.Text.RegularExpressions.Regex.Replace(
+            texto,
+            @"https?://[^\s""']+",
+            m => m.Value.Contains('?')
+                ? m.Value[..m.Value.IndexOf('?')] + "?[REDACTED]"
+                : m.Value,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        texto = System.Text.RegularExpressions.Regex.Replace(
+            texto,
+            @"(?i)(sig|se|sp|sv|spr|skoid|sktid|skt|ske|sks|skv|sr|st)=[^&\s""]+",
+            "$1=[REDACTED]");
+
+        return texto.Length <= max ? texto : texto[..max] + "…";
     }
 
     private async Task WaitForTrainingAsync(
@@ -239,15 +335,37 @@ public sealed class AzureFaceRecognitionService : IFaceRecognitionService
 
             var status = json.RootElement.GetProperty("status").GetString();
 
+            _logger.LogDebug(
+                "Azure Face: entrenamiento en curso. Grupo={Grupo} Intento={Intento} Estado={Estado}",
+                _groupId,
+                attempt + 1,
+                status);
+
             if (status == "succeeded")
+            {
+                _logger.LogInformation(
+                    "Azure Face: entrenamiento completado. Grupo={Grupo} Intentos={Intentos}",
+                    _groupId,
+                    attempt + 1);
                 return;
+            }
 
             if (status == "failed")
             {
+                _logger.LogError(
+                    "Azure Face: entrenamiento falló. Grupo={Grupo} Intentos={Intentos}",
+                    _groupId,
+                    attempt + 1);
+
                 throw new InvalidOperationException(
                     "Azure Face no pudo entrenar el grupo de personas.");
             }
         }
+
+        _logger.LogWarning(
+            "Azure Face: entrenamiento agotó el tiempo de espera. Grupo={Grupo} EsperaMaximaSegundos={EsperaMaximaSegundos}",
+            _groupId,
+            60);
 
         throw new TimeoutException(
             "El entrenamiento de Azure Face sigue en proceso. Intenta iniciar sesión más tarde.");

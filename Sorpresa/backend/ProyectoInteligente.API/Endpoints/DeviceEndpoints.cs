@@ -4,6 +4,7 @@ using LockerSmart.Application.Interfaces;
 using LockerSmart.Domain.Enums;
 using LockerSmart.Domain.Entities;
 using LockerSmart.Infrastructure.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace LockerSmart.API.Endpoints;
@@ -24,7 +25,12 @@ public static class DeviceEndpoints
             var renta = await db.Rentas.FirstOrDefaultAsync(r => r.Id == rentaId, ct);
             if (renta is null) return Results.NotFound(new { error = "No existe la renta." });
             if (renta.UsuarioId != userId && !principal.IsInRole("Administrador")) return Results.Forbid();
-            if (renta.Estado is not (RentaEstado.Activa or RentaEstado.Excedida))
+            if (renta.Estado == RentaEstado.Excedida)
+                return Results.Conflict(new
+                {
+                    error = "La renta está excedida. La apertura del locker está bloqueada hasta que un administrador resuelva la situación."
+                });
+            if (renta.Estado != RentaEstado.Activa)
                 return Results.Conflict(new { error = "La renta no está activa." });
 
             var locker = await db.Lockers.FirstOrDefaultAsync(l => l.Id == renta.LockerId, ct);
@@ -33,6 +39,15 @@ public static class DeviceEndpoints
                 return Results.Conflict(new { error = "El locker está en mantenimiento y no puede abrirse." });
             if (!locker.PuertaCerrada)
                 return Results.Conflict(new { error = "La puerta ya aparece abierta; verifica el estado físico antes de enviar otro comando." });
+
+            var comandoActivo = await db.ComandosDispositivo.AsNoTracking()
+                .Where(x => x.RentaId == renta.Id &&
+                            (x.Estado == ComandoEstado.Pendiente || x.Estado == ComandoEstado.Enviado))
+                .OrderByDescending(x => x.CreadoUtc)
+                .ThenByDescending(x => x.Id)
+                .FirstOrDefaultAsync(ct);
+            if (comandoActivo is not null)
+                return RespuestaComandoExistente(comandoActivo);
 
             var commandId = Guid.NewGuid().ToString("N");
             var now = DateTime.UtcNow;
@@ -46,7 +61,24 @@ public static class DeviceEndpoints
                 Motivo = command.Motivo, CreadoUtc = now
             };
             db.ComandosDispositivo.Add(record);
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (EsConflictoDeComandoActivo(ex))
+            {
+                db.Entry(record).State = EntityState.Detached;
+                comandoActivo = await db.ComandosDispositivo.AsNoTracking()
+                    .Where(x => x.RentaId == renta.Id &&
+                                (x.Estado == ComandoEstado.Pendiente || x.Estado == ComandoEstado.Enviado))
+                    .OrderByDescending(x => x.CreadoUtc)
+                    .ThenByDescending(x => x.Id)
+                    .FirstOrDefaultAsync(ct);
+                if (comandoActivo is not null)
+                    return RespuestaComandoExistente(comandoActivo);
+                throw;
+            }
+
             try
             {
                 await messaging.EnviarComandoAsync(command, ct);
@@ -67,6 +99,34 @@ public static class DeviceEndpoints
                 commandId, locker = locker.Codigo, status = "Enviado",
                 message = "El envío no confirma que la Raspberry Pi haya ejecutado la apertura."
             });
+        });
+
+        group.MapGet("/rentas/{rentaId:int}/comandos", async (
+            int rentaId, ClaimsPrincipal principal, AppDbContext db, int? cantidad, CancellationToken ct) =>
+        {
+            if (!int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Results.Unauthorized();
+
+            var renta = await db.Rentas.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == rentaId, ct);
+            if (renta is null) return Results.NotFound(new { error = "No existe la renta." });
+            if (renta.UsuarioId != userId && !principal.IsInRole("Administrador"))
+                return Results.Forbid();
+
+            var take = Math.Clamp(cantidad ?? 5, 1, 20);
+            var commands = await db.ComandosDispositivo.AsNoTracking()
+                .Where(x => x.RentaId == rentaId)
+                .OrderByDescending(x => x.CreadoUtc)
+                .ThenByDescending(x => x.Id)
+                .Take(take)
+                .Select(x => new
+                {
+                    x.CommandId, x.LockerCodigo, x.RentaId, x.Accion,
+                    estado = x.Estado.ToString(), x.Motivo,
+                    x.RespuestaDispositivo, x.CreadoUtc, x.ActualizadoUtc
+                })
+                .ToListAsync(ct);
+            return Results.Ok(commands);
         });
 
         group.MapGet("/comandos/{commandId}", async (
@@ -112,5 +172,27 @@ public static class DeviceEndpoints
                 .ToListAsync(ct);
             return Results.Ok(events);
         });
+    }
+
+    private static IResult RespuestaComandoExistente(ComandoDispositivo comando) =>
+        Results.Accepted($"/api/dispositivos/comandos/{comando.CommandId}", new
+        {
+            commandId = comando.CommandId,
+            locker = comando.LockerCodigo,
+            status = comando.Estado.ToString(),
+            message = "El envío no confirma que la Raspberry Pi haya ejecutado la apertura."
+        });
+
+    private static bool EsConflictoDeComandoActivo(DbUpdateException exception)
+    {
+        for (Exception? actual = exception; actual is not null; actual = actual.InnerException)
+        {
+            if (actual is SqlException sql &&
+                sql.Number is 2601 or 2627 &&
+                sql.Message.Contains("IX_ComandosDispositivo_RentaId_Activo",
+                    StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 }

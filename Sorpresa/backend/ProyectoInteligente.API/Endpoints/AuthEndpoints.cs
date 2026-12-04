@@ -1,17 +1,10 @@
 using System.Security.Claims;
+using System.Text.Json;
 using LockerSmart.Application.DTOs;
 using LockerSmart.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LockerSmart.API.Endpoints;
-
-public sealed class RegistroForm
-{
-    [FromForm] public string Nombre { get; set; } = "";
-    [FromForm] public string Email { get; set; } = "";
-    [FromForm] public string Password { get; set; } = "";
-    [FromForm] public IFormFile? Foto { get; set; }
-}
 
 public sealed class FaceLoginForm
 {
@@ -20,30 +13,63 @@ public sealed class FaceLoginForm
 
 public static class AuthEndpoints
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public static void MapAuthEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/auth");
 
+        // Acepta JSON (sin foto) y multipart/form-data (con foto opcional).
         group.MapPost("/registro", async (
-            [FromForm] RegistroForm form,
+            HttpRequest request,
             IAuthService service,
             CancellationToken ct) =>
         {
+            string nombre;
+            string email;
+            string password;
             byte[]? foto = null;
             string? contentType = null;
 
-            if (form.Foto is { Length: > 0 })
+            if (request.HasFormContentType)
             {
-                await using var memory = new MemoryStream();
-                await form.Foto.CopyToAsync(memory, ct);
-                foto = memory.ToArray();
-                contentType = form.Foto.ContentType;
+                var form = await request.ReadFormAsync(ct);
+                nombre = form["Nombre"].ToString();
+                email = form["Email"].ToString();
+                password = form["Password"].ToString();
+
+                var archivo = form.Files.GetFile("Foto");
+                if (archivo is { Length: > 0 })
+                {
+                    await using var memory = new MemoryStream();
+                    await archivo.CopyToAsync(memory, ct);
+                    foto = memory.ToArray();
+                    contentType = archivo.ContentType;
+                }
+            }
+            else
+            {
+                RegistroRequest? datos;
+                try
+                {
+                    datos = await JsonSerializer.DeserializeAsync<RegistroRequest>(
+                        request.Body, JsonOptions, ct);
+                }
+                catch (JsonException)
+                {
+                    return Results.BadRequest(new { error = "El cuerpo JSON no es válido." });
+                }
+
+                if (datos is null)
+                    return Results.BadRequest(new { error = "Faltan datos de registro." });
+
+                nombre = datos.Nombre ?? "";
+                email = datos.Email ?? "";
+                password = datos.Password ?? "";
             }
 
-            var request = new RegistroRequest(form.Nombre, form.Email, form.Password);
             var (response, error) = await service.RegistrarAsync(
-                request, foto, contentType, ct);
+                new RegistroRequest(nombre, email, password), foto, contentType, ct);
 
             return response is null
                 ? Results.BadRequest(new { error })

@@ -1,0 +1,35 @@
+name: CI backend
+
+on:
+  push:
+    branches: [locker]
+  pull_request:
+    branches: [locker, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore ProyectoInteligente.slnx
+
+      - name: Build
+        run: dotnet build ProyectoInteligente.slnx --no-restore --configuration Release
+
+      # La solución no contiene proyectos de pruebas .NET; las pruebas Python se ejecutan por separado.

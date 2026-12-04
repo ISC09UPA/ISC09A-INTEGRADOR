@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '@/constants/tokens';
+import { useDiseno } from '@/hooks/useDiseno';
+import { colors, pastel } from '@/constants/tokens';
 
 interface Props {
   children: ReactNode;
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export default function Pantalla({ children, onRefrescar }: Props) {
+  const d = useDiseno();
   const [refrescando, setRefrescando] = useState(false);
 
   const refrescar = async () => {
@@ -19,8 +21,22 @@ export default function Pantalla({ children, onRefrescar }: Props) {
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
+      <View style={s.fondo} pointerEvents="none">
+        <View style={[s.blob, s.blobUno]} />
+        <View style={[s.blob, s.blobDos]} />
+        <View style={[s.blob, s.blobTres]} />
+      </View>
       <ScrollView
-        contentContainerStyle={s.contenido}
+        contentContainerStyle={[
+          s.contenido,
+          {
+            width: d.anchoContenido,
+            gap: d.espacio,
+            paddingTop: d.bajo ? 8 : 16,
+            paddingBottom: d.bajo ? 24 : 36,
+            justifyContent: d.height >= 720 ? ('space-between' as const) : ('flex-start' as const),
+          },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -36,6 +52,11 @@ export default function Pantalla({ children, onRefrescar }: Props) {
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.fondo },
-  contenido: { padding: 20, paddingBottom: 32, gap: 16 },
+  safe: { flex: 1, backgroundColor: '#F4F7F2' },
+  fondo: StyleSheet.absoluteFill,
+  contenido: { flexGrow: 1, alignSelf: 'center' },
+  blob: { position: 'absolute', borderRadius: 999, opacity: 0.5 },
+  blobUno: { width: 280, height: 280, backgroundColor: pastel.menta, top: -110, right: -80 },
+  blobDos: { width: 240, height: 240, backgroundColor: pastel.lavanda, top: '38%', left: -130 },
+  blobTres: { width: 200, height: 200, backgroundColor: pastel.durazno, bottom: -70, right: -60 },
 });

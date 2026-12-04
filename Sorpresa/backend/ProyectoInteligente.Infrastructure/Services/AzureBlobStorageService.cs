@@ -1,9 +1,11 @@
+using Azure;
 using Azure.Storage;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Sas;
 using LockerSmart.Application.Interfaces;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace LockerSmart.Infrastructure.Services;
 
@@ -12,9 +14,14 @@ public sealed class AzureBlobStorageService : IBlobStorageService
     private readonly BlobContainerClient _container;
     private readonly StorageSharedKeyCredential _credential;
     private readonly string _accountName;
+    private readonly ILogger<AzureBlobStorageService> _logger;
 
-    public AzureBlobStorageService(IConfiguration configuration)
+    public AzureBlobStorageService(
+        IConfiguration configuration,
+        ILogger<AzureBlobStorageService> logger)
     {
+        _logger = logger;
+
         var connectionString = configuration["AzureBlobStorage:ConnectionString"]
             ?? throw new InvalidOperationException("Falta AzureBlobStorage:ConnectionString.");
 
@@ -32,7 +39,21 @@ public sealed class AzureBlobStorageService : IBlobStorageService
         var serviceClient = new BlobServiceClient(connectionString);
         var containerName = configuration["AzureBlobStorage:ContainerName"] ?? "fotos-usuarios";
         _container = serviceClient.GetBlobContainerClient(containerName);
-        _container.CreateIfNotExists(PublicAccessType.None);
+
+        try
+        {
+            _container.CreateIfNotExists(PublicAccessType.None);
+        }
+        catch (RequestFailedException ex)
+        {
+            _logger.LogError(
+                ex,
+                "Blob: fallo al inicializar contenedor. Operacion=CreateIfNotExists Contenedor={Contenedor} HttpStatus={HttpStatus} ErrorCode={ErrorCode}",
+                containerName,
+                ex.Status,
+                ex.ErrorCode);
+            throw;
+        }
     }
 
     public async Task<string> UploadAsync(
@@ -53,13 +74,27 @@ public sealed class AzureBlobStorageService : IBlobStorageService
         var blobName = $"usuarios/{Guid.NewGuid():N}{extension}";
         var blob = _container.GetBlobClient(blobName);
 
-        await blob.UploadAsync(content, new BlobUploadOptions
+        try
         {
-            HttpHeaders = new BlobHttpHeaders
+            await blob.UploadAsync(content, new BlobUploadOptions
             {
-                ContentType = contentType
-            }
-        }, cancellationToken);
+                HttpHeaders = new BlobHttpHeaders
+                {
+                    ContentType = contentType
+                }
+            }, cancellationToken);
+        }
+        catch (RequestFailedException ex)
+        {
+            _logger.LogError(
+                ex,
+                "Blob: fallo al subir fotografía. Operacion=Upload Contenedor={Contenedor} Blob={Blob} HttpStatus={HttpStatus} ErrorCode={ErrorCode}",
+                _container.Name,
+                blobName,
+                ex.Status,
+                ex.ErrorCode);
+            throw;
+        }
 
         return blobName;
     }
@@ -80,8 +115,28 @@ public sealed class AzureBlobStorageService : IBlobStorageService
 
         var blob = _container.GetBlobClient(blobName);
 
-        if (!await blob.ExistsAsync(cancellationToken))
-            throw new FileNotFoundException("La fotografía no existe en Blob Storage.");
+        try
+        {
+            if (!await blob.ExistsAsync(cancellationToken))
+            {
+                _logger.LogWarning(
+                    "Blob: la fotografía no existe. Operacion=Exists Contenedor={Contenedor} Blob={Blob}",
+                    _container.Name,
+                    blobName);
+                throw new FileNotFoundException("La fotografía no existe en Blob Storage.");
+            }
+        }
+        catch (RequestFailedException ex)
+        {
+            _logger.LogError(
+                ex,
+                "Blob: fallo al verificar fotografía para SAS. Operacion=Exists Contenedor={Contenedor} Blob={Blob} HttpStatus={HttpStatus} ErrorCode={ErrorCode}",
+                _container.Name,
+                blobName,
+                ex.Status,
+                ex.ErrorCode);
+            throw;
+        }
 
         var builder = new BlobSasBuilder
         {
@@ -93,7 +148,14 @@ public sealed class AzureBlobStorageService : IBlobStorageService
 
         builder.SetPermissions(BlobSasPermissions.Read);
 
-        return blob.GenerateSasUri(builder).ToString();
+        var sasUrl = blob.GenerateSasUri(builder).ToString();
+        _logger.LogInformation(
+            "Blob: SAS de lectura generada. Contenedor={Contenedor} Blob={Blob} VigenciaMinutos={VigenciaMinutos}",
+            _container.Name,
+            blobName,
+            validity.TotalMinutes);
+
+        return sasUrl;
     }
 
     public async Task DeleteAsync(
@@ -106,6 +168,25 @@ public sealed class AzureBlobStorageService : IBlobStorageService
             throw new ArgumentException("Referencia de fotografía no válida.");
 
         var blob = _container.GetBlobClient(blobName);
-        await blob.DeleteIfExistsAsync(cancellationToken: cancellationToken);
+
+        try
+        {
+            await blob.DeleteIfExistsAsync(cancellationToken: cancellationToken);
+            _logger.LogInformation(
+                "Blob: fotografía eliminada. Operacion=Delete Contenedor={Contenedor} Blob={Blob}",
+                _container.Name,
+                blobName);
+        }
+        catch (RequestFailedException ex)
+        {
+            _logger.LogError(
+                ex,
+                "Blob: fallo al eliminar fotografía. Operacion=Delete Contenedor={Contenedor} Blob={Blob} HttpStatus={HttpStatus} ErrorCode={ErrorCode}",
+                _container.Name,
+                blobName,
+                ex.Status,
+                ex.ErrorCode);
+            throw;
+        }
     }
 }

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { listar } from '@/api/lockersService';
 import { mensajeError } from '@/api/errores';
+import { lockersDemo, modoVista } from '@/constants/demo';
 import type { Locker } from '@/types';
 
 export interface DatosLockers {
@@ -10,12 +12,20 @@ export interface DatosLockers {
 }
 
 export function useLockers() {
-  const [lockers, setLockers] = useState<Locker[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [lockers, setLockers] = useState<Locker[]>(modoVista ? lockersDemo : []);
+  const [cargando, setCargando] = useState(!modoVista);
   const [error, setError] = useState('');
 
   const recargar = useCallback(async () => {
+    if (modoVista) {
+      setLockers(lockersDemo);
+      setError('');
+      setCargando(false);
+      return;
+    }
+
     try {
+      setCargando(true);
       const datos = await listar();
       setLockers(datos);
       setError('');
@@ -26,26 +36,10 @@ export function useLockers() {
     }
   }, []);
 
-  useEffect(() => {
-    let activo = true;
-
-    (async () => {
-      try {
-        const datos = await listar();
-        if (!activo) return;
-        setLockers(datos);
-        setError('');
-      } catch (e) {
-        if (activo) setError(mensajeError(e));
-      } finally {
-        if (activo) setCargando(false);
-      }
-    })();
-
-    return () => {
-      activo = false;
-    };
-  }, []);
+  // Se actualiza al volver a la pestaña; así una renta creada refleja el locker asignado.
+  useFocusEffect(useCallback(() => {
+    void recargar();
+  }, [recargar]));
 
   return { lockers, cargando, error, recargar };
 }

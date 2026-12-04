@@ -27,7 +27,7 @@ dotnet user-secrets set "Admin:Username" "lockeradmin"
 dotnet user-secrets set "Admin:Password" "<contraseña temporal fuerte>"
 ```
 
-Conserva también las claves ya requeridas por tu configuración de Azure Blob Storage y Azure Face. No reemplaces ni compartas valores reales.
+Conserva también las claves ya requeridas por Azure Blob Storage (`AzureBlobStorage:ConnectionString`, `AzureBlobStorage:ContainerName`) y Azure Face (`AzureFace:Endpoint`, `AzureFace:Key`, `AzureFace:PersonGroupId`, `AzureFace:ApiVersion`). No reemplaces ni compartas valores reales.
 
 La identidad/conexión de Service Bus usada por el backend necesita permiso de envío en `locker-commands` y recepción/escucha en `locker-events`. La Raspberry necesita recepción/escucha en `locker-commands` y envío en `locker-events`. Si usas cadenas de conexión SAS, asigna permisos mínimos por entidad.
 
@@ -40,12 +40,20 @@ dotnet restore .\ProyectoInteligente.slnx
 dotnet build .\ProyectoInteligente.slnx
 ```
 
-La aplicación ya ejecuta `Database.MigrateAsync()` al iniciar. Por eso, al ejecutar el API aplicará la migración pendiente automáticamente. Para inspeccionar antes:
+La aplicación **no** aplica migraciones al iniciar: `Program.cs` solo siembra lockers y la cuenta administrativa mediante `DatabaseInitializer.InitializeAsync`. Verifica y aplica las migraciones de forma manual y controlada:
 
 ```powershell
 dotnet ef migrations list --project .\ProyectoInteligente.Infrastructure --startup-project .\ProyectoInteligente.API
 dotnet ef migrations script --project .\ProyectoInteligente.Infrastructure --startup-project .\ProyectoInteligente.API
 ```
+
+Para aplicar pendientes (solo cuando el responsable lo autorice):
+
+```powershell
+dotnet ef database update --project .\ProyectoInteligente.Infrastructure --startup-project .\ProyectoInteligente.API
+```
+
+La migración `20261129000000_AlinearRestriccionesEventosDispositivo` debe considerarse pendiente de verificación hasta comprobarla con `dotnet ef migrations list` contra la base compartida.
 
 Después inicia:
 
@@ -55,6 +63,8 @@ dotnet run --launch-profile http
 ```
 
 Base URL local: `http://localhost:5106`.
+
+Para exponer el API a otra laptop de la misma red, ejecuta `dotnet run --launch-profile lan` (escucha en `http://0.0.0.0:5106`) o define `ASPNETCORE_URLS=http://0.0.0.0:5106`. Configura los orígenes permitidos con `Cors:AllowedOrigins`; consulta el `README.md` de la raíz.
 
 ## 3. Importar Postman
 
@@ -161,4 +171,4 @@ Para probar Service Bus antes de tener sensores conectados, usa Azure Portal/Ser
 
 ## Nota de validación
 
-Los archivos fuente y la colección Postman se prepararon sobre `LockerSmart_backend_revision_1.zip`. En este entorno no está instalado el SDK de .NET (`dotnet` no está disponible), por lo que no fue posible ejecutar `dotnet build`, generar el SQL mediante EF ni validar contra tu Azure SQL/Service Bus. Ejecuta los comandos de la sección 2 en tu equipo antes de conectar el actuador. Si `dotnet build` informa errores, comparte el texto del error sin secretos y se corrigen sobre esta misma versión.
+Los archivos fuente y la colección Postman se prepararon sobre `LockerSmart_backend_revision_1.zip`. En este repositorio se validó `dotnet restore` y `dotnet build` con SDK 10.0.300; **no** se ejecutaron migraciones, SQL de escritura, mensajes de Service Bus ni pruebas contra Azure SQL, Blob o Face. Verifica la sección 2 en tu equipo antes de conectar el actuador. Si `dotnet build` informa errores, comparte el texto del error sin secretos y se corrige sobre esta misma versión.

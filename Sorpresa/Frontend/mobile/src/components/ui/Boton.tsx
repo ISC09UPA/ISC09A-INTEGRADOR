@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { colors, font, radius } from '@/constants/tokens';
+import { useDiseno } from '@/hooks/useDiseno';
+import { colors, font } from '@/constants/tokens';
 
 interface Props {
   titulo: string;
@@ -15,13 +16,22 @@ const fondo = { oscuro: colors.verdeOscuro, claro: colors.verdeClaro, borde: 'tr
 const texto = { oscuro: '#FFFFFF', claro: colors.verdeOscuro, borde: colors.texto };
 
 export default function Boton({ titulo, onPress, variante = 'oscuro', icono, cargando, disabled }: Props) {
+  const d = useDiseno();
+
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || cargando}
       style={({ pressed }) => [
         s.base,
-        { backgroundColor: fondo[variante], opacity: pressed || disabled ? 0.8 : 1 },
+        {
+          minHeight: d.botonAltura,
+          paddingVertical: d.bajo ? 10 : 12,
+          borderRadius: d.estrecho ? 16 : 18,
+          gap: d.estrecho ? 6 : 8,
+          backgroundColor: fondo[variante],
+          opacity: pressed || disabled ? 0.8 : 1,
+        },
         variante === 'borde' && s.borde,
       ]}
     >
@@ -29,8 +39,8 @@ export default function Boton({ titulo, onPress, variante = 'oscuro', icono, car
         <ActivityIndicator color={texto[variante]} />
       ) : (
         <>
-          {icono && <Feather name={icono} size={18} color={texto[variante]} />}
-          <Text style={[s.txt, { color: texto[variante] }]}>{titulo}</Text>
+          {icono && <Feather name={icono} size={d.icono} color={texto[variante]} />}
+          <Text style={[s.txt, { color: texto[variante], fontSize: d.estrecho ? 14 : 15 }]}>{titulo}</Text>
         </>
       )}
     </Pressable>
@@ -38,10 +48,7 @@ export default function Boton({ titulo, onPress, variante = 'oscuro', icono, car
 }
 
 const s = StyleSheet.create({
-  base: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 8, paddingVertical: 16, borderRadius: radius.lg,
-  },
+  base: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   borde: { borderWidth: 1, borderColor: colors.borde },
-  txt: { fontFamily: font.medium, fontSize: 16 },
+  txt: { fontFamily: font.medium },
 });

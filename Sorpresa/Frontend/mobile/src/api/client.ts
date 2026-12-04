@@ -1,56 +1,158 @@
 import { Platform } from 'react-native';
 import { create } from 'axios';
 import * as SecureStore from 'expo-secure-store';
+import { analizarToken, tokenVencido, type TipoToken } from './token';
 
-const CLAVE_TOKEN = 'token';
-let tokenEnMemoria: string | null = null;
+const CLAVE_TOKEN_NORMAL = 'token';
+const CLAVE_TOKEN_FACIAL = 'token_facial';
+let tokenNormalEnMemoria: string | null = null;
+let tokenFacialEnMemoria: string | null = null;
 
 const urlBase = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:5106';
+const urlLocal = urlBase
+  .replace('10.0.2.2', 'localhost')
+  .replace('192.168.56.1', 'localhost');
+const urlWeb = process.env.EXPO_PUBLIC_API_URL_WEB ?? urlLocal;
 export const API_URL = Platform.OS === 'web'
-  ? urlBase.replace('10.0.2.2', 'localhost').replace('192.168.56.1', 'localhost')
-  : urlBase;
+  ? urlWeb
+  : Platform.OS === 'ios'
+    ? urlLocal
+    : urlBase;
 
-export const guardarToken = async (token: string) => {
+export interface MotivoExpiracion {
+  tipo: TipoToken;
+}
+
+const almacenWeb = () => (typeof window === 'undefined' ? null : window.localStorage);
+const esRutaAuth = (url: string) => url.includes('/api/auth/');
+const esRutaApertura = (url: string) => /\/api\/dispositivos\/rentas\/[^/]+\/abrir$/.test(url);
+
+type ClaveToken = 'normal' | 'facial';
+
+const CLAVES: Record<ClaveToken, { clave: string; memoria: () => string | null; fijar: (token: string | null) => void }> = {
+  normal: {
+    clave: CLAVE_TOKEN_NORMAL,
+    memoria: () => tokenNormalEnMemoria,
+    fijar: (token) => { tokenNormalEnMemoria = token; },
+  },
+  facial: {
+    clave: CLAVE_TOKEN_FACIAL,
+    memoria: () => tokenFacialEnMemoria,
+    fijar: (token) => { tokenFacialEnMemoria = token; },
+  },
+};
+
+const guardarEnAlmacen = async (tipo: ClaveToken, token: string) => {
+  const { clave, fijar } = CLAVES[tipo];
   if (Platform.OS === 'web') {
-    tokenEnMemoria = token;
+    fijar(token);
+    try {
+      almacenWeb()?.setItem(clave, token);
+    } catch {
+      fijar(token);
+    }
     return;
   }
-  await SecureStore.setItemAsync(CLAVE_TOKEN, token);
+  await SecureStore.setItemAsync(clave, token);
 };
 
-export const leerToken = async (): Promise<string | null> => {
-  if (Platform.OS === 'web') return tokenEnMemoria;
-  return SecureStore.getItemAsync(CLAVE_TOKEN);
-};
-
-export const borrarToken = async () => {
+const leerDelAlmacen = async (tipo: ClaveToken): Promise<string | null> => {
+  const { clave, memoria, fijar } = CLAVES[tipo];
   if (Platform.OS === 'web') {
-    tokenEnMemoria = null;
+    if (memoria()) return memoria();
+    try {
+      fijar(almacenWeb()?.getItem(clave) ?? null);
+    } catch {
+      fijar(null);
+    }
+    return memoria();
+  }
+  return SecureStore.getItemAsync(clave);
+};
+
+const borrarDelAlmacen = async (tipo: ClaveToken) => {
+  const { clave, fijar } = CLAVES[tipo];
+  if (Platform.OS === 'web') {
+    fijar(null);
+    try {
+      almacenWeb()?.removeItem(clave);
+    } catch {
+      fijar(null);
+    }
     return;
   }
-  await SecureStore.deleteItemAsync(CLAVE_TOKEN);
+  await SecureStore.deleteItemAsync(clave);
 };
 
-let alExpirar: (() => void) | null = null;
-export const setAlExpirarSesion = (fn: () => void) => {
+export const guardarToken = (token: string) => guardarEnAlmacen('normal', token);
+export const leerToken = () => leerDelAlmacen('normal');
+export const borrarToken = () => borrarDelAlmacen('normal');
+
+export const guardarTokenFacial = (token: string) => guardarEnAlmacen('facial', token);
+export const leerTokenFacial = () => leerDelAlmacen('facial');
+export const borrarTokenFacial = () => borrarDelAlmacen('facial');
+
+/** Token de sesión: prioriza el normal y solo usa el facial si no existe sesión normal. */
+export const leerTokenSesion = async (): Promise<string | null> => {
+  const normal = await leerToken().catch(() => null);
+  if (normal) return normal;
+  return leerTokenFacial().catch(() => null);
+};
+
+export const borrarAmbosTokens = async () => {
+  await Promise.all([borrarToken(), borrarTokenFacial()]);
+};
+
+let alExpirar: ((motivo: MotivoExpiracion) => void) | null = null;
+export const setAlExpirarSesion = (fn: (motivo: MotivoExpiracion) => void) => {
   alExpirar = fn;
 };
 
 const client = create({ baseURL: API_URL, timeout: 10000 });
 
 client.interceptors.request.use(async (config) => {
-  const token = await leerToken().catch(() => null);
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  const url = config.url ?? '';
+  const apertura = esRutaApertura(url);
+
+  if (apertura) {
+    // La apertura usa exclusivamente el token facial; nunca el token normal.
+    const tokenFacial = await leerTokenFacial().catch(() => null);
+    if (tokenFacial && !tokenVencido(tokenFacial)) {
+      config.headers.Authorization = `Bearer ${tokenFacial}`;
+    } else if (tokenFacial) {
+      await borrarTokenFacial().catch(() => undefined);
+    }
+    return config;
+  }
+
+  const token = await leerTokenSesion().catch(() => null);
+  if (!token) return config;
+
+  if (tokenVencido(token)) {
+    await borrarAmbosTokens().catch(() => undefined);
+    if (!esRutaAuth(url)) alExpirar?.({ tipo: analizarToken(token).tipo });
+    return config;
+  }
+
+  config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 client.interceptors.response.use(
   (r) => r,
-  (error) => {
-    const url: string = error.config?.url ?? '';
-    if (error.response?.status === 401 && !url.includes('/auth/login') && alExpirar) alExpirar();
+  async (error) => {
+    const url: string = typeof error.config?.url === 'string' ? error.config.url : '';
+
+    // Un 401 de autenticación (login/registro/me) se decide en cada pantalla;
+    // solo las operaciones protegidas no-apertura cierran la sesión de forma global.
+    // La apertura facial puede fallar por token facial inválido sin cerrar la sesión normal.
+    if (error.response?.status === 401 && !esRutaAuth(url) && !esRutaApertura(url) && alExpirar) {
+      const token = await leerTokenSesion().catch(() => null);
+      alExpirar({ tipo: token ? analizarToken(token).tipo : 'normal' });
+    }
+
     return Promise.reject(error);
-  }
+  },
 );
 
 export default client;

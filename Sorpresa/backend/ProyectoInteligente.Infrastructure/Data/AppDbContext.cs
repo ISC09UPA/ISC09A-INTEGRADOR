@@ -45,7 +45,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(r => r.UsuarioId);
             e.HasIndex(r => r.LockerId);
         });
-        b.Entity<Renta>().Property(r => r.Estado).HasConversion<string>().HasMaxLength(20);
         b.Entity<ComandoDispositivo>(e =>
         {
             e.Property(x => x.CommandId).HasMaxLength(100).IsRequired();
@@ -56,7 +55,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Motivo).HasMaxLength(500);
             e.Property(x => x.RespuestaDispositivo).HasMaxLength(1000);
             e.HasIndex(x => x.UsuarioId);
-            e.HasIndex(x => x.RentaId);
+            e.HasIndex(x => x.RentaId)
+                .IsUnique()
+                .HasDatabaseName("IX_ComandosDispositivo_RentaId_Activo")
+                .HasFilter("[RentaId] IS NOT NULL AND [Estado] IN (N'Pendiente', N'Enviado')");
         });
         b.Entity<EventoDispositivo>(e =>
         {

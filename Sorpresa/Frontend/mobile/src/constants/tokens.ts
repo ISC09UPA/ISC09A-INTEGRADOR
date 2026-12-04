@@ -1,4 +1,4 @@
-import type { LockerEstado } from '@/types';
+import type { LockerEstado, RentaEstado } from '@/types';
 
 export const colors = {
   fondo: '#F8F7F3',
@@ -16,6 +16,14 @@ export const colors = {
   alerta: '#D1495B',
 };
 
+export const pastel = {
+  menta: '#DFF3E4',
+  lavanda: '#ECE6FA',
+  cielo: '#DCEEF8',
+  durazno: '#FCE9DC',
+  rosa: '#FBE4EA',
+};
+
 export const radius = { sm: 12, md: 16, lg: 24, pill: 999 };
 
 export const font = {
@@ -28,4 +36,16 @@ export const estadoColor: Record<LockerEstado, string> = {
   Disponible: colors.disponible,
   Ocupado: colors.ocupado,
   Mantenimiento: colors.mantenimiento,
+};
+
+export const rentaEstadoColor: Record<RentaEstado, string> = {
+  Activa: colors.disponible,
+  Finalizada: colors.mantenimiento,
+  Excedida: colors.alerta,
+};
+
+export const rentaEstadoTinte: Record<RentaEstado, string> = {
+  Activa: pastel.menta,
+  Finalizada: pastel.cielo,
+  Excedida: pastel.rosa,
 };

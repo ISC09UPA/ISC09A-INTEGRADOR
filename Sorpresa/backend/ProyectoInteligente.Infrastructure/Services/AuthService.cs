@@ -8,6 +8,7 @@ using LockerSmart.Domain.Enums;
 using LockerSmart.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 namespace LockerSmart.Infrastructure.Services;
@@ -16,7 +17,8 @@ public class AuthService(
     AppDbContext db,
     IConfiguration cfg,
     IBlobStorageService blobStorage,
-    IFaceRecognitionService faceService) : IAuthService
+    ILogger<AuthService> logger,
+    IFaceRecognitionService? faceService = null) : IAuthService
 {
     public async Task<(AuthResponse?, string?)> RegistrarAsync(
         RegistroRequest r, byte[]? foto = null, string? contentType = null, CancellationToken cancellationToken = default)
@@ -25,14 +27,50 @@ public class AuthService(
 
         if (string.IsNullOrWhiteSpace(r.Nombre) || !email.Contains('@') ||
             string.IsNullOrWhiteSpace(r.Password) || r.Password.Length < 8)
+        {
+            logger.LogWarning("Registro rechazado. Motivo={Motivo}", "datos_invalidos");
             return (null, "Revisa nombre, correo y contraseña (mínimo 8 caracteres).");
+        }
 
         var tieneFoto = foto is { Length: > 0 };
+
+        if (tieneFoto)
+        {
+            logger.LogInformation(
+                "Registro con fotografía recibido. TamanoBytes={TamanoBytes} ContentType={ContentType}",
+                foto!.Length,
+                contentType);
+        }
+
+        if (tieneFoto && (!FaceRecognitionEnabled || faceService is null))
+        {
+            logger.LogWarning("Registro con fotografía rechazado. Motivo={Motivo}", "face_deshabilitado");
+            return (null, "El registro con fotografía está temporalmente deshabilitado. Regístrate sin fotografía o intenta más tarde.");
+        }
+
         if (tieneFoto && !EsImagenValida(foto!, contentType))
+        {
+            logger.LogWarning(
+                "Fotografía rechazada. Motivo={Motivo} TamanoBytes={TamanoBytes} ContentType={ContentType}",
+                "formato_o_tamano_invalido",
+                foto!.Length,
+                contentType);
             return (null, "La fotografía debe ser JPG o PNG válida y pesar máximo 5 MB.");
+        }
+
+        if (tieneFoto)
+        {
+            logger.LogInformation(
+                "Fotografía validada. TamanoBytes={TamanoBytes} ContentType={ContentType}",
+                foto!.Length,
+                contentType);
+        }
 
         if (await db.Usuarios.AnyAsync(u => u.Email == email, cancellationToken))
+        {
+            logger.LogWarning("Registro rechazado. Motivo={Motivo}", "email_duplicado");
             return (null, "Ese correo ya está registrado.");
+        }
 
         var usuario = new Usuario
         {
@@ -48,41 +86,68 @@ public class AuthService(
         if (!tieneFoto)
             return (CrearRespuesta(usuario), null);
 
-        var registrarRostro = bool.TryParse(cfg["FaceRecognition:Enabled"], out var habilitado) && habilitado;
+        using var scope = logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["Operacion"] = "RegistroFotografia",
+            ["UsuarioId"] = usuario.Id
+        });
 
         string? blobName = null;
+        var etapa = "subir_foto";
+
         try
         {
             await using var stream = new MemoryStream(foto!);
             blobName = await blobStorage.UploadAsync(stream, contentType!, cancellationToken);
+            logger.LogInformation("Fotografía subida a Blob. Blob={Blob}", blobName);
             usuario.FotoUrl = blobName;
 
-            if (registrarRostro)
-            {
-                var sasUrl = await blobStorage.CreateReadSasUrlAsync(blobName, TimeSpan.FromMinutes(10), cancellationToken);
-                usuario.FaceId = await faceService.RegisterPersonAsync(
-                    $"usuario-{usuario.Id}-{usuario.Nombre}", sasUrl, cancellationToken);
-            }
+            etapa = "generar_sas";
+            var sasUrl = await blobStorage.CreateReadSasUrlAsync(blobName, TimeSpan.FromMinutes(10), cancellationToken);
+            logger.LogInformation("SAS de lectura generada. VigenciaMinutos={VigenciaMinutos}", 10);
 
+            etapa = "registrar_rostro";
+            usuario.FaceId = await faceService!.RegisterPersonAsync(
+                $"usuario-{usuario.Id}-{usuario.Nombre}", sasUrl, cancellationToken);
+            logger.LogInformation("Rostro registrado en Azure Face.");
+
+            etapa = "guardar_face_id";
             await db.SaveChangesAsync(cancellationToken);
+            logger.LogInformation("Registro con fotografía completado.");
+
             return (CrearRespuesta(usuario), null);
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(
+                ex,
+                "Registro con fotografía falló. Etapa={Etapa} TipoExcepcion={TipoExcepcion}",
+                etapa,
+                ex.GetType().FullName);
+
             if (blobName is not null)
             {
                 try
                 {
-                    await blobStorage.DeleteAsync(blobName, cancellationToken);
+                    await blobStorage.DeleteAsync(blobName, CancellationToken.None);
+                    logger.LogInformation("Limpieza de blob completada. Blob={Blob}", blobName);
                 }
-                catch
+                catch (Exception limpieza)
                 {
-                    // La limpieza falló; debe registrarse para revisión posterior.
+                    logger.LogError(limpieza, "Limpieza de blob falló. Blob={Blob}", blobName);
                 }
             }
 
-            db.Usuarios.Remove(usuario);
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                db.Usuarios.Remove(usuario);
+                await db.SaveChangesAsync(CancellationToken.None);
+                logger.LogInformation("Limpieza de usuario completada. UsuarioId={UsuarioId}", usuario.Id);
+            }
+            catch (Exception limpieza)
+            {
+                logger.LogError(limpieza, "Limpieza de usuario falló. UsuarioId={UsuarioId}", usuario.Id);
+            }
 
             return (null, "No se pudo completar el registro de la fotografía. Intenta nuevamente.");
         }
@@ -104,6 +169,9 @@ public class AuthService(
     public async Task<FaceLoginResult> LoginConRostroAsync(
         byte[] foto, CancellationToken cancellationToken = default)
     {
+        if (!FaceRecognitionEnabled || faceService is null)
+            return new(null, "El inicio de sesión facial está temporalmente deshabilitado. Intenta nuevamente más tarde.");
+
         if (foto.Length == 0 || foto.Length > 5 * 1024 * 1024)
             return new(null, "La imagen está vacía o supera los 5 MB.");
 
@@ -131,6 +199,9 @@ public class AuthService(
         var usuario = await db.Usuarios.FindAsync(id);
         return usuario is null ? null : ADto(usuario);
     }
+
+    private bool FaceRecognitionEnabled =>
+        bool.TryParse(cfg["FaceRecognition:Enabled"], out var enabled) && enabled;
 
     private static bool EsImagenValida(byte[] foto, string? contentType)
     {
