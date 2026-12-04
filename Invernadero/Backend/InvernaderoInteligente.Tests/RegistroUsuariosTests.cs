@@ -67,6 +67,9 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
     /// <summary>Alto por defecto: el límite por usuario de lo que gasta Azure no debe interferir con las demás pruebas.</summary>
     public int AzurePorMinuto { get; init; } = 1000;
 
+    /// <summary>Llave falsa, solo para las pruebas (no es de ningún ambiente).</summary>
+    public const string LlaveJwt = "llave-de-pruebas-de-al-menos-32-bytes-0123456789"; // gitleaks:allow
+
     public TiempoPruebas Tiempo { get; } = new();
     public CorreoPruebas Correo { get; } = new();
 
@@ -77,7 +80,7 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
         builder.UseSetting("RateLimit:AuthPorMinuto", LimitePorMinuto.ToString());
         builder.UseSetting("Comandos:MaxRiegosManualesPorHora", MaxRiegosPorHora.ToString());
         builder.UseSetting("RateLimit:AzurePorMinuto", AzurePorMinuto.ToString());
-        builder.UseSetting("Auth:JwtKey", "llave-de-pruebas-de-al-menos-32-bytes-0123456789");
+        builder.UseSetting("Auth:JwtKey", LlaveJwt);
         builder.ConfigureTestServices(s =>
         {
             s.AddSingleton<TimeProvider>(Tiempo);

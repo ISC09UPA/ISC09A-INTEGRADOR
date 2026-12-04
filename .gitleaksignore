@@ -1,0 +1,3 @@
+# Falsos positivos revisados a mano (huella: commit:archivo:regla:línea).
+# Llave JWT falsa de las pruebas en Producción; ahora usa ApiPruebas.LlaveJwt.
+4826672ebdc955125ae75ac5a409f491f11f7990:Invernadero/Backend/InvernaderoInteligente.Tests/EndurecimientoTests.cs:generic-api-key:140

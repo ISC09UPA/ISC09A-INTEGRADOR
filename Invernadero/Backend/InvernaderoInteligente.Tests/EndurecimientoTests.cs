@@ -137,7 +137,7 @@ public sealed class ProduccionTests : IDisposable
             b.UseEnvironment(Environments.Production);
             b.UseSetting("ConnectionStrings:Invernadero", $"Data Source={_bd}");
             b.UseSetting("TelemetriaApi:ApiKey", "llave-de-la-function-de-pruebas");
-            b.UseSetting("Auth:JwtKey", "llave-de-pruebas-de-al-menos-32-bytes-0123456789");
+            b.UseSetting("Auth:JwtKey", ApiPruebas.LlaveJwt);
             b.UseSetting("Auth:AdminPassword", "Una-clave-de-admin-larga-123");
             // Producción exige SqlServer; en la prueba el DbContext se cambia por SQLite (estas rutas no usan la base)
             b.UseSetting("Database:Provider", "SqlServer");
