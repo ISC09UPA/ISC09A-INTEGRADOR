@@ -36,6 +36,8 @@ public sealed partial class EndpointsPublicosTests(ApiPruebas api) : IClassFixtu
         // La Function de ingesta: sin sesión, pero con X-Api-Key (ApiKeyMiddleware)
         "POST api/Lecturas",
         "POST api/Riegos",
+        // La Raspberry sube la foto de la cámara: también con X-Api-Key
+        "POST api/Fotos",
         // Health check de App Service: solo ok / degradado / error
         "* /salud",
         // OpenAPI: solo se mapea en desarrollo

@@ -21,7 +21,7 @@ export async function obtenerLecturasBackend(): Promise<LecturasActualesApi> {
 }
 
 export async function obtenerRiegosBackend(): Promise<Riego[]> {
-  const riegos = await solicitarApi<RiegoApi[]>('/api/Riegos?limite=1000');
+  const riegos = await solicitarApi<RiegoApi[]>(`/api/Riegos?limite=1000&invernaderoId=${INVERNADERO_ID}`);
   return riegos.map(mapearRiegoApi);
 }
 
@@ -303,10 +303,14 @@ export async function prediccion(): Promise<ResultadoPrediccion> {
   }
 }
 
+/** Límites del riego manual (iguales a la API y a Embebidos/config.py). */
+export const RIEGO_MANUAL_ML_MIN = 20;
+export const RIEGO_MANUAL_ML_MAX = 600;
+
 /**
- * Riego manual desde la app (SCRUM-58/59): manda "regar" a la Raspberry por la API.
- * La Raspberry riega hasta la humedad objetivo o el tiempo máximo y el riego real llega
- * después por la telemetría (IoT Hub -> Function -> API), con su duración y agua medidas.
+ * Riego manual desde la app (SCRUM-58/59): manda "regar" con los mL a la Raspberry por la API.
+ * La Raspberry apaga la bomba cuando el caudalímetro cuenta esos mL (o al tiempo máximo) y el
+ * riego real llega después por la telemetría (IoT Hub -> Function -> API) con el agua medida.
  */
 export async function regarAhora(
   plantaId: string,
@@ -316,7 +320,14 @@ export async function regarAhora(
   if (!backendApiEnabled) {
     throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para regar desde la app.');
   }
-  await comandoRaspberry('regar');
+  if (
+    !Number.isInteger(volumenMl) ||
+    volumenMl < RIEGO_MANUAL_ML_MIN ||
+    volumenMl > RIEGO_MANUAL_ML_MAX
+  ) {
+    throw new Error(`El riego manual debe ser de ${RIEGO_MANUAL_ML_MIN} a ${RIEGO_MANUAL_ML_MAX} mL.`);
+  }
+  await comandoRaspberry('regar', { volumenMl });
   return {
     id: `comando-${Date.now()}`,
     plantaId,

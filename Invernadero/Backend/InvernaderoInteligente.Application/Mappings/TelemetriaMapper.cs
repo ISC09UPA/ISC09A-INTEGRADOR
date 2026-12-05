@@ -12,7 +12,7 @@ public static class TelemetriaMapper
         Valor = dto.Valor!.Value,
         Unidad = dto.Unidad.Trim(),
         InvernaderoId = dto.InvernaderoId,
-        FechaHora = (dto.FechaHora ?? DateTime.UtcNow).ToUniversalTime()
+        FechaHora = AUtc(dto.FechaHora ?? DateTime.UtcNow)
     };
 
     public static LecturaDto ToDto(this LecturaSensor lectura) => new()
@@ -30,10 +30,11 @@ public static class TelemetriaMapper
     {
         InvernaderoId = dto.InvernaderoId,
         Zona = dto.Zona?.Trim(),
-        FechaHoraInicio = (dto.FechaHoraInicio ?? DateTime.UtcNow).ToUniversalTime(),
+        FechaHoraInicio = AUtc(dto.FechaHoraInicio ?? DateTime.UtcNow),
         DuracionSegundos = dto.DuracionSegundos!.Value,
         VolumenMl = dto.VolumenMl,
-        Origen = dto.Origen.Trim().ToLowerInvariant(),
+        // "origen": null en el JSON antes tumbaba la petición (500); sin origen es manual
+        Origen = string.IsNullOrWhiteSpace(dto.Origen) ? "manual" : dto.Origen.Trim().ToLowerInvariant(),
         HumedadDetectada = dto.HumedadDetectada,
         Umbral = dto.Umbral,
         LecturaSensorId = dto.LecturaSensorId
@@ -52,4 +53,11 @@ public static class TelemetriaMapper
         Umbral = riego.Umbral,
         LecturaSensorId = riego.LecturaSensorId
     };
+
+    /// <summary>
+    /// Una fecha sin zona se toma como UTC (así la manda la Raspberry). ToUniversalTime() la tomaría
+    /// como hora local del servidor y la recorrería varias horas fuera de Azure.
+    /// </summary>
+    private static DateTime AUtc(DateTime fecha) =>
+        fecha.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(fecha, DateTimeKind.Utc) : fecha.ToUniversalTime();
 }

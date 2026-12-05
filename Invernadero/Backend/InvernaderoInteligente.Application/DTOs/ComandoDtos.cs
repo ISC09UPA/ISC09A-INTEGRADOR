@@ -5,7 +5,7 @@ namespace InvernaderoInteligente.Application.DTOs;
 
 /// <summary>
 /// Comando para la Raspberry (método directo de IoT Hub). Acciones:
-/// regar, detener_riego, ventilador y lampara (Encender: true/false/null = automático),
+/// regar (VolumenMl opcional), detener_riego, ventilador y lampara (Encender: true/false/null = automático),
 /// modo_auto (Activo), paro_emergencia, estado, umbral (HumedadMinima),
 /// ventilador_umbral (EncenderC, ApagarC) y lampara_umbral (EncenderLux, ApagarLux).
 /// Los rangos son los mismos que valida la Raspberry (Embebidos/ajustes.py).
@@ -35,6 +35,14 @@ public class ComandoDto : IValidatableObject
     /// </summary>
     [Range(5, 90)]
     public double? HumedadMinima { get; set; }
+
+    /// <summary>
+    /// Solo para "regar": mL a entregar. La Raspberry apaga la bomba cuando el caudalímetro
+    /// cuenta esa cantidad (o al tiempo máximo). Sin valor, es un pulso de riego normal.
+    /// Mismos límites que Embebidos/config.py (RIEGO_MANUAL_ML_MIN / _MAX).
+    /// </summary>
+    [Range(20, 600, ErrorMessage = "El riego manual debe ser de 20 a 600 mL.")]
+    public int? VolumenMl { get; set; }
 
     /// <summary>Solo para "ventilador_umbral": °C a la que enciende en automático.</summary>
     [Range(15, 45, ErrorMessage = "El ventilador debe encender entre 15 y 45 °C.")]

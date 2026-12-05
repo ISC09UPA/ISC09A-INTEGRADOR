@@ -11,7 +11,7 @@ public class MedicionPlantaDto
     [Required, Range(0.1, 500)]
     public double? AlturaCm { get; set; }
 
-    [Required, Range(0, 10000)]
+    [Required, Range(0d, 10000d)]
     public double? Hojas { get; set; }
 }
 

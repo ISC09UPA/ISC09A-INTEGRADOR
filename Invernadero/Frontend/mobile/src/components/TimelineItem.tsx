@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { Text, View } from 'react-native';
 import { EventoTimeline } from '../../types';
 import { relativo, urlImagenSegura } from '../../utils/formato';
+import { textoConUnidad } from '../../utils/valoresSensor';
 
 type NombreIcono = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -181,7 +182,7 @@ export function TimelineItem({
                   Volumen
                 </Text>
                 <Text className="text-title-sm font-bold" style={{ color: tema.secondary }}>
-                  {evento.volumenMl} mL
+                  {textoConUnidad(evento.volumenMl, ' mL', 0)}
                 </Text>
               </View>
             </View>

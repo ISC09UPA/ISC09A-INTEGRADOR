@@ -71,7 +71,7 @@ export interface FilaRiego {
   zona: string;
   origen: string;
   duracionSeg: number;
-  volumenMl: number;
+  volumenMl?: number;
   humedadDetectada?: number;
 }
 
