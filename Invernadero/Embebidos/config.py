@@ -26,6 +26,8 @@ HUMEDAD_V_SECO = 2.8     # sensor capacitivo al aire
 HUMEDAD_V_MOJADO = 1.2   # sensor metido en agua
 NIVEL_V_VACIO = 0.0      # calibrar: voltaje del sensor de nivel con el depósito vacío
 NIVEL_V_LLENO = 3.3      # calibrar: voltaje con el depósito lleno
+# Valores de ejemplo de arriba: si siguen así, se avisa al arrancar y "estado" manda nivelCalibrado: false
+NIVEL_V_EJEMPLO = (0.0, 3.3)
 
 # Riego (ajustar al calibrar con la planta elegida)
 HUMEDAD_MINIMA = 35      # % para empezar a regar
@@ -59,6 +61,11 @@ INTERVALO_FOTO_S = 3600
 
 # Base de datos local
 RUTA_DB_LOCAL = os.getenv("RUTA_DB_LOCAL", "riego.db")
+
+# Limpieza (al arrancar y luego cada LIMPIEZA_CADA_S). Solo borra lo que ya se mandó a la nube.
+LIMPIEZA_CADA_S = 24 * 3600   # una vez al día; None = no limpiar
+LIMPIEZA_FOTOS_DIAS = 7       # fotos locales ya subidas
+LIMPIEZA_DATOS_DIAS = 30      # lecturas y riegos ya enviados
 
 # Nube (Azure IoT Hub). La cadena de conexión NO va aquí: va en .env como
 # IOTHUB_DEVICE_CONNECTION_STRING (ver .env.example)

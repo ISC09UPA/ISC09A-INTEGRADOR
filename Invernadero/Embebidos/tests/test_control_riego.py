@@ -145,6 +145,60 @@ class ControlRiegoTest(unittest.TestCase):
         self.avanzar(1)
         self.assertTrue(self.bomba.encendida, "un pulso normal no se corta por el volumen anterior")
 
+    def test_si_falla_guardar_el_riego_no_se_repite(self):
+        self.db.guardar_riego.side_effect = RuntimeError("base dañada")
+        self.control.solicitar_riego_manual(50)
+        self.avanzar(0)
+        self.caudal.pasar_ml(60)
+        with self.assertRaises(RuntimeError):
+            self.avanzar(1)
+        self.assertFalse(self.bomba.encendida)
+
+        self.avanzar(1)
+        self.assertFalse(self.bomba.encendida, "el riego manual no debe volver a empezar")
+        self.assertFalse(self.control.regando)
+
+
+class ErrorEnVueltaTest(unittest.TestCase):
+    def setUp(self):
+        mock.patch.object(main.ajustes, "cargar", lambda: None).start()
+        self.addCleanup(mock.patch.stopall)
+        self.bomba = BombaFalsa()
+        self.db = mock.MagicMock()
+        self.control = main.ControlRiego(self.bomba, CaudalimetroFalso(), mock.MagicMock(), self.db)
+        self.control.automatico = False
+
+    def error(self, registro):
+        with mock.patch("builtins.print"), mock.patch.object(main.traceback, "print_exception") as tb:
+            main.atender_error_vuelta(ValueError("sensor raro"), self.control, self.bomba, registro)
+        return tb
+
+    def test_regando_apaga_la_bomba_y_guarda_el_riego_como_detenido(self):
+        self.control.solicitar_riego_manual()
+        self.control.actualizar(HUMEDAD_SECA, False)
+        self.assertTrue(self.bomba.encendida)
+
+        self.error({})
+
+        self.assertFalse(self.bomba.encendida)
+        self.assertFalse(self.control.regando)
+        self.assertEqual("detenido", self.db.guardar_riego.call_args.args[4])
+
+    def test_apaga_la_bomba_aunque_tampoco_se_pueda_guardar(self):
+        self.db.guardar_riego.side_effect = RuntimeError("base dañada")
+        self.control.solicitar_riego_manual()
+        self.control.actualizar(HUMEDAD_SECA, False)
+
+        self.error({})
+
+        self.assertFalse(self.bomba.encendida)
+
+    def test_sin_riego_no_toca_la_bomba_y_el_traceback_no_se_repite(self):
+        registro = {}
+        self.assertEqual(1, self.error(registro).call_count)
+        self.assertEqual(0, self.error(registro).call_count, "mismo error: no se repite el traceback")
+        self.db.guardar_riego.assert_not_called()
+
 
 class ValidarVolumenTest(unittest.TestCase):
     def test_sin_volumen_es_valido(self):

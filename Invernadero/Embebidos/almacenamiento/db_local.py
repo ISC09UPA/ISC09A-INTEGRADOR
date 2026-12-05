@@ -1,10 +1,31 @@
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 
 import config
 
+# Cómo puede terminar un riego. Si se agrega uno, la base existente se migra sola al abrirla.
+MOTIVOS_FIN = ("humedad_objetivo", "tiempo_maximo", "sin_agua", "detenido", "volumen_entregado")
+
+# Tabla riegos aparte: se usa también para reconstruirla al migrar ({nombre} = riegos o riegos_nueva)
+TABLA_RIEGOS = """
+CREATE TABLE IF NOT EXISTS {nombre} (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    inicio         TEXT    NOT NULL,
+    fin            TEXT    NOT NULL,
+    duracion_s     REAL    NOT NULL,
+    agua_ml        REAL    NOT NULL,
+    tipo           TEXT    NOT NULL CHECK (tipo IN ('automatico', 'manual')),
+    motivo_fin     TEXT    NOT NULL CHECK (motivo_fin IN (%s)),
+    humedad_inicio INTEGER,
+    humedad_fin    INTEGER,
+    enviado        INTEGER NOT NULL DEFAULT 0 CHECK (enviado IN (0, 1))
+);
+""" % ", ".join(f"'{m}'" for m in MOTIVOS_FIN)
+COLUMNAS_RIEGOS = ("id, inicio, fin, duracion_s, agua_ml, tipo, motivo_fin, humedad_inicio, humedad_fin, enviado")
+
 # Tablas de la base: lecturas, riegos y fotos
-ESQUEMA = """
+ESQUEMA = TABLA_RIEGOS.format(nombre="riegos") + """
 CREATE TABLE IF NOT EXISTS lecturas (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     fecha          TEXT    NOT NULL,          -- ISO 8601 con zona horaria
@@ -18,20 +39,6 @@ CREATE TABLE IF NOT EXISTS lecturas (
     bomba          INTEGER NOT NULL CHECK (bomba IN (0, 1)),
     ventilador     INTEGER NOT NULL CHECK (ventilador IN (0, 1)),
     lampara        INTEGER CHECK (lampara IN (0, 1)),  -- NULL en filas de antes de la lámpara
-    enviado        INTEGER NOT NULL DEFAULT 0 CHECK (enviado IN (0, 1))
-);
-
-CREATE TABLE IF NOT EXISTS riegos (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    inicio         TEXT    NOT NULL,
-    fin            TEXT    NOT NULL,
-    duracion_s     REAL    NOT NULL,
-    agua_ml        REAL    NOT NULL,
-    tipo           TEXT    NOT NULL CHECK (tipo IN ('automatico', 'manual')),
-    motivo_fin     TEXT    NOT NULL
-                   CHECK (motivo_fin IN ('humedad_objetivo', 'tiempo_maximo', 'sin_agua', 'detenido')),
-    humedad_inicio INTEGER,
-    humedad_fin    INTEGER,
     enviado        INTEGER NOT NULL DEFAULT 0 CHECK (enviado IN (0, 1))
 );
 
@@ -74,6 +81,30 @@ class BaseLocal:
             with self._conexion:
                 self._conexion.execute(
                     "ALTER TABLE lecturas ADD COLUMN lampara INTEGER CHECK (lampara IN (0, 1))")
+        self._migrar_motivos_riego()
+
+    # Bases creadas antes de un motivo_fin nuevo (p. ej. "volumen_entregado"): SQLite no deja cambiar
+    # un CHECK, así que se reconstruye la tabla riegos con las mismas filas (incluido "enviado").
+    def _migrar_motivos_riego(self):
+        sql = self._conexion.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'riegos'").fetchone()["sql"]
+        if all(f"'{motivo}'" in sql for motivo in MOTIVOS_FIN):
+            return
+        try:
+            self._conexion.execute("BEGIN")
+            self._conexion.execute("DROP TABLE IF EXISTS riegos_nueva")
+            self._conexion.execute(TABLA_RIEGOS.format(nombre="riegos_nueva"))
+            self._conexion.execute(f"INSERT INTO riegos_nueva ({COLUMNAS_RIEGOS})"
+                                   f" SELECT {COLUMNAS_RIEGOS} FROM riegos")
+            self._conexion.execute("DROP TABLE riegos")
+            self._conexion.execute("ALTER TABLE riegos_nueva RENAME TO riegos")
+            self._conexion.execute(
+                "CREATE INDEX IF NOT EXISTS idx_riegos_pendientes ON riegos (id) WHERE enviado = 0")
+            self._conexion.commit()
+        except Exception:
+            self._conexion.rollback()
+            raise
+        print(">> Base local: tabla riegos actualizada con los motivos nuevos")
 
     # Guarda una lectura de sensores
     def guardar_lectura(self, humedad, temperatura, luz, nivel, flotador_vacio, caudal_lmin,
@@ -102,6 +133,39 @@ class BaseLocal:
         with self._conexion:
             self._conexion.execute("INSERT INTO fotos (fecha, ruta) VALUES (?, ?)",
                                    (fecha_actual(), str(ruta)))
+
+    # Marca una foto como subida a la nube (ya se puede borrar de la Raspberry al limpiar)
+    def marcar_foto_subida(self, ruta):
+        with self._conexion:
+            self._conexion.execute("UPDATE fotos SET enviado = 1 WHERE ruta = ?", (str(ruta),))
+
+    # Borra lo viejo que ya está en la nube: fotos (archivo y fila) de más de dias_fotos y
+    # lecturas/riegos de más de dias_datos. Lo que no se ha enviado no se borra nunca.
+    # Devuelve {"fotos": n, "lecturas": n, "riegos": n}.
+    def limpiar(self, dias_fotos, dias_datos):
+        fotos = self._conexion.execute(
+            "SELECT id, ruta FROM fotos WHERE enviado = 1 AND julianday(fecha) < julianday('now', ?)",
+            (f"-{dias_fotos} days",)).fetchall()
+        borradas = []
+        for foto in fotos:
+            try:
+                Path(foto["ruta"]).unlink()
+            except FileNotFoundError:
+                pass  # ya no estaba: igual se quita la fila
+            except OSError as e:
+                print(f"!! No se pudo borrar la foto {foto['ruta']}: {e}")
+                continue
+            borradas.append((foto["id"],))
+        limite = (f"-{dias_datos} days",)
+        with self._conexion:
+            self._conexion.executemany("DELETE FROM fotos WHERE id = ?", borradas)
+            lecturas = self._conexion.execute(
+                "DELETE FROM lecturas WHERE enviado = 1 AND julianday(fecha) < julianday('now', ?)",
+                limite).rowcount
+            riegos = self._conexion.execute(
+                "DELETE FROM riegos WHERE enviado = 1 AND julianday(inicio) < julianday('now', ?)",
+                limite).rowcount
+        return {"fotos": len(borradas), "lecturas": lecturas, "riegos": riegos}
 
     # Devuelve las filas que faltan por enviar a la nube
     def pendientes(self, tabla, limite=100):
