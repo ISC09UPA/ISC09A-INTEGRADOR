@@ -192,11 +192,31 @@ public static class EsquemaSqlServer
                 [InvernaderoId] int NULL,
                 [FechaHora] datetime2 NOT NULL,
                 [ContentType] nvarchar(20) NOT NULL,
-                [Imagen] varbinary(max) NOT NULL,
+                [BlobNombre] nvarchar(200) NOT NULL,
+                [Bytes] int NOT NULL,
                 CONSTRAINT [PK_FotosCamara] PRIMARY KEY ([Id])
             );
             EXEC(N'CREATE INDEX [IX_FotosCamara_InvernaderoId_FechaHora] ON [FotosCamara] ([InvernaderoId], [FechaHora])');
         END;
+        """;
+
+    /// <summary>
+    /// Las fotos pasan de Azure SQL a Blob Storage: las que estaban guardadas en SQL (las últimas 24 por
+    /// invernadero, la Raspberry sube una nueva cada hora) se borran junto con la columna Imagen.
+    /// </summary>
+    private const string FotosEnBlob = """
+        IF COL_LENGTH(N'FotosCamara', N'Imagen') IS NOT NULL
+        BEGIN
+            EXEC(N'DELETE FROM [FotosCamara]');
+            EXEC(N'ALTER TABLE [FotosCamara] DROP COLUMN [Imagen]');
+        END;
+        IF COL_LENGTH(N'FotosCamara', N'BlobNombre') IS NULL
+            EXEC(N'ALTER TABLE [FotosCamara] ADD [BlobNombre] nvarchar(200) NOT NULL
+                   CONSTRAINT [DF_FotosCamara_BlobNombre] DEFAULT N''''');
+        IF COL_LENGTH(N'FotosCamara', N'Bytes') IS NULL
+            EXEC(N'ALTER TABLE [FotosCamara] ADD [Bytes] int NOT NULL CONSTRAINT [DF_FotosCamara_Bytes] DEFAULT 0');
+        IF COL_LENGTH(N'Diagnosticos', N'FotoBlob') IS NULL
+            EXEC(N'ALTER TABLE [Diagnosticos] ADD [FotoBlob] nvarchar(200) NULL');
         """;
 
     public const string BitacoraComandos = """
@@ -291,6 +311,16 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudo verificar la tabla FotosCamara en Azure SQL");
+        }
+
+        try
+        {
+            // Después de FotosCamara y Diagnosticos
+            await db.Database.ExecuteSqlRawAsync(FotosEnBlob, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudieron pasar las fotos de Azure SQL a Blob (columnas de FotosCamara y Diagnosticos)");
         }
 
         try

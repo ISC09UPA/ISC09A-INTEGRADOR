@@ -137,6 +137,31 @@ public sealed class AlertaService(
         }
     }
 
+    public async Task EvaluarDiagnosticoCamaraAsync(Diagnostico diagnostico, CancellationToken ct = default)
+    {
+        try
+        {
+            if (diagnostico.Nivel == "critico")
+            {
+                var certeza = diagnostico.ProbabilidadEstado is { } p ? $" ({p * 100:0} % de certeza)" : "";
+                var mensaje = $"La cámara detectó {diagnostico.Estado?.ToLowerInvariant() ?? "un problema"}{certeza}. " +
+                              diagnostico.Recomendacion;
+                await AbrirEpisodioAsync(diagnostico.InvernaderoId, "enfermedad_detectada", "critica",
+                    "Posible enfermedad en la planta", mensaje.Length > 400 ? mensaje[..400] : mensaje,
+                    diagnostico.ProbabilidadEstado, ct);
+            }
+            else if (DiagnosticoService.EsSana(diagnostico.Estado, diagnostico.ProbabilidadEstado))
+            {
+                await CerrarEpisodioAsync(diagnostico.InvernaderoId, "enfermedad_detectada", ct);
+            }
+            // "atencion" o "sin_datos" (IA poco segura): el episodio sigue como esté
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "No se pudo evaluar la alerta del diagnóstico {Id}", diagnostico.Id);
+        }
+    }
+
     public async Task RevisarSinDatosAsync(CancellationToken ct = default)
     {
         var ultima = await db.Lecturas.AsNoTracking()

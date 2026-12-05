@@ -23,6 +23,7 @@ public class RevisionConfiguracionTests
         ["CustomVision:Especies:PublishedName"] = "n1",
         ["CustomVision:Estado:ProjectId"] = "p2",
         ["CustomVision:Estado:PublishedName"] = "n2",
+        ["Fotos:BlobUrl"] = "https://cuenta.blob.core.windows.net",
         ["AzureSpeech:Key"] = "k",
         ["AzureSpeech:Region"] = "southcentralus",
         ["AzureMaps:Key"] = "k",

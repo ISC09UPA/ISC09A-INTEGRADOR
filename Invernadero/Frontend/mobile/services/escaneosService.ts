@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import type { EscaneoPlanta, EstadoSaludEscaneo } from '../types';
 import { archivoParaSubir } from './archivoLocal';
-import { BackendApiError, backendApiEnabled, solicitarApi } from './backendApi';
+import { BackendApiError, backendApiEnabled, encabezadoSesion, solicitarApi, urlBaseApi } from './backendApi';
 import { buscarFichaEspecie } from './catalogoEspecies';
 
 // Identificación de plantas con foto y su historial: todo sale de la API (Custom Vision + Azure SQL).
@@ -25,6 +25,17 @@ export interface DiagnosticoApi {
   recomendacion: string;
   /** "app" (foto del teléfono) o "camara"/"rpi" (cámara de la Raspberry). */
   origen: string;
+  /** Hay foto guardada (Blob) y se pide con GET /api/Diagnosticos/{id}/imagen. */
+  tieneFoto?: boolean;
+}
+
+/** La foto de un diagnóstico se pide con la sesión (nunca hay URL pública); su Id no cambia, así que va en caché. */
+export function fuenteFotoDiagnostico(id: number): NonNullable<EscaneoPlanta['fotoApi']> {
+  return {
+    uri: `${urlBaseApi}/api/Diagnosticos/${id}/imagen`,
+    headers: encabezadoSesion(),
+    cacheKey: `foto-diagnostico-${id}`,
+  };
 }
 
 const SALUD_POR_NIVEL: Record<string, EstadoSaludEscaneo> = {
@@ -51,6 +62,7 @@ export function aEscaneo(d: DiagnosticoApi, imagenUrl?: string): EscaneoPlanta {
     salud: SALUD_POR_NIVEL[d.nivel] ?? 'observar',
     descripcionSalud: `${d.estado ? `${d.estado} · ` : ''}${d.recomendacion}${humedad}`,
     imagenUrl,
+    fotoApi: d.tieneFoto && urlBaseApi ? fuenteFotoDiagnostico(d.id) : undefined,
     origen: d.origen === 'app' ? 'app' : 'raspberry',
     condicionesOptimas: ficha?.condicionesOptimas,
     perfilAgronomico: ficha?.perfilAgronomico ?? '',

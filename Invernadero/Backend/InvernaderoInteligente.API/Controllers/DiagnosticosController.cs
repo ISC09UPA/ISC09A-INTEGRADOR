@@ -92,4 +92,20 @@ public class DiagnosticosController(IDiagnosticoService service) : ControllerBas
         var diagnostico = await service.ObtenerPorIdAsync(id, ct);
         return diagnostico is null ? NotFound() : Ok(diagnostico);
     }
+
+    /// <summary>
+    /// La foto del diagnóstico (teléfono o cámara de la Raspberry), leída de Blob con la sesión del usuario.
+    /// Nunca se da una URL pública. 404 si no tiene foto o ya se borró por antigüedad.
+    /// </summary>
+    [HttpGet("{id:int}/imagen")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetImagen(int id, CancellationToken ct)
+    {
+        var imagen = await service.ObtenerImagenAsync(id, ct);
+        if (imagen is null)
+            return NotFound();
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(imagen.Contenido, imagen.ContentType);
+    }
 }
