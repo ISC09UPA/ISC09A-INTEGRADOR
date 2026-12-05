@@ -109,7 +109,12 @@ public static class RevisionConfiguracion
             Servicio("Mapa de viveros (Azure Maps)", "Viveros cercanos y teselas del mapa", Importancia.Opcional, f =>
                 Requerida(leer, f, "AzureMaps:Key")),
             Servicio("Correo (ACS)", "Código de verificación del registro (sin esto nadie puede crear cuenta) y correos de alertas críticas", Importancia.Opcional, f =>
-                Requerida(leer, f, "AcsEmail:ConnectionString", "AcsEmail:Remitente")),
+            {
+                Requerida(leer, f, "AcsEmail:ConnectionString");
+                // Remitente completo, o el dominio propio (para después)
+                if (string.IsNullOrWhiteSpace(leer("AcsEmail:Remitente")) && string.IsNullOrWhiteSpace(leer("AcsEmail:Dominio")))
+                    f.Add($"{Variable("AcsEmail:Remitente")} (o {Variable("AcsEmail:Dominio")})");
+            }),
             Servicio("CORS", "Usar la app desde el navegador (no afecta a Android/iOS)", Importancia.Opcional, f =>
                 Requerida(leer, f, "Cors:AllowedOrigins"))
         ];

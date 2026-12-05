@@ -54,6 +54,9 @@ Además:
 - `Idempotency-Key` en `POST /api/Mediciones` y `POST /api/Diagnosticos` (cola sin conexión): la misma llave del
   mismo usuario devuelve la respuesta guardada sin repetir la operación. Llaves de 8 a 64 caracteres
   `[A-Za-z0-9-]`, por usuario y por ruta (otra ruta → 422). Se borran a los 7 días (tabla `SolicitudesIdempotentes`).
+- Correos (alertas y códigos): salen como "RiegoSmart IA" (nombre visible del remitente en el dominio de ACS), con
+  texto plano y HTML (lo que escribe un usuario va escapado; el asunto nunca lleva saltos de línea), alertas en BCC y
+  un pie que dice por qué llegan y cómo apagar las alertas (Opciones → Mi perfil → «Recibir alertas por correo»).
 - Los logs no guardan tokens, códigos (salvo el modo de desarrollo sin ACS), contraseñas, llaves ni correos completos.
 
 ## 3. Dónde vive cada secreto (solo nombres)
@@ -71,7 +74,7 @@ Además:
 | `CustomVision__PredictionKey` (+ endpoint y proyectos) | Identificar plantas |
 | `AzureSpeech__Key` (+ región) | Voz |
 | `AzureMaps__Key` | Viveros y teselas |
-| `AcsEmail__ConnectionString` (+ remitente) | Correos |
+| `AcsEmail__ConnectionString` (+ `AcsEmail__Remitente`, o `AcsEmail__Dominio` con un dominio propio) | Correos |
 
 `Seguridad__ApiKey` existe en App Service pero ningún código lo usa: se puede borrar.
 

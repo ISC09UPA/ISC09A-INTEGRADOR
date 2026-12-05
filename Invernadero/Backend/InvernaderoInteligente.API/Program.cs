@@ -130,7 +130,8 @@ builder.Services.AddInfrastructure(
     usarSqlServer);
 
 // Alertas: reglas al guardar lecturas/riegos, push (Expo) y correo (Azure Communication Services).
-// App settings AcsEmail__ConnectionString y AcsEmail__Remitente; opcionales AcsEmail__Destinatarios (correos extra) y Alertas__*.
+// App settings AcsEmail__ConnectionString y AcsEmail__Remitente (o AcsEmail__Dominio para un dominio propio);
+// opcionales AcsEmail__UsuarioRemitente, AcsEmail__Destinatarios (correos extra) y Alertas__*.
 // El correo llega a los usuarios activos con RecibirAlertas = true.
 builder.Services.AddSingleton(builder.Configuration.GetSection("Alertas").Get<AlertaOpciones>() ?? new AlertaOpciones());
 var acsEmail = builder.Configuration.GetSection("AcsEmail").Get<AcsEmailOpciones>() ?? new AcsEmailOpciones();
