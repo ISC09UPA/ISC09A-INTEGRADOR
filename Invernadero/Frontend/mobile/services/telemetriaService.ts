@@ -306,6 +306,8 @@ export async function prediccion(): Promise<ResultadoPrediccion> {
 /** Límites del riego manual (iguales a la API y a Embebidos/config.py). */
 export const RIEGO_MANUAL_ML_MIN = 20;
 export const RIEGO_MANUAL_ML_MAX = 600;
+/** Lo que manda el botón "Regar 180 mL" de Cámara (dentro de MIN/MAX). */
+export const RIEGO_MANUAL_ML_DEFECTO = 180;
 
 /**
  * Riego manual desde la app (SCRUM-58/59): manda "regar" con los mL a la Raspberry por la API.
