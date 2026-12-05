@@ -10,6 +10,22 @@ namespace LockerSmart.Infrastructure.Data;
 
 public static class DatabaseInitializer
 {
+    /// <summary>
+    /// Aplica las migraciones pendientes (Azure SQL) al arrancar. Se activa con
+    /// DatabaseInitializer:AplicarMigraciones=true; no aplica a otros motores (pruebas con SQLite).
+    /// </summary>
+    public static async Task AplicarMigracionesAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (!db.Database.IsSqlServer()) return;
+        var pendientes = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        if (pendientes.Count == 0) return;
+        scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DatabaseInitializer))
+            .LogInformation("Aplicando migraciones: {Migraciones}", string.Join(", ", pendientes));
+        await db.Database.MigrateAsync();
+    }
+
     /// <summary>Siembra los datos iniciales (lockers y administrador).</summary>
     public static async Task InitializeAsync(IServiceProvider services, IConfiguration config)
     {

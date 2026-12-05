@@ -1,35 +1,216 @@
-name: CI backend
+# CI de LockerSmart: backend (.NET), agente Raspberry (Python), integración real
+# backend <-> agente <-> WebSocket, app (Expo) y recorrido de celular con Playwright.
+#
+# IMPORTANTE: GitHub solo ejecuta workflows ubicados en <raíz del repo>/.github/workflows.
+# - Si "Sorpresa" es la raíz del repositorio, este archivo ya funciona.
+# - Si "Sorpresa" es una subcarpeta (repo ISC09A-INTEGRADOR), copia este archivo a
+#   .github/workflows/ en la raíz. El paso "Ubicar proyecto" detecta la carpeta solo.
+name: CI LockerSmart
 
 on:
   push:
-    branches: [locker]
+    branches: [main, locker]
+    paths:
+      - 'Sorpresa/**'
+      - 'backend/**'
+      - 'raspberry/**'
+      - 'Frontend/**'
+      - '.github/workflows/**'
   pull_request:
-    branches: [locker, main]
+    branches: [main, locker]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  # Clave/credenciales SOLO del host de pruebas (SQLite en memoria); no son de producción.
+  JWT_KEY_PRUEBAS: clave-solo-para-pruebas-locales-0123456789-abcdef
+  ADMIN_PASSWORD: 'Admin#Pruebas2026'
+  API_BASE_URL: http://localhost:5106
+  API_URL: http://localhost:5106
+
 defaults:
   run:
-    working-directory: backend
+    shell: bash
 
 jobs:
-  build:
+  backend:
+    name: Backend (.NET build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - name: Ubicar proyecto
+        run: if [ -d Sorpresa/backend ]; then echo "RAIZ=Sorpresa" >> "$GITHUB_ENV"; else echo "RAIZ=." >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Restaurar y compilar
+        run: |
+          cd "$RAIZ/backend"
+          dotnet restore ProyectoInteligente.slnx
+          dotnet build ProyectoInteligente.slnx --no-restore -c Release
+          dotnet build pruebas/LockerSmart.HostPruebas/LockerSmart.HostPruebas.csproj -c Release
+      - name: Paquetes vulnerables
+        run: |
+          cd "$RAIZ/backend"
+          dotnet list ProyectoInteligente.slnx package --vulnerable --include-transitive | tee vulnerables.txt
+          if grep -q "has the following vulnerable packages" vulnerables.txt; then
+            echo "::warning::Hay paquetes NuGet con vulnerabilidades conocidas (ver log)."
+          fi
 
-      - name: Restore
-        run: dotnet restore ProyectoInteligente.slnx
+  raspberry:
+    name: Raspberry (unitarias + contrato)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ubicar proyecto
+        run: if [ -d Sorpresa/raspberry ]; then echo "RAIZ=Sorpresa" >> "$GITHUB_ENV"; else echo "RAIZ=." >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'   # Raspberry Pi OS Bookworm
+      - name: Dependencias
+        run: pip install azure-servicebus==7.14.3 python-dotenv==1.0.1
+      - name: Agente, resiliencia y contrato con el backend (sin hardware)
+        run: |
+          cd "$RAIZ/raspberry"
+          python -m unittest discover -v -s pruebas
 
-      - name: Build
-        run: dotnet build ProyectoInteligente.slnx --no-restore --configuration Release
+  integracion:
+    name: Integración backend + Pi simulada + WebSocket
+    needs: [backend, raspberry]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ubicar proyecto
+        run: if [ -d Sorpresa/backend ]; then echo "RAIZ=Sorpresa" >> "$GITHUB_ENV"; else echo "RAIZ=." >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install azure-servicebus==7.14.3 python-dotenv==1.0.1
+      - name: Iniciar host de pruebas (API real + SQLite + agente Python real)
+        run: |
+          cd "$RAIZ/backend/pruebas/LockerSmart.HostPruebas"
+          dotnet build -c Release
+          PYTHON=python3 nohup dotnet run -c Release --no-build -- 5106 > "$RUNNER_TEMP/host.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS "$API_URL/api/salud" > /dev/null && exit 0
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/host.log"; exit 1
+      - name: Endpoints (incluye apertura extremo a extremo)
+        env:
+          PRUEBAS_ESCRITURA: '1'
+          E2E_RASPBERRY: '1'
+          PI_SIMULADA: '1'
+        run: |
+          cd "$RAIZ/raspberry"
+          python -m unittest discover -v -s pruebas -p "test_api_endpoints.py"
+      - name: Tiempo real, errores y latencia (< 2 s)
+        run: node --test "$RAIZ/backend/pruebas/tiempo_real.test.mjs"
+      - name: Mejoras (seguridad, rentas, latido, notificaciones)
+        run: node --test "$RAIZ/backend/pruebas/mejoras.test.mjs"
+      - name: Login facial con Custom Vision (simulado, host propio en :5107)
+        env:
+          CONFIGURACION: Release
+        run: node --test "$RAIZ/backend/pruebas/custom_vision.test.mjs"
+      - name: Log del host
+        if: failure()
+        run: tail -n 300 "$RUNNER_TEMP/host.log"
 
-      # La solución no contiene proyectos de pruebas .NET; las pruebas Python se ejecutan por separado.
+  app:
+    name: App (tipos, lint, build web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ubicar proyecto
+        run: if [ -d Sorpresa/Frontend ]; then echo "APP=Sorpresa/Frontend/mobile" >> "$GITHUB_ENV"; else echo "APP=Frontend/mobile" >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar
+        run: cd "$APP" && npm ci
+      - name: TypeScript
+        run: cd "$APP" && npx tsc --noEmit
+      - name: Lint
+        run: cd "$APP" && npx expo lint
+      - name: Build web (apunta al host de pruebas)
+        env:
+          EXPO_PUBLIC_MODO_VISTA: '0'
+          EXPO_PUBLIC_API_URL: http://localhost:5106
+          EXPO_PUBLIC_API_URL_WEB: http://localhost:5106
+        run: cd "$APP" && npx expo export --platform web --output-dir "$RUNNER_TEMP/web"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-pruebas
+          path: ${{ runner.temp }}/web
+          retention-days: 3
+
+  recorrido:
+    name: Recorrido de celular (Playwright)
+    needs: [integracion, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ubicar proyecto
+        run: |
+          if [ -d Sorpresa/backend ]; then echo "RAIZ=Sorpresa" >> "$GITHUB_ENV"; else echo "RAIZ=." >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-pruebas
+          path: ${{ runner.temp }}/web
+      - run: pip install azure-servicebus==7.14.3 python-dotenv==1.0.1
+      - name: Iniciar host y app web
+        run: |
+          cd "$RAIZ/backend/pruebas/LockerSmart.HostPruebas"
+          dotnet build -c Release
+          PYTHON=python3 nohup dotnet run -c Release --no-build -- 5106 > "$RUNNER_TEMP/host.log" 2>&1 &
+          cd "$GITHUB_WORKSPACE"
+          nohup python3 "$RAIZ/Frontend/mobile/pruebas/servidor_web.py" "$RUNNER_TEMP/web" 8081 > "$RUNNER_TEMP/web.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS "$API_URL/api/salud" > /dev/null && curl -fsS http://localhost:8081/login > /dev/null && exit 0
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/host.log"; exit 1
+      - name: Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install playwright@1.49.1
+          npx playwright install --with-deps chromium
+          cp "$GITHUB_WORKSPACE/$RAIZ/Frontend/mobile/pruebas/recorrido_celular.mjs" .
+          node recorrido_celular.mjs "$RUNNER_TEMP/capturas"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-recorrido
+          path: |
+            ${{ runner.temp }}/capturas
+            ${{ runner.temp }}/host.log
+          retention-days: 7

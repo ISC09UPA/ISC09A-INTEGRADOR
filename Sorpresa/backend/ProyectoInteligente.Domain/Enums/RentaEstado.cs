@@ -1,3 +1,4 @@
 namespace LockerSmart.Domain.Enums;
 
-public enum RentaEstado { Activa, Finalizada, Excedida }
+/// <summary>Cancelada: el usuario la canceló antes de usar el locker.</summary>
+public enum RentaEstado { Activa, Finalizada, Excedida, Cancelada }

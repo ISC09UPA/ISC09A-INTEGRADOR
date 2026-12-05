@@ -5,6 +5,7 @@ import Vidrio from '@/components/ui/Vidrio';
 import Boton from '@/components/ui/Boton';
 import Seccion from '@/components/ui/Seccion';
 import ListaRentas from '@/components/rentas/ListaRentas';
+import RentasPendientes from '@/components/rentas/RentasPendientes';
 import { useAuth } from '@/context/AuthContext';
 import { useDiseno } from '@/hooks/useDiseno';
 import { useLockers } from '@/hooks/useLockers';
@@ -36,6 +37,8 @@ export default function Rentas() {
         icono="plus"
         onPress={() => router.push('/rentas/nueva')}
       />
+
+      <RentasPendientes />
 
       <Seccion titulo="Historial" subtitulo="Estado real devuelto por el backend">
         <ListaRentas

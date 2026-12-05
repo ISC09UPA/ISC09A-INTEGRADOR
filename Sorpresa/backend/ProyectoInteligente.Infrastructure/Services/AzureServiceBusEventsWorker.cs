@@ -5,6 +5,8 @@ using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using LockerSmart.Application.DTOs;
+using LockerSmart.Application.Interfaces;
+using LockerSmart.Domain.Entities;
 using LockerSmart.Domain.Enums;
 using LockerSmart.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -13,8 +15,11 @@ namespace LockerSmart.Infrastructure.Services;
 
 /// <summary>Consume eventos de Raspberry Pi y refleja el estado en SQL.</summary>
 public sealed class AzureServiceBusEventsWorker(
-    IConfiguration configuration, IServiceScopeFactory scopeFactory, ILogger<AzureServiceBusEventsWorker> logger) : BackgroundService
+    IConfiguration configuration, IServiceScopeFactory scopeFactory, ILogger<AzureServiceBusEventsWorker> logger,
+    INotificadorTiempoReal? notificador = null) : BackgroundService
 {
+    private readonly INotificadorTiempoReal _notificador = notificador ?? NotificadorNulo.Instancia;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int MaxIntentosProcesamiento = 5;
 
@@ -47,6 +52,30 @@ public sealed class AzureServiceBusEventsWorker(
         finally { await processor.StopProcessingAsync(CancellationToken.None); }
     }
 
+    /// <summary>Empuja a la app el resultado ya guardado en SQL (WebSocket).</summary>
+    private async Task NotificarCambiosAsync(
+        DeviceEventMessage evt, Locker locker, ComandoDispositivo? comando, Renta? renta)
+    {
+        if (comando is not null)
+            await _notificador.NotificarAsync(new MensajeTiempoReal("comando", comando.UsuarioId, new
+            {
+                comando.CommandId, comando.RentaId, comando.LockerCodigo,
+                estado = comando.Estado.ToString(), comando.RespuestaDispositivo, comando.ActualizadoUtc,
+                eventoUtc = evt.TimestampUtc,
+                latenciaMs = comando.ActualizadoUtc is { } fin ? (long)(fin - comando.CreadoUtc).TotalMilliseconds : (long?)null
+            }));
+        if (renta is not null)
+            await _notificador.NotificarAsync(new MensajeTiempoReal("renta", renta.UsuarioId, new
+            {
+                rentaId = renta.Id, estado = renta.Estado.ToString(), renta.PesoFinalKg, renta.FechaFinalizacion
+            }));
+        await _notificador.NotificarAsync(new MensajeTiempoReal("locker", null, new
+        {
+            lockerId = locker.Id, locker.Codigo, estado = locker.Estado.ToString(),
+            locker.PuertaCerrada, locker.PesoActualKg, evento = evt.Tipo
+        }));
+    }
+
     private async Task HandleMessageAsync(ProcessMessageEventArgs args)
     {
         try
@@ -71,6 +100,28 @@ public sealed class AzureServiceBusEventsWorker(
 
             var locker = await db.Lockers.FirstOrDefaultAsync(x => x.Codigo == evt.LockerCodigo);
             if (locker is null) throw new InvalidOperationException($"No existe locker {evt.LockerCodigo}.");
+
+            // Latido periódico de la Raspberry: solo actualiza "en línea" (no se guarda como evento).
+            var latidoVigente = TimeSpan.FromSeconds(
+                int.TryParse(configuration["Dispositivos:LatidoVigenteSegundos"], out var seg) && seg > 0 ? seg : 180);
+            var estabaSinLatido = locker.UltimoLatidoUtc is null || locker.UltimoLatidoUtc < DateTime.UtcNow - latidoVigente;
+            locker.UltimoLatidoUtc = DateTime.UtcNow; // cualquier evento demuestra que la Raspberry está viva
+            if (evt.Tipo.Equals("Latido", StringComparison.OrdinalIgnoreCase))
+            {
+                await db.SaveChangesAsync();
+                await args.CompleteMessageAsync(args.Message);
+                if (estabaSinLatido)
+                {
+                    logger.LogInformation("Locker {Codigo} vuelve a estar en línea", locker.Codigo);
+                    await _notificador.NotificarAsync(new MensajeTiempoReal("locker", null, new
+                    {
+                        lockerId = locker.Id, locker.Codigo, enLinea = true, locker.UltimoLatidoUtc
+                    }));
+                }
+                return;
+            }
+            ComandoDispositivo? comandoActualizado = null;
+            Renta? rentaFinalizada = null;
 
             // Las confirmaciones siempre deben corresponder a un comando emitido por este backend.
             if (evt.Tipo.Equals("ComandoEjecutado", StringComparison.OrdinalIgnoreCase) ||
@@ -99,6 +150,13 @@ public sealed class AzureServiceBusEventsWorker(
                 command.RespuestaDispositivo = evt.Detalle is null ? null :
                     (evt.Detalle.Length > 1000 ? evt.Detalle[..1000] : evt.Detalle);
                 command.ActualizadoUtc = DateTime.UtcNow;
+                comandoActualizado = command;
+                // Latencia de punta a punta: creación en la API -> confirmación procesada.
+                var latenciaMs = (command.ActualizadoUtc.Value - command.CreadoUtc).TotalMilliseconds;
+                if (latenciaMs > (int.TryParse(configuration["Latencia:ObjetivoMs"], out var objetivo) ? objetivo : 2000))
+                    logger.LogWarning("Comando {CommandId} confirmado en {Ms:0} ms (sobre el objetivo)", command.CommandId, latenciaMs);
+                else
+                    logger.LogInformation("Comando {CommandId} confirmado en {Ms:0} ms", command.CommandId, latenciaMs);
             }
 
             // La telemetría puede actualizarse, pero nunca debe sacar un locker de mantenimiento.
@@ -130,6 +188,7 @@ public sealed class AzureServiceBusEventsWorker(
                 renta.PesoFinalKg = evt.PesoKg.Value;
                 locker.Estado = LockerEstado.Disponible;
                 locker.PesoActualKg = 0;
+                rentaFinalizada = renta;
             }
             else if (evt.Tipo.Equals("PresenciaDetectada", StringComparison.OrdinalIgnoreCase) &&
                      evt.PresenciaDetectada == true && locker.Estado == LockerEstado.Disponible)
@@ -144,6 +203,7 @@ public sealed class AzureServiceBusEventsWorker(
             });
             await db.SaveChangesAsync();
             await args.CompleteMessageAsync(args.Message);
+            await NotificarCambiosAsync(evt, locker, comandoActualizado, rentaFinalizada);
         }
         catch (JsonException ex)
         {

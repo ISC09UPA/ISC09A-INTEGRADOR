@@ -208,7 +208,9 @@ class _UltrasonicAdapter:
         self.ping_gap_seconds = ping_gap_seconds
 
         self.trig = output_device(trig_pin, initial_value=False)
-        self.echo = input_device(echo_pin)
+        # ECHO llega por un divisor resistivo: la pull-down interna por defecto de
+        # gpiozero lo mantiene en LOW y no se detecta ningún flanco. Se deja flotante.
+        self.echo = input_device(echo_pin, pull_up=None, active_state=True)
 
         self._stop = stop_event or threading.Event()
         self._lock = threading.Lock()
@@ -253,11 +255,12 @@ class _UltrasonicAdapter:
         self.trig.off()
 
         # Espera independiente al flanco de subida.
+        # Espera activa (sin dormir): el pulso ECHO dura ~0.06 ms por cm, así que
+        # una pausa de 1 ms perdería flancos y anularía las lecturas cercanas.
         deadline = time.monotonic() + self.timeout_seconds
         while not self.echo.is_active:
             if self._stop.is_set() or time.monotonic() >= deadline:
                 return None
-            self._stop.wait(0.001)
         t0 = time.monotonic()
 
         # Espera independiente al flanco de bajada.
@@ -265,7 +268,6 @@ class _UltrasonicAdapter:
         while self.echo.is_active:
             if self._stop.is_set() or time.monotonic() >= deadline:
                 return None
-            self._stop.wait(0.001)
         t1 = time.monotonic()
 
         distance = round(((t1 - t0) * 34300) / 2, 1)
@@ -539,9 +541,11 @@ class LockerHardware:
                 active_high=False,
                 initial_value=False)
             self.relay.off()
+            # MC-38 cerrado = LOW. Con pull_up=True gpiozero ya invierte la lógica
+            # (is_active=True cuando el pin está en LOW); pasar active_state junto
+            # con pull_up provoca PinInvalidState en hardware real.
             self.door = DigitalInputDevice(
-                int(os.environ["DOOR_SENSOR_GPIO"]), pull_up=True,
-                active_state=False)
+                int(os.environ["DOOR_SENSOR_GPIO"]), pull_up=True)
             # PRESENCE_SENSOR_GPIO queda obsoleto: la presencia se deriva de
             # peso + distancia + puerta. Solo se crea si quedó configurado, para
             # no romper despliegues anteriores; nunca se usa en la decisión.

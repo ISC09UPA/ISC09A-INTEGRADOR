@@ -4,6 +4,8 @@ import Pantalla from '@/components/ui/Pantalla';
 import Boton from '@/components/ui/Boton';
 import Vidrio from '@/components/ui/Vidrio';
 import { useAuth } from '@/context/AuthContext';
+import { quitarPush } from '@/api/notificaciones';
+import { confirmar } from '@/utils/confirmar';
 import { useDiseno } from '@/hooks/useDiseno';
 import { colors, font, pastel } from '@/constants/tokens';
 
@@ -39,7 +41,17 @@ export default function Perfil() {
         <Text style={[s.notaTxt, { fontSize: Math.max(d.texto - 1, 12) }]}>Hola, {nombre}. Tus datos se sincronizan con tu cuenta de locker.</Text>
       </Vidrio>
 
-      <Boton titulo="Cerrar sesión" variante="borde" icono="log-out" onPress={cerrarSesion} />
+      <Boton
+        titulo="Cerrar sesión"
+        variante="borde"
+        icono="log-out"
+        onPress={async () => {
+          if (!(await confirmar('Cerrar sesión', 'Se borrarán los datos guardados en este dispositivo.', 'Cerrar sesión'))) return;
+          // Este celular deja de recibir notificaciones de la cuenta (si hay red).
+          await quitarPush();
+          await cerrarSesion();
+        }}
+      />
     </Pantalla>
   );
 }

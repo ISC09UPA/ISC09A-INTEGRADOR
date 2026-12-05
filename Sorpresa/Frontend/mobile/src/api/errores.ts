@@ -50,9 +50,13 @@ export function mensajeError(e: unknown): string {
 
   if (estado === 415) return 'El servidor no aceptó el formato de la solicitud.';
   if (e.code === 'ECONNABORTED') {
-    return 'La conexión tardó demasiado. Verifica que el backend esté encendido.';
+    return 'La conexión está muy lenta y la solicitud no terminó. Inténtalo de nuevo.';
   }
-  if (!e.response) return 'No se pudo conectar con el servidor.';
+  if (!e.response) {
+    return 'Sin conexión con el servidor. Revisa tu red; la app se reconectará sola.';
+  }
+  if (estado === 503) return 'El servicio no está disponible en este momento. Inténtalo en unos segundos.';
+  if (estado === 504) return 'El servidor tardó demasiado en responder. Inténtalo de nuevo.';
   if (estado && estado >= 500) return 'El servidor no pudo procesar la solicitud.';
 
   return e.message || 'Ocurrió un error inesperado';

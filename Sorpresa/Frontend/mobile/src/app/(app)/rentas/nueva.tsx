@@ -8,6 +8,9 @@ import Campo from '@/components/ui/Campo';
 import Boton from '@/components/ui/Boton';
 import { crearRenta } from '@/api/rentasService';
 import { mensajeError } from '@/api/errores';
+import { esErrorDeRed, nuevoId } from '@/api/offline';
+import { agregarRentaPendiente } from '@/api/colaOffline';
+import RentasPendientes from '@/components/rentas/RentasPendientes';
 import { modoVista } from '@/constants/demo';
 import { MENSAJE_RENTAS_DEMO, useRentas } from '@/hooks/useRentas';
 import { useLockers } from '@/hooks/useLockers';
@@ -26,6 +29,7 @@ export default function NuevaRenta() {
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [creada, setCreada] = useState<Renta | null>(null);
+  const [encolada, setEncolada] = useState(false);
 
   const locker = useMemo(
     () => lockers.lockers.find((l) => l.id === creada?.lockerId),
@@ -35,6 +39,7 @@ export default function NuevaRenta() {
   const crear = async () => {
     setError('');
     setCreada(null);
+    setEncolada(false);
 
     const pesoKg = Number(peso.replace(',', '.'));
     const horas = Number(duracion);
@@ -53,14 +58,25 @@ export default function NuevaRenta() {
     }
 
     setEnviando(true);
+    // La misma clave se reutiliza si la renta se guarda para enviarse después:
+    // así el backend nunca la crea dos veces.
+    const clave = nuevoId();
+    const datos = { pesoDeclaradoKg: pesoKg, duracionHoras: horas };
     try {
-      const renta = await crearRenta({ pesoDeclaradoKg: pesoKg, duracionHoras: horas });
+      const renta = await crearRenta(datos, clave);
       setCreada(renta);
       setPeso('');
       setDuracion('');
       await Promise.allSettled([mis.recargar(), lockers.recargar()]);
     } catch (e) {
-      setError(mensajeError(e));
+      if (esErrorDeRed(e)) {
+        agregarRentaPendiente(clave, datos);
+        setEncolada(true);
+        setPeso('');
+        setDuracion('');
+      } else {
+        setError(mensajeError(e));
+      }
     } finally {
       setEnviando(false);
     }
@@ -108,6 +124,21 @@ export default function NuevaRenta() {
           disabled={modoVista}
         />
       </Vidrio>
+
+      {encolada && (
+        <Vidrio tinte={pastel.durazno} style={[s.confirmacion, { padding: d.estrecho ? 14 : 18 }]}>
+          <Feather name="upload-cloud" size={d.icono + 4} color={colors.verdeOscuro} />
+          <Text style={[s.confirmacionTitulo, { fontSize: d.estrecho ? 15 : 17 }]}>
+            Sin conexión: renta guardada
+          </Text>
+          <Text style={[s.confirmacionTexto, { fontSize: d.texto }]}>
+            Se enviará automáticamente en cuanto vuelva la conexión. El locker se asigna al
+            confirmarse.
+          </Text>
+        </Vidrio>
+      )}
+
+      <RentasPendientes />
 
       {!!creada && (
         <Vidrio tinte={pastel.cielo} style={[s.confirmacion, { padding: d.estrecho ? 14 : 18 }]}>

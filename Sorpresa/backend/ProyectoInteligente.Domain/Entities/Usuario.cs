@@ -11,4 +11,12 @@ public class Usuario
     public Rol Rol { get; set; } = Rol.Usuario;
     public string? FaceId { get; set; }
     public string? FotoUrl { get; set; }
+
+    /// <summary>Token de Expo Push del celular del usuario.</summary>
+    public string? PushToken { get; set; }
+
+    /// <summary>Recuperación de contraseña: hash del código enviado por correo.</summary>
+    public string? ResetCodigoHash { get; set; }
+    public DateTime? ResetExpiraUtc { get; set; }
+    public int ResetIntentos { get; set; }
 }

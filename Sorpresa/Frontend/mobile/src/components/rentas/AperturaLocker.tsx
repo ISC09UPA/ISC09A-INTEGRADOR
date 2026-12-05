@@ -6,6 +6,9 @@ import Boton from '@/components/ui/Boton';
 import SelectorFoto from '@/components/auth/SelectorFoto';
 import { listarComandosRenta, solicitarApertura, obtenerComando } from '@/api/dispositivosService';
 import { mensajeError } from '@/api/errores';
+import { useConexion } from '@/api/conexion';
+import { suscribir } from '@/api/tiempoReal';
+import { confirmar } from '@/utils/confirmar';
 import { useAuth } from '@/context/AuthContext';
 import { useDiseno } from '@/hooks/useDiseno';
 import { useTokenFacial } from '@/hooks/useTokenFacial';
@@ -22,8 +25,11 @@ type Fase =
 
 type ResultadoConsulta = 'ok' | 'error' | 'ocupado';
 
-const INTERVALO_CONSULTA_MS = 3000;
-const MAXIMO_CONSULTAS = 20;
+// Con WebSocket la confirmación llega al instante; la consulta periódica queda como respaldo.
+// Sin WebSocket se consulta cada 2 s para cumplir el objetivo de latencia.
+const INTERVALO_CONSULTA_MS = 2000;
+const INTERVALO_CONSULTA_WS_MS = 8000;
+const MAXIMO_CONSULTAS = 30;
 
 interface Props {
   renta: Renta;
@@ -34,6 +40,8 @@ interface Props {
 export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Props) {
   const d = useDiseno();
   const { usuario, iniciarSesionFacial } = useAuth();
+  const conexion = useConexion();
+  const wsConectado = conexion.ws === 'conectado';
   const {
     estado: tokenEstado,
     verificar: verificarTokenFacial,
@@ -58,6 +66,7 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
   const rentaRecuperacionRef = useRef(renta.id);
   const faseRef = useRef<Fase>('inicial');
   const commandIdRef = useRef<string | null>(null);
+  const comandoRef = useRef<ComandoDispositivo | null>(null);
 
   const esPropietario =
     usuario?.id === renta.usuarioId || usuario?.rol === 'Administrador';
@@ -68,6 +77,7 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
     puedeAbrir && !tokenVigente && tokenEstado !== 'comprobando' && fase !== 'confirmado';
   const puedeSolicitar =
     puedeAbrir &&
+    conexion.enLinea &&
     !recuperando &&
     tokenVigente &&
     (fase === 'inicial' || fase === 'rechazado' || fase === 'fallido');
@@ -87,6 +97,10 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
   useEffect(() => {
     commandIdRef.current = commandId;
   }, [commandId]);
+
+  useEffect(() => {
+    comandoRef.current = comando;
+  }, [comando]);
 
   useEffect(() => {
     if (rentaRecuperacionRef.current !== renta.id) {
@@ -197,8 +211,15 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
     }
   }, [commandId, aplicarComando]);
 
+  // Resultado del comando empujado por el backend (WebSocket) en cuanto la Raspberry responde.
+  useEffect(() => suscribir('comando', (datos) => {
+    if (!montadoRef.current || datos.commandId !== commandIdRef.current) return;
+    aplicarComando({ ...(comandoRef.current ?? {}), ...datos } as ComandoDispositivo);
+  }), [aplicarComando]);
+
   useEffect(() => {
     if (!rentaActiva || fase !== 'pendiente' || !commandId) return;
+    const intervalo = wsConectado ? INTERVALO_CONSULTA_WS_MS : INTERVALO_CONSULTA_MS;
 
     let cancelado = false;
     let temporizador: ReturnType<typeof setTimeout> | undefined;
@@ -210,7 +231,7 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
       const resultado = await consultarComando();
       if (cancelado) return;
       if (resultado === 'ocupado') {
-        temporizador = setTimeout(consultar, INTERVALO_CONSULTA_MS);
+        temporizador = setTimeout(consultar, intervalo);
         return;
       }
 
@@ -222,15 +243,15 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
         return;
       }
 
-      temporizador = setTimeout(consultar, INTERVALO_CONSULTA_MS);
+      temporizador = setTimeout(consultar, intervalo);
     };
 
-    temporizador = setTimeout(consultar, INTERVALO_CONSULTA_MS);
+    temporizador = setTimeout(consultar, intervalo);
     return () => {
       cancelado = true;
       if (temporizador) clearTimeout(temporizador);
     };
-  }, [rentaActiva, fase, commandId, consultarComando]);
+  }, [rentaActiva, fase, commandId, consultarComando, wsConectado]);
 
   const validarRostro = async () => {
     setErrorFacial('');
@@ -255,6 +276,15 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
   const abrir = async () => {
     if (solicitudRef.current) return;
     solicitudRef.current = true;
+    const seguro = await confirmar(
+      'Abrir locker',
+      `Se enviará la orden de apertura a ${lockerCodigo ?? 'tu locker'}. Asegúrate de estar frente a él.`,
+      'Abrir',
+    );
+    if (!seguro) {
+      solicitudRef.current = false;
+      return;
+    }
     setError('');
     setAviso('');
 
@@ -466,6 +496,16 @@ export default function AperturaLocker({ renta, lockerCodigo, onConfirmada }: Pr
               cargando={actualizando}
               disabled={actualizando}
             />
+          )}
+
+          {puedeAbrir && !conexion.enLinea && fase !== 'confirmado' && (
+            <Vidrio tinte={pastel.rosa} estilo="clear" style={s.mensajeCaja}>
+              <Feather name="wifi-off" size={d.icono} color={colors.alerta} />
+              <Text style={[s.mensajeTexto, { color: colors.alerta, fontSize: d.texto }]}>
+                Necesitas conexión para abrir el locker. Por seguridad la apertura no se guarda
+                para después.
+              </Text>
+            </Vidrio>
           )}
 
           {puedeSolicitar && (

@@ -10,4 +10,7 @@ public class Locker
     public double PesoMaximoKg { get; set; } = 10;
     public double PesoActualKg { get; set; }
     public bool PuertaCerrada { get; set; } = true;
+
+    /// <summary>Último latido recibido de la Raspberry (null = nunca).</summary>
+    public DateTime? UltimoLatidoUtc { get; set; }
 }

@@ -13,6 +13,8 @@ export interface Usuario {
 export interface AuthResponse {
   token: string;
   usuario: Usuario;
+  /** Solo en login facial: token normal (8 h) para mantener la sesión de la app. */
+  tokenSesion?: string | null;
 }
 
 export type TipoImagen = 'image/jpeg' | 'image/png';
@@ -31,9 +33,11 @@ export interface Locker {
   pesoMaximoKg: number;
   pesoActualKg: number;
   puertaCerrada: boolean;
+  /** Último latido de la Raspberry (null = el locker no tiene dispositivo conectado). */
+  ultimoLatidoUtc?: string | null;
 }
 
-export type RentaEstado = 'Activa' | 'Finalizada' | 'Excedida';
+export type RentaEstado = 'Activa' | 'Finalizada' | 'Excedida' | 'Cancelada';
 
 export type ComandoEstado =
   | 'Pendiente'
@@ -76,6 +80,23 @@ export interface Renta {
   pesoInicialKg: number | null;
   pesoFinalKg: number | null;
   estado: RentaEstado;
+  /** Costo en MXN según la tarifa por hora. */
+  costo?: number;
+  notaAdministrador?: string | null;
+}
+
+export type NivelActividad = 'info' | 'exito' | 'alerta';
+
+/** Elemento del historial real (GET /api/actividad). */
+export interface ActividadItem {
+  id: string;
+  tipo: 'renta' | 'comando' | 'evento';
+  titulo: string;
+  detalle: string;
+  fechaUtc: string;
+  rentaId: number | null;
+  lockerCodigo: string | null;
+  nivel: NivelActividad;
 }
 
 /** Cuerpo exacto que recibe POST /api/rentas. */

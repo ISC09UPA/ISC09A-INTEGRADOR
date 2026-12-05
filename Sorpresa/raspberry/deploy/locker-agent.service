@@ -1,0 +1,21 @@
+# Plantilla: instalar_agente.sh reemplaza __USUARIO__ y __CARPETA__ con el usuario y la carpeta actuales.
+[Unit]
+Description=LockerSmart device_agent (Service Bus <-> GPIO)
+Wants=network-online.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=__USUARIO__
+Group=gpio
+WorkingDirectory=__CARPETA__
+ExecStart=__CARPETA__/.venv/bin/python device_agent.py
+Restart=always
+RestartSec=5
+# El relé es Active-LOW: al detenerse, device_agent libera GPIO22 en HIGH (cerrado).
+KillSignal=SIGINT
+TimeoutStopSec=15
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -16,6 +16,8 @@ import Vidrio from '@/components/ui/Vidrio';
 import SelectorFoto from '@/components/auth/SelectorFoto';
 import { useAuth } from '@/context/AuthContext';
 import { mensajeError } from '@/api/errores';
+import client from '@/api/client';
+import { modoVista } from '@/constants/demo';
 import { colors, font, pastel, radius } from '@/constants/tokens';
 import type { FotoAdjunto } from '@/types';
 
@@ -170,6 +172,21 @@ export default function Login() {
   const [cargandoFacial, setCargandoFacial] = useState(false);
   const [verClave, setVerClave] = useState(false);
   const [campoActivo, setCampoActivo] = useState<'correo' | 'clave' | null>(null);
+  const [servidor, setServidor] = useState<'comprobando' | 'ok' | 'sin-conexion'>(
+    modoVista ? 'ok' : 'comprobando',
+  );
+
+  // Estado real del backend (no un texto fijo): se consulta /api/salud cada 15 s.
+  useEffect(() => {
+    if (modoVista) return;
+    let activo = true;
+    const comprobar = () => client.get('/api/salud', { timeout: 4000 })
+      .then(() => activo && setServidor('ok'))
+      .catch(() => activo && setServidor('sin-conexion'));
+    void comprobar();
+    const intervalo = setInterval(comprobar, 15000);
+    return () => { activo = false; clearInterval(intervalo); };
+  }, []);
 
   const margen = width < 360 ? 14 : width < 700 ? 20 : 32;
   const anchoContenido = Math.min(width - margen * 2, 460);
@@ -237,9 +254,17 @@ export default function Login() {
             <Text style={s.app}>Sorpresa</Text>
             <Text style={s.appSub}>Lockers inteligentes</Text>
           </View>
-          <Vidrio style={s.estado} tinte={pastel.menta} estilo="clear">
-            <View style={s.punto} />
-            <Text style={s.estadoTexto}>En línea</Text>
+          <Vidrio
+            style={s.estado}
+            tinte={servidor === 'sin-conexion' ? pastel.rosa : servidor === 'ok' ? pastel.menta : pastel.cielo}
+            estilo="clear"
+          >
+            <View style={[s.punto, servidor !== 'ok' && {
+              backgroundColor: servidor === 'sin-conexion' ? colors.alerta : colors.textoSuave,
+            }]} />
+            <Text style={s.estadoTexto} testID="estado-servidor">
+              {modoVista ? 'Demostración' : servidor === 'ok' ? 'En línea' : servidor === 'sin-conexion' ? 'Sin conexión' : 'Conectando…'}
+            </Text>
           </Vidrio>
         </Vidrio>
 
@@ -419,6 +444,17 @@ export default function Login() {
             )}
           </View>
         </Vidrio>
+
+        <Pressable
+          onPress={() => router.push('/recuperar')}
+          testID="enlace-recuperar"
+          accessibilityRole="link"
+          style={({ pressed }) => [s.registro, pressed && s.registroPresionado]}
+        >
+          <Text style={s.registroTexto}>
+            <Text style={s.registroEnlace}>¿Olvidaste tu contraseña?</Text>
+          </Text>
+        </Pressable>
 
         <Pressable
           onPress={() => router.push('/registro')}

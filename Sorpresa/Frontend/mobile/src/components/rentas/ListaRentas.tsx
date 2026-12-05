@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import Boton from '@/components/ui/Boton';
 import Vidrio from '@/components/ui/Vidrio';
 import RentaItem from './RentaItem';
 import { useDiseno } from '@/hooks/useDiseno';
@@ -15,6 +16,7 @@ interface Props extends DatosRentas {
 
 export default function ListaRentas({
   rentas, cargando, error, lockers, onVer, mensajeVacio = 'Todavía no tienes rentas.',
+  hayMas, cargandoMas, cargarMas, total,
 }: Props) {
   const d = useDiseno();
   const porId = useMemo(
@@ -22,7 +24,8 @@ export default function ListaRentas({
     [lockers],
   );
 
-  if (cargando) {
+  // Las recargas en segundo plano (WebSocket) no ocultan la lista ya mostrada.
+  if (cargando && rentas.length === 0) {
     return (
       <Vidrio tinte={pastel.cielo} style={s.estado}>
         <ActivityIndicator color={colors.verdeOscuro} />
@@ -30,7 +33,7 @@ export default function ListaRentas({
     );
   }
 
-  if (error) {
+  if (error && rentas.length === 0) {
     return (
       <Vidrio tinte={pastel.rosa} style={s.estado}>
         <Text style={[s.mensaje, { color: colors.alerta }]}>{error}</Text>
@@ -56,6 +59,15 @@ export default function ListaRentas({
           onPress={() => onVer(renta.id)}
         />
       ))}
+      {hayMas && cargarMas && (
+        <Boton
+          titulo={`Ver más (${rentas.length} de ${total})`}
+          variante="borde"
+          icono="chevron-down"
+          onPress={() => void cargarMas()}
+          cargando={cargandoMas}
+        />
+      )}
     </View>
   );
 }

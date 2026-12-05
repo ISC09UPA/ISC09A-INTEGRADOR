@@ -1,9 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import HeroCard from '@/components/HeroCard';
-import QuickCard from '@/components/QuickCard';
-import ListaLockers from '@/components/ListaLockers';
+import HeroCard from '@/components/home/HeroCard';
+import QuickCard from '@/components/home/QuickCard';
+import ListaLockers from '@/components/lockers/ListaLockers';
 import Seccion from '@/components/ui/Seccion';
 import Vidrio from '@/components/ui/Vidrio';
 import { useDiseno } from '@/hooks/useDiseno';

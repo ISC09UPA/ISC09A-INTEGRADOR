@@ -1,22 +1,59 @@
 import { Platform } from 'react-native';
-import { create } from 'axios';
+import { create, isAxiosError, type InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
+import Constants from 'expo-constants';
 import { analizarToken, tokenVencido, type TipoToken } from './token';
+import { actualizarConexion, leerConexion, registrarLatencia } from './conexion';
+
+declare module 'axios' {
+  interface InternalAxiosRequestConfig {
+    /** Medición de latencia y número de reintentos de la petición. */
+    metadatos?: { inicio: number; reintentos: number };
+  }
+}
+
+/** Tiempo máximo por petición. El objetivo es ~2 s; el margen cubre redes móviles lentas. */
+const TIEMPO_MAXIMO_MS = 8000;
+const MAX_REINTENTOS = 2;
+const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/** GET/HEAD siempre se pueden repetir; un POST solo si lleva Idempotency-Key. */
+function esReintentable(config: InternalAxiosRequestConfig): boolean {
+  const metodo = (config.method ?? 'get').toLowerCase();
+  if (metodo === 'get' || metodo === 'head') return true;
+  return Boolean(config.headers?.['Idempotency-Key']);
+}
 
 const CLAVE_TOKEN_NORMAL = 'token';
 const CLAVE_TOKEN_FACIAL = 'token_facial';
 let tokenNormalEnMemoria: string | null = null;
 let tokenFacialEnMemoria: string | null = null;
 
-const urlBase = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:5106';
-const urlLocal = urlBase
+const urlConfigurada = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:5106';
+
+/**
+ * En desarrollo (`npx expo start`) con un celular físico, 10.0.2.2/localhost no llegan a la PC.
+ * Si la URL configurada es local, se usa la IP de la PC que sirve Metro (hostUri), que es la
+ * misma red del celular. Con una URL real (Azure) no se toca nada.
+ */
+function urlParaDesarrollo(url: string): string {
+  if (!__DEV__ || Platform.OS === 'web') return url;
+  const local = /^(https?:\/\/)(10\.0\.2\.2|localhost|127\.0\.0\.1)(:\d+)?/i.exec(url);
+  const hostMetro = Constants.expoConfig?.hostUri?.split(':')[0];
+  if (!local || !hostMetro || hostMetro === 'localhost' || hostMetro === '127.0.0.1') return url;
+  return url.replace(local[0], `${local[1]}${hostMetro}${local[3] ?? ''}`);
+}
+
+const urlBase = urlParaDesarrollo(urlConfigurada);
+const urlLocal = urlConfigurada
   .replace('10.0.2.2', 'localhost')
   .replace('192.168.56.1', 'localhost');
 const urlWeb = process.env.EXPO_PUBLIC_API_URL_WEB ?? urlLocal;
 export const API_URL = Platform.OS === 'web'
   ? urlWeb
   : Platform.OS === 'ios'
-    ? urlLocal
+    // Simulador: localhost. iPhone físico con Expo Go: la IP de la PC (misma lógica que Android).
+    ? urlParaDesarrollo(urlLocal)
     : urlBase;
 
 export interface MotivoExpiracion {
@@ -108,9 +145,10 @@ export const setAlExpirarSesion = (fn: (motivo: MotivoExpiracion) => void) => {
   alExpirar = fn;
 };
 
-const client = create({ baseURL: API_URL, timeout: 10000 });
+const client = create({ baseURL: API_URL, timeout: TIEMPO_MAXIMO_MS });
 
 client.interceptors.request.use(async (config) => {
+  config.metadatos = { inicio: Date.now(), reintentos: config.metadatos?.reintentos ?? 0 };
   const url = config.url ?? '';
   const apertura = esRutaApertura(url);
 
@@ -139,9 +177,34 @@ client.interceptors.request.use(async (config) => {
 });
 
 client.interceptors.response.use(
-  (r) => r,
+  (r) => {
+    if (r.config.metadatos) registrarLatencia(Date.now() - r.config.metadatos.inicio);
+    return r;
+  },
   async (error) => {
     const url: string = typeof error.config?.url === 'string' ? error.config.url : '';
+    const config: InternalAxiosRequestConfig | undefined = error.config;
+
+    if (isAxiosError(error)) {
+      const sinRespuesta = !error.response;
+      const caido = error.response && [502, 503, 504].includes(error.response.status);
+      if (error.response && config?.metadatos) registrarLatencia(Date.now() - config.metadatos.inicio);
+
+      // Reintento con espera creciente (300 ms, 900 ms) solo para fallas transitorias.
+      // Si ya se sabe que no hay red, se responde de inmediato (la app usa la caché).
+      if (
+        config && (sinRespuesta || caido) && error.code !== 'ECONNABORTED' &&
+        esReintentable(config) && (config.metadatos?.reintentos ?? 0) < MAX_REINTENTOS &&
+        (leerConexion().enLinea || caido)
+      ) {
+        const intento = (config.metadatos?.reintentos ?? 0) + 1;
+        config.metadatos = { inicio: Date.now(), reintentos: intento };
+        await espera(intento === 1 ? 300 : 900);
+        return client(config);
+      }
+      // Sin respuesta (no timeout) tras los reintentos = sin red o backend inaccesible.
+      if (sinRespuesta && error.code !== 'ECONNABORTED') actualizarConexion({ enLinea: false });
+    }
 
     // Un 401 de autenticación (login/registro/me) se decide en cada pantalla;
     // solo las operaciones protegidas no-apertura cierran la sesión de forma global.

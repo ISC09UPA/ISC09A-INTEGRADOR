@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDiseno } from '@/hooks/useDiseno';
+import BarraConexion from '@/components/sistema/BarraConexion';
 import { colors, pastel } from '@/constants/tokens';
 
 interface Props {
@@ -45,6 +46,7 @@ export default function Pantalla({ children, onRefrescar }: Props) {
           ) : undefined
         }
       >
+        <BarraConexion />
         {children}
       </ScrollView>
     </SafeAreaView>

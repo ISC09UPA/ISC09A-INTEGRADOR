@@ -18,8 +18,21 @@ public class AuthService(
     IConfiguration cfg,
     IBlobStorageService blobStorage,
     ILogger<AuthService> logger,
-    IFaceRecognitionService? faceService = null) : IAuthService
+    IFaceRecognitionService? faceService = null,
+    IEnviadorCorreo? correo = null) : IAuthService
 {
+    private const int MinutosCodigo = 15;
+    private const int MaxIntentosCodigo = 5;
+
+    /// <summary>Política de contraseña: mínimo 8 caracteres, con al menos una letra y un número.</summary>
+    public static string? ValidarPassword(string? password)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < 8 ||
+            !password.Any(char.IsLetter) || !password.Any(char.IsDigit))
+            return "La contraseña debe tener al menos 8 caracteres e incluir letras y números.";
+        return password.Length > 128 ? "La contraseña es demasiado larga." : null;
+    }
+
     public async Task<(AuthResponse?, string?)> RegistrarAsync(
         RegistroRequest r, byte[]? foto = null, string? contentType = null, CancellationToken cancellationToken = default)
     {
@@ -30,6 +43,11 @@ public class AuthService(
         {
             logger.LogWarning("Registro rechazado. Motivo={Motivo}", "datos_invalidos");
             return (null, "Revisa nombre, correo y contraseña (mínimo 8 caracteres).");
+        }
+        if (ValidarPassword(r.Password) is { } errorPassword)
+        {
+            logger.LogWarning("Registro rechazado. Motivo={Motivo}", "password_debil");
+            return (null, errorPassword);
         }
 
         var tieneFoto = foto is { Length: > 0 };
@@ -166,6 +184,78 @@ public class AuthService(
             : null;
     }
 
+    public async Task<AuthResponse?> RenovarAsync(int usuarioId, CancellationToken cancellationToken = default)
+    {
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Id == usuarioId, cancellationToken);
+        return usuario is null ? null : CrearRespuesta(usuario);
+    }
+
+    public async Task SolicitarRecuperacionAsync(string email, CancellationToken cancellationToken = default)
+    {
+        email = (email ?? "").Trim().ToLowerInvariant();
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+        if (usuario is null || !email.Contains('@'))
+        {
+            logger.LogInformation("Recuperación solicitada para un correo no registrado.");
+            return;
+        }
+        if (correo is not { Configurado: true })
+        {
+            logger.LogError("Recuperación de contraseña sin servicio de correo configurado (Correo:Smtp).");
+            return;
+        }
+
+        var codigo = System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        usuario.ResetCodigoHash = BCrypt.Net.BCrypt.HashPassword(codigo);
+        usuario.ResetExpiraUtc = DateTime.UtcNow.AddMinutes(MinutosCodigo);
+        usuario.ResetIntentos = 0;
+        await db.SaveChangesAsync(cancellationToken);
+        await correo.EnviarAsync(usuario.Email, "LockerSmart: código para restablecer tu contraseña",
+            $"Hola {usuario.Nombre}:{Environment.NewLine}{Environment.NewLine}Tu código es {codigo}. " +
+            $"Vence en {MinutosCodigo} minutos.{Environment.NewLine}" +
+            "Si no lo solicitaste, ignora este correo.", cancellationToken);
+    }
+
+    public async Task<string?> RestablecerAsync(
+        string email, string codigo, string nuevaPassword, CancellationToken cancellationToken = default)
+    {
+        const string invalido = "El código no es válido o ya venció. Solicita uno nuevo.";
+        email = (email ?? "").Trim().ToLowerInvariant();
+        if (ValidarPassword(nuevaPassword) is { } error) return error;
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+        if (usuario?.ResetCodigoHash is null || usuario.ResetExpiraUtc is null ||
+            usuario.ResetExpiraUtc < DateTime.UtcNow || usuario.ResetIntentos >= MaxIntentosCodigo)
+            return invalido;
+
+        if (!BCrypt.Net.BCrypt.Verify((codigo ?? "").Trim(), usuario.ResetCodigoHash))
+        {
+            usuario.ResetIntentos++;
+            await db.SaveChangesAsync(cancellationToken);
+            return invalido;
+        }
+
+        usuario.PasswordHash = BCrypt.Net.BCrypt.HashPassword(nuevaPassword);
+        usuario.ResetCodigoHash = null;
+        usuario.ResetExpiraUtc = null;
+        usuario.ResetIntentos = 0;
+        await db.SaveChangesAsync(cancellationToken);
+        logger.LogInformation("Contraseña restablecida para el usuario {UsuarioId}", usuario.Id);
+        return null;
+    }
+
+    public async Task<bool> GuardarPushTokenAsync(int usuarioId, string? pushToken, CancellationToken cancellationToken = default)
+    {
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Id == usuarioId, cancellationToken);
+        if (usuario is null) return false;
+        // Un mismo celular no debe recibir avisos de dos cuentas.
+        if (!string.IsNullOrWhiteSpace(pushToken))
+            await db.Usuarios.Where(u => u.PushToken == pushToken && u.Id != usuarioId)
+                .ExecuteUpdateAsync(x => x.SetProperty(u => u.PushToken, (string?)null), cancellationToken);
+        usuario.PushToken = string.IsNullOrWhiteSpace(pushToken) ? null : pushToken.Trim();
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<FaceLoginResult> LoginConRostroAsync(
         byte[] foto, CancellationToken cancellationToken = default)
     {
@@ -182,7 +272,8 @@ public class AuthService(
                 return new(null, "No se reconoció un rostro registrado.");
 
             var usuario = await db.Usuarios.FirstOrDefaultAsync(
-                x => x.FaceId == personId, cancellationToken);
+                x => x.FaceId == personId, cancellationToken)
+                ?? await VincularPorEtiquetaAsync(personId, cancellationToken);
 
             return usuario is null
                 ? new(null, "El rostro no está asociado a una cuenta activa.")
@@ -192,6 +283,40 @@ public class AuthService(
         {
             return new(null, "No fue posible validar el rostro en este momento. Intenta nuevamente.");
         }
+    }
+
+    /// <summary>
+    /// Custom Vision: si la etiqueta reconocida aún no está ligada a nadie, se liga al único usuario
+    /// cuyo correo o nombre coincide con ella (p. ej. etiquetas creadas a mano en customvision.ai).
+    /// </summary>
+    private async Task<Usuario?> VincularPorEtiquetaAsync(string etiqueta, CancellationToken ct)
+    {
+        var buscada = etiqueta.Trim().ToLower();
+        var candidatos = await db.Usuarios
+            .Where(u => u.FaceId == null && (u.Email.ToLower() == buscada || u.Nombre.ToLower() == buscada))
+            .Take(2)
+            .ToListAsync(ct);
+        if (candidatos.Count != 1) return null;
+
+        candidatos[0].FaceId = etiqueta;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Etiqueta facial {Etiqueta} vinculada al usuario {UsuarioId}.", etiqueta, candidatos[0].Id);
+        return candidatos[0];
+    }
+
+    public async Task<string?> AsignarEtiquetaFacialAsync(int usuarioId, string? etiqueta, CancellationToken ct = default)
+    {
+        var usuario = await db.Usuarios.FindAsync([usuarioId], ct);
+        if (usuario is null) return "Usuario no encontrado.";
+
+        var valor = string.IsNullOrWhiteSpace(etiqueta) ? null : etiqueta.Trim();
+        if (valor is { Length: > 100 }) return "La etiqueta es demasiado larga.";
+        if (valor is not null && await db.Usuarios.AnyAsync(u => u.Id != usuarioId && u.FaceId == valor, ct))
+            return "Esa etiqueta ya está asignada a otro usuario.";
+
+        usuario.FaceId = valor;
+        await db.SaveChangesAsync(ct);
+        return null;
     }
 
     public async Task<UsuarioDto?> ObtenerAsync(int id)
@@ -241,7 +366,8 @@ public class AuthService(
     {
         return new AuthResponse(
             GenerarToken(u, faceVerified),
-            ADto(u));
+            ADto(u),
+            faceVerified ? GenerarToken(u, false) : null);
     }
 
     private string GenerarToken(Usuario u, bool faceVerified)

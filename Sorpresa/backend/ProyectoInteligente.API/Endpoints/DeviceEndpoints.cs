@@ -15,7 +15,8 @@ public static class DeviceEndpoints
     {
         var group = app.MapGroup("/api/dispositivos").RequireAuthorization();
         group.MapPost("/rentas/{rentaId:int}/abrir", async (
-            int rentaId, ClaimsPrincipal principal, AppDbContext db, IDeviceMessagingService messaging, CancellationToken ct) =>
+            int rentaId, ClaimsPrincipal principal, AppDbContext db, IDeviceMessagingService messaging,
+            INotificadorTiempoReal notificador, CancellationToken ct) =>
         {
             // La apertura física exige un token obtenido mediante reconocimiento facial.
             if (principal.FindFirstValue("face_verified") != "true") return Results.Forbid();
@@ -92,8 +93,19 @@ public static class DeviceEndpoints
                 record.RespuestaDispositivo = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
                 record.ActualizadoUtc = DateTime.UtcNow;
                 await db.SaveChangesAsync(CancellationToken.None);
+                await notificador.NotificarAsync(new MensajeTiempoReal("comando", userId, new
+                {
+                    commandId, rentaId = renta.Id, lockerCodigo = locker.Codigo,
+                    estado = record.Estado.ToString(), respuestaDispositivo = "No se pudo enviar el comando al locker.",
+                    actualizadoUtc = record.ActualizadoUtc
+                }), CancellationToken.None);
                 throw;
             }
+            await notificador.NotificarAsync(new MensajeTiempoReal("comando", userId, new
+            {
+                commandId, rentaId = renta.Id, lockerCodigo = locker.Codigo,
+                estado = record.Estado.ToString(), actualizadoUtc = record.ActualizadoUtc
+            }), CancellationToken.None);
             return Results.Accepted($"/api/dispositivos/comandos/{commandId}", new
             {
                 commandId, locker = locker.Codigo, status = "Enviado",

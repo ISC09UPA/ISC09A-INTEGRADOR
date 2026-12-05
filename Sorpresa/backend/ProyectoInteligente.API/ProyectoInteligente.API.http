@@ -1,6 +1,35 @@
-@ProyectoInteligente.API_HostAddress = http://localhost:5106
+# Peticiones rápidas (VS Code REST Client / Visual Studio). Reemplaza @token tras el login.
+@api = http://localhost:5106
+@token = pega-aqui-el-token
 
-GET {{ProyectoInteligente.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### Estado del backend (anónimo)
+GET {{api}}/api/salud
 
-###
+### Login
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "lockeradmin", "password": "<contraseña-del-admin>" }
+
+### Usuario actual
+GET {{api}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### Lockers
+GET {{api}}/api/lockers
+Authorization: Bearer {{token}}
+
+### Mis rentas (paginado)
+GET {{api}}/api/rentas/mis-rentas?pagina=1&tamano=20
+Authorization: Bearer {{token}}
+
+### Actividad
+GET {{api}}/api/actividad?cantidad=30
+Authorization: Bearer {{token}}
+
+### (Admin) Ligar etiqueta de Custom Vision a un usuario
+PUT {{api}}/api/auth/usuarios/2/etiqueta-facial
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "etiqueta": "Nombre de la etiqueta en customvision.ai" }

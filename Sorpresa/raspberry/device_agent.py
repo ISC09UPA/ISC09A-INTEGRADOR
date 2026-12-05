@@ -1,5 +1,5 @@
 """Agente LockerSmart: recibe comandos y publica eventos desde cachés de hardware."""
-import json, math, os, sqlite3, time, uuid, logging
+import json, math, os, re, sqlite3, time, uuid, logging
 from datetime import datetime, timezone
 import hardware
 from hardware import LockerHardware, HardwareError
@@ -10,6 +10,74 @@ except ImportError:
     pass
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("lockersmart-device")
+
+def _env_float(nombre, defecto):
+    try:
+        return float(os.getenv(nombre, defecto))
+    except (TypeError, ValueError):
+        return float(defecto)
+
+
+# Latencia: la espera de recepción también marca cada cuánto se revisa la telemetría
+# (devolución/presencia/fallas); 1 s mantiene el ciclo completo por debajo de ~2 s.
+RECEIVE_WAIT_SECONDS = _env_float("RECEIVE_WAIT_SECONDS", 1)
+# Un comando más viejo que esto no abre la puerta: el usuario probablemente ya se fue
+# (coincide con el vencimiento de comandos del backend, 2 min).
+COMMAND_MAX_AGE_SECONDS = _env_float("COMMAND_MAX_AGE_SECONDS", 120)
+OUTBOX_FLUSH_SECONDS = _env_float("OUTBOX_FLUSH_SECONDS", 10)
+RECONNECT_MAX_SECONDS = _env_float("RECONNECT_MAX_SECONDS", 30)
+# Latido: el backend marca el locker "en línea" y solo renta lockers con latido reciente.
+HEARTBEAT_SECONDS = _env_float("HEARTBEAT_SECONDS", 60)
+
+_estado_reloj = {"revisado": 0.0, "confiable": True}
+
+
+def reloj_confiable():
+    """False si el sistema reporta que el reloj NO está sincronizado (Pi sin RTC ni NTP).
+
+    En ese caso la antigüedad del comando no es medible: se confía en el TTL de Service Bus
+    (el backend fija TimeToLive = vigencia del comando) y no se rechaza por edad.
+    Si no se puede consultar (Windows, contenedor) se asume confiable.
+    """
+    ahora = time.monotonic()
+    if ahora - _estado_reloj["revisado"] < 60 and _estado_reloj["revisado"]:
+        return _estado_reloj["confiable"]
+    confiable = datetime.now(timezone.utc).year >= 2025
+    if confiable:
+        try:
+            import subprocess
+            salida = subprocess.run(
+                ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                capture_output=True, text=True, timeout=2).stdout.strip().lower()
+            if salida == "no":
+                confiable = False
+        except Exception:
+            pass
+    if not confiable and _estado_reloj["confiable"]:
+        log.warning("Reloj del sistema sin sincronizar: se omite la validación de antigüedad "
+                    "de comandos (Service Bus descarta los vencidos). Revisa 'timedatectl'.")
+    _estado_reloj.update(revisado=ahora, confiable=confiable)
+    return confiable
+
+
+def _parse_utc(texto):
+    """ISO-8601 de .NET (hasta 7 decimales, con o sin Z) a datetime UTC; None si no aplica."""
+    if not isinstance(texto, str) or not texto:
+        return None
+    t = texto.strip().replace("Z", "+00:00").replace("z", "+00:00")
+    t = re.sub(r"(\.\d{6})\d+", r"\1", t)
+    try:
+        fecha = datetime.fromisoformat(t)
+    except ValueError:
+        return None
+    if fecha.tzinfo is None:
+        fecha = fecha.replace(tzinfo=timezone.utc)
+    return fecha.astimezone(timezone.utc)
+
+
+class MensajeInvalido(ValueError):
+    """El cuerpo no es JSON: reintentar no lo arregla, va a dead-letter."""
+
 
 # Centinelas: "sin override", "usar caché sin protección" y override explícito.
 _PUERTA_SIN_OVERRIDE = object()
@@ -335,19 +403,13 @@ class DeviceAgent:
     def __init__(self, publisher=None, hw=None, store=None, code=None):
         self.receiver = None
         self.client = None
+        self._conn = None
         if publisher is None:
             conn = os.getenv("SERVICE_BUS_CONNECTION_STRING", "")
             if not conn or "REEMPLAZAR" in conn:
                 raise RuntimeError("Configura SERVICE_BUS_CONNECTION_STRING en .env")
-            try:
-                from azure.servicebus import ServiceBusClient, ServiceBusMessage
-            except ImportError as exc:
-                raise RuntimeError("Instala dependencias: pip install -r requirements.txt") from exc
-            self.client = ServiceBusClient.from_connection_string(conn)
-            self.receiver = self.client.get_queue_receiver(
-                queue_name=os.getenv("COMMANDS_QUEUE", "locker-commands"), max_wait_time=5)
-            sender = self.client.get_queue_sender(queue_name=os.getenv("EVENTS_QUEUE", "locker-events"))
-            publisher = ServiceBusEventPublisher(sender, ServiceBusMessage)
+            self._conn = conn
+            publisher = self._connect()
 
         self.publisher = publisher
         self.code = code or os.getenv("LOCKER_CODE", "L-01")
@@ -360,6 +422,32 @@ class DeviceAgent:
         # Se persiste para conservar la protección también tras un reinicio.
         self._puerta_abierta_command_id = self.store.get_value(self._door_key()) or None
         # H-05: recuperar eventos pendientes de una ejecución anterior.
+        self.flush_outbox()
+
+    def _connect(self):
+        """Crea cliente, receptor y publicador de Service Bus (también al reconectar)."""
+        try:
+            from azure.servicebus import ServiceBusClient, ServiceBusMessage
+        except ImportError as exc:
+            raise RuntimeError("Instala dependencias: pip install -r requirements.txt") from exc
+        self.client = ServiceBusClient.from_connection_string(self._conn)
+        self.receiver = self.client.get_queue_receiver(
+            queue_name=os.getenv("COMMANDS_QUEUE", "locker-commands"), max_wait_time=RECEIVE_WAIT_SECONDS)
+        sender = self.client.get_queue_sender(queue_name=os.getenv("EVENTS_QUEUE", "locker-events"))
+        return ServiceBusEventPublisher(sender, ServiceBusMessage)
+
+    def _disconnect(self):
+        for recurso in (self.receiver, getattr(self.publisher, "sender", None), self.client):
+            try:
+                if recurso is not None:
+                    recurso.close()
+            except Exception:  # la conexión ya estaba rota
+                pass
+
+    def _reconnect(self):
+        self._disconnect()
+        self.publisher = self._connect()
+        log.info("Reconectado a Service Bus")
         self.flush_outbox()
 
     @staticmethod
@@ -437,7 +525,7 @@ class DeviceAgent:
         return True
 
     def flush_outbox(self):
-        """Reintenta al arranque los eventos pendientes, sin propagar fallos."""
+        """Reintenta los eventos pendientes (arranque, reconexión y cada OUTBOX_FLUSH_SECONDS)."""
         entregados = 0
         for key, payload in self.store.outbox_get_pending():
             try:
@@ -506,11 +594,12 @@ class DeviceAgent:
         )
 
     def handle(self, message):
+        recibido = time.monotonic()
         try:
             command = json.loads(str(message))
         except (TypeError, ValueError) as exc:
             log.warning("Mensaje no JSON: %s", exc)
-            raise
+            raise MensajeInvalido(f"Mensaje no JSON: {exc}") from exc
         if not isinstance(command, dict):
             command = {}
 
@@ -538,7 +627,15 @@ class DeviceAgent:
         renta_id = self._valid_renta_id(command.get("rentaId"))
         accion = str(command["accion"]).lower()
         apertura_confirmada = False
-        if accion != "abrir":
+        creado = _parse_utc(command.get("creadoUtc"))
+        edad = (datetime.now(timezone.utc) - creado).total_seconds() if creado else None
+        if edad is not None:
+            log.info("Comando %s recibido %.0f ms después de crearse", cid, edad * 1000)
+        if edad is not None and edad > COMMAND_MAX_AGE_SECONDS and reloj_confiable():
+            # Seguridad: no abrir una puerta pedida hace minutos (Pi sin red, cola atrasada).
+            event = self._command_event(
+                command, False, "Comando vencido (%.0f s); no se abrió por seguridad" % edad)
+        elif accion != "abrir":
             event = self._command_event(command, False, f"Acción no soportada: {command['accion']}")
         elif self.hw.simulation:
             # En simulación no hubo acción física verificable: no se afirma ejecución.
@@ -565,6 +662,8 @@ class DeviceAgent:
         if apertura_confirmada and renta_id is not None:
             self.store.set_renta_context(renta_id, self.code, cid, event.get("eventId"))
         self.publish(event)
+        log.info("Comando %s -> %s en %.0f ms (Pi)", cid, event.get("tipo"),
+                 (time.monotonic() - recibido) * 1000)
 
     def _presence_key(self):
         return "presencia:" + self.code
@@ -664,31 +763,75 @@ class DeviceAgent:
         self._check_return(snap)
         self._check_faults(snap)
 
+    def send_heartbeat(self):
+        """Publica un Latido (no usa outbox: si falla, el siguiente lo reemplaza)."""
+        try:
+            self.publish(self._build_event("Latido", detalle="agente_activo"))
+            return True
+        except Exception as exc:
+            log.warning("No se pudo enviar el latido: %s", exc)
+            return False
+
+    def _process(self, msg):
+        """Atiende un mensaje y lo liquida: complete, dead-letter (inválido) o abandon (reintento)."""
+        try:
+            self.handle(msg)
+        except MensajeInvalido as exc:
+            log.error("Mensaje inválido enviado a dead-letter: %s", exc)
+            self.receiver.dead_letter_message(
+                msg, reason="json_invalido", error_description=str(exc)[:1000])
+            return
+        except Exception:
+            log.exception("Error atendiendo comando; Service Bus lo reintentará")
+            self.receiver.abandon_message(msg)
+            return
+        self.receiver.complete_message(msg)
+
     def run(self):
-        log.info("Agente activo. locker=%s simulation=%s", self.code, self.hw.simulation)
+        log.info("Agente activo. locker=%s simulation=%s espera=%.1fs",
+                 self.code, self.hw.simulation, RECEIVE_WAIT_SECONDS)
+        espera_reconexion = 1.0
+        ultimo_flush = time.monotonic()
+        ultimo_latido = None
         try:
             while True:
                 if self.receiver:
-                    for msg in self.receiver.receive_messages(max_message_count=5, max_wait_time=5):
+                    try:
+                        for msg in self.receiver.receive_messages(
+                                max_message_count=5, max_wait_time=RECEIVE_WAIT_SECONDS):
+                            self._process(msg)
+                        espera_reconexion = 1.0
+                    except Exception as exc:
+                        # Sin red / Service Bus caído: el locker sigue vigilando sensores
+                        # y los eventos quedan en la outbox hasta reconectar.
+                        log.warning("Service Bus no disponible (%s); reintento en %.0f s", exc, espera_reconexion)
+                        self._safe_poll()
+                        time.sleep(espera_reconexion)
+                        espera_reconexion = min(espera_reconexion * 2, RECONNECT_MAX_SECONDS)
                         try:
-                            self.handle(msg)
-                            self.receiver.complete_message(msg)
-                        except Exception:
-                            self.receiver.abandon_message(msg)
-                try:
-                    self.poll()
-                except Exception:
-                    log.exception("No se pudo actualizar telemetría; se reintentará en el próximo ciclo")
+                            self._reconnect()
+                        except Exception as exc2:
+                            log.warning("Reconexión fallida: %s", exc2)
+                        continue
+                self._safe_poll()
+                if HEARTBEAT_SECONDS > 0 and (
+                        ultimo_latido is None or time.monotonic() - ultimo_latido >= HEARTBEAT_SECONDS):
+                    ultimo_latido = time.monotonic()
+                    self.send_heartbeat()
+                if time.monotonic() - ultimo_flush >= OUTBOX_FLUSH_SECONDS:
+                    ultimo_flush = time.monotonic()
+                    self.flush_outbox()
                 time.sleep(0.1)
         finally:
             self.hw.close()
-            if self.receiver:
-                self.receiver.close()
-            if hasattr(self.publisher, "close"):
-                self.publisher.close()
-            if self.client:
-                self.client.close()
+            self._disconnect()
             self.store.close()
+
+    def _safe_poll(self):
+        try:
+            self.poll()
+        except Exception:
+            log.exception("No se pudo actualizar telemetría; se reintentará en el próximo ciclo")
 
 
 if __name__ == "__main__":

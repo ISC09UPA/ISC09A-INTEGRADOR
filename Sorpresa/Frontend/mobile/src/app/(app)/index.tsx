@@ -1,6 +1,6 @@
 import Pantalla from '@/components/ui/Pantalla';
-import Encabezado from '@/components/Encabezado';
-import RoleToggle from '@/components/RoleToggle';
+import Encabezado from '@/components/ui/Encabezado';
+import RoleToggle from '@/components/ui/RoleToggle';
 import UserHome from '@/components/home/UserHome';
 import AdminHome from '@/components/home/AdminHome';
 import { useModo } from '@/context/ModoContext';

@@ -30,3 +30,16 @@ export async function loginConRostro(foto: FotoAdjunto): Promise<AuthResponse> {
 }
 
 export const me = () => client.get<Usuario>('/api/auth/me').then((r) => r.data);
+
+/** Emite un token nuevo antes de que venza el actual. */
+export const renovar = () => client.post<AuthResponse>('/api/auth/renovar').then((r) => r.data);
+
+export const solicitarRecuperacion = (email: string) =>
+  client.post<{ mensaje: string }>('/api/auth/recuperar', { email: email.trim() }).then((r) => r.data);
+
+export const restablecerPassword = (email: string, codigo: string, nuevaPassword: string) =>
+  client.post<{ mensaje: string }>('/api/auth/restablecer', { email: email.trim(), codigo: codigo.trim(), nuevaPassword })
+    .then((r) => r.data);
+
+export const guardarPushToken = (token: string | null) =>
+  client.put('/api/auth/me/push-token', { token }).then(() => undefined);

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import Pantalla from '@/components/ui/Pantalla';
-import ListaLockers from '@/components/ListaLockers';
+import ListaLockers from '@/components/lockers/ListaLockers';
 import Vidrio from '@/components/ui/Vidrio';
 import { useModo } from '@/context/ModoContext';
 import { useLockers } from '@/hooks/useLockers';

@@ -1,5 +1,6 @@
 using LockerSmart.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace LockerSmart.Infrastructure.Data;
 
@@ -12,6 +13,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<EventoDispositivo> EventosDispositivo => Set<EventoDispositivo>();
     public DbSet<ComandoDispositivo> ComandosDispositivo => Set<ComandoDispositivo>();
 
+    /// <summary>
+    /// Todas las fechas se guardan en UTC; SQL Server no conserva el "Kind", así que al leer
+    /// se marca como UTC para que el JSON lleve "Z" y la app muestre la hora local correcta.
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder c)
+    {
+        c.Properties<DateTime>().HaveConversion<FechaUtcConverter>();
+        c.Properties<DateTime?>().HaveConversion<FechaUtcNullableConverter>();
+    }
+
+    private sealed class FechaUtcConverter() : ValueConverter<DateTime, DateTime>(
+        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    private sealed class FechaUtcNullableConverter() : ValueConverter<DateTime?, DateTime?>(
+        v => v.HasValue && v.Value.Kind == DateTimeKind.Local ? v.Value.ToUniversalTime() : v,
+        v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Usuario>(e =>
@@ -19,6 +38,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(u => u.Email).HasMaxLength(200);
             e.HasIndex(u => u.Email).IsUnique();
             e.Property(u => u.Rol).HasConversion<string>().HasMaxLength(20);
+            e.Property(u => u.PushToken).HasMaxLength(200);
+            e.Property(u => u.ResetCodigoHash).HasMaxLength(100);
         });
         b.Entity<Locker>(e =>
         {
@@ -44,6 +65,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
             e.HasIndex(r => r.UsuarioId);
             e.HasIndex(r => r.LockerId);
+            e.Property(r => r.Costo).HasPrecision(10, 2);
+            e.Property(r => r.NotaAdministrador).HasMaxLength(500);
+            e.Property(r => r.ClaveIdempotencia).HasMaxLength(100);
+            e.HasIndex(r => new { r.UsuarioId, r.ClaveIdempotencia })
+                .IsUnique()
+                .HasFilter("[ClaveIdempotencia] IS NOT NULL");
         });
         b.Entity<ComandoDispositivo>(e =>
         {

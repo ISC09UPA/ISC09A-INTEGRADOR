@@ -1,0 +1,198 @@
+# CD de LockerSmart. Se ejecuta cuando "CI LockerSmart" termina en verde sobre main,
+# o a mano (Actions -> CD LockerSmart -> Run workflow).
+#
+#   1. backend  -> Azure App Service (dotnet publish + deploy + prueba de humo /api/salud y /ws)
+#   2. app      -> EAS Update (OTA) y, opcional, EAS Build (APK/AAB)
+#   3. raspberry-> paquete del agente (zip) listo para copiar a la Pi
+#
+# Configuración (Settings -> Secrets and variables -> Actions); ver AZURE_PASO_A_PASO.md §8:
+#   Variables: AZURE_WEBAPP_NAME, API_URL (https://<app>.azurewebsites.net), EAS_HABILITADO (true/false)
+#   Secretos (elige UNA forma de autenticarte en Azure):
+#     a) OIDC (recomendado): AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#     b) Perfil de publicación: AZURE_WEBAPP_PUBLISH_PROFILE
+#   Secreto opcional para la app: EXPO_TOKEN
+#
+# Igual que ci.yml: debe estar en <raíz del repo>/.github/workflows para que GitHub lo ejecute.
+name: CD LockerSmart
+
+on:
+  workflow_run:
+    workflows: ['CI LockerSmart']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      desplegar_backend:
+        description: 'Desplegar backend a App Service'
+        type: boolean
+        default: true
+      publicar_app:
+        description: 'Publicar actualización OTA de la app (EAS Update)'
+        type: boolean
+        default: true
+      compilar_apk:
+        description: 'Compilar APK Android (EAS Build, perfil preview)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write   # OIDC con Azure
+
+concurrency:
+  group: cd-produccion
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  preparar:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.ref.outputs.sha }}
+    steps:
+      - id: ref
+        run: echo "sha=${{ github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend -> Azure App Service
+    needs: preparar
+    if: github.event_name != 'workflow_dispatch' || inputs.desplegar_backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: produccion
+      url: ${{ vars.API_URL }}
+    env:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.sha }}
+      - name: Ubicar proyecto
+        run: if [ -d Sorpresa/backend ]; then echo "RAIZ=Sorpresa" >> "$GITHUB_ENV"; else echo "RAIZ=." >> "$GITHUB_ENV"; fi
+      - name: Validar configuración
+        run: |
+          [ -n "${{ vars.AZURE_WEBAPP_NAME }}" ] || { echo "::error::Falta la variable AZURE_WEBAPP_NAME"; exit 1; }
+          [ -n "$AZURE_CLIENT_ID" ] || [ -n "$PUBLISH_PROFILE" ] || { echo "::error::Configura OIDC (AZURE_CLIENT_ID...) o AZURE_WEBAPP_PUBLISH_PROFILE"; exit 1; }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publicar
+        run: |
+          cd "$RAIZ/backend"
+          dotnet publish ProyectoInteligente.API/ProyectoInteligente.API.csproj -c Release -o "$RUNNER_TEMP/api"
+          # Nunca se despliegan secretos locales.
+          rm -f "$RUNNER_TEMP/api/appsettings.Development.json"
+      - name: Login Azure (OIDC)
+        if: env.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Desplegar (OIDC)
+        if: env.AZURE_CLIENT_ID != ''
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: ${{ runner.temp }}/api
+      - name: Desplegar (perfil de publicación)
+        if: env.AZURE_CLIENT_ID == ''
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ${{ runner.temp }}/api
+      - name: Prueba de humo
+        env:
+          API: ${{ vars.API_URL }}
+        run: |
+          [ -n "$API" ] || { echo "::warning::Sin variable API_URL: se omite la prueba de humo"; exit 0; }
+          for i in $(seq 1 30); do
+            if curl -fsS "$API/api/salud" -o salud.json; then cat salud.json; break; fi
+            sleep 10
+          done
+          grep -q '"estado":"ok"' salud.json || { echo "::error::/api/salud no respondió ok"; exit 1; }
+          codigo=$(curl -s -o /dev/null -w "%{http_code}" "$API/api/lockers")
+          [ "$codigo" = "401" ] || { echo "::error::/api/lockers debía responder 401 y respondió $codigo"; exit 1; }
+          # WebSocket: el handshake debe responder 101 (requiere "Web sockets = On" en App Service).
+          ws=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 --http1.1 \
+                -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
+                -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" "$API/ws" || true)
+          [ "$ws" = "101" ] || echo "::warning::/ws respondió $ws (¿Web sockets activado en App Service?)"
+
+  app:
+    name: App -> EAS
+    needs: [preparar, backend]
+    if: |
+      always() && needs.preparar.result == 'success' &&
+      (needs.backend.result == 'success' || needs.backend.result == 'skipped') &&
+      vars.EAS_HABILITADO == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.publicar_app || inputs.compilar_apk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPO_PUBLIC_MODO_VISTA: '0'
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
+      EXPO_PUBLIC_API_URL_WEB: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.sha }}
+      - name: Ubicar proyecto
+        run: if [ -d Sorpresa/Frontend ]; then echo "APP=Sorpresa/Frontend/mobile" >> "$GITHUB_ENV"; else echo "APP=Frontend/mobile" >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: cd "$APP" && npm ci
+      - name: Validar configuración de EAS
+        id: eas
+        run: |
+          cd "$APP"
+          [ -n "${{ secrets.EXPO_TOKEN }}" ] || { echo "::error::Falta el secreto EXPO_TOKEN"; exit 1; }
+          [ -n "$EXPO_PUBLIC_API_URL" ] || { echo "::error::Falta la variable API_URL"; exit 1; }
+          grep -q '"projectId"' app.json || { echo "::error::app.json sin extra.eas.projectId: ejecuta 'eas init' (guía §9)"; exit 1; }
+          if grep -q '"expo-updates"' package.json && grep -q '"updates"' app.json; then
+            echo "ota=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::expo-updates no está configurado (npx expo install expo-updates && eas update:configure); se omite EAS Update."
+            echo "ota=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: EAS Update (OTA, canal production)
+        if: steps.eas.outputs.ota == 'true' && (github.event_name != 'workflow_dispatch' || inputs.publicar_app)
+        run: cd "$APP" && eas update --channel production --message "CD ${GITHUB_SHA::7}" --non-interactive
+      - name: EAS Build APK (preview)
+        if: github.event_name == 'workflow_dispatch' && inputs.compilar_apk
+        run: cd "$APP" && eas build --platform android --profile preview --non-interactive --no-wait
+
+  raspberry:
+    name: Paquete del agente Raspberry
+    needs: preparar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.sha }}
+      - name: Ubicar proyecto
+        run: if [ -d Sorpresa/raspberry ]; then echo "RAIZ=Sorpresa" >> "$GITHUB_ENV"; else echo "RAIZ=." >> "$GITHUB_ENV"; fi
+      - name: Empaquetar
+        run: |
+          # Incluye pruebas: instalar_agente.sh las ejecuta en la Pi antes de activar el servicio.
+          mkdir -p "$RUNNER_TEMP/agente"
+          rsync -a --exclude '__pycache__' --exclude '.env' --exclude '*.db' --exclude '.venv' --exclude 'legado' \
+            "$RAIZ/raspberry/" "$RUNNER_TEMP/agente/"
+          echo "${{ needs.preparar.outputs.sha }}" > "$RUNNER_TEMP/agente/VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agente-raspberry
+          path: ${{ runner.temp }}/agente
+          retention-days: 30

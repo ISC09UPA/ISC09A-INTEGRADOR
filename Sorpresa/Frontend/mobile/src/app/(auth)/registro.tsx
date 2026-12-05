@@ -11,6 +11,7 @@ import { mensajeError } from '@/api/errores';
 import SelectorFoto from '@/components/auth/SelectorFoto';
 import { colors, font, pastel } from '@/constants/tokens';
 import type { FotoAdjunto } from '@/types';
+import { AYUDA_PASSWORD, validarPassword } from '@/utils/password';
 
 export default function Registro() {
   const { registrarse } = useAuth();
@@ -25,8 +26,13 @@ export default function Registro() {
 
   const crear = async () => {
     setError('');
-    if (!nombre.trim() || !email.trim() || password.length < 8) {
-      setError('Revisa nombre, correo y contraseña (mínimo 8 caracteres).');
+    if (!nombre.trim() || !email.trim()) {
+      setError('Escribe tu nombre y tu correo.');
+      return;
+    }
+    const motivo = validarPassword(password);
+    if (motivo) {
+      setError(motivo);
       return;
     }
     setCargando(true);
@@ -52,7 +58,8 @@ export default function Registro() {
       >
         <Campo label="Nombre" autoCapitalize="words" value={nombre} onChangeText={setNombre} />
         <Campo label="Correo" keyboardType="email-address" value={email} onChangeText={setEmail} />
-        <Campo label="Contraseña (mínimo 8)" secureTextEntry value={password} onChangeText={setPassword} />
+        <Campo label="Contraseña" secureTextEntry value={password} onChangeText={setPassword} />
+        <Text style={[s.sub, { fontSize: d.estrecho ? 11 : 12 }]}>{AYUDA_PASSWORD}</Text>
         <SelectorFoto
           titulo="Fotografía"
           descripcion="Si la agregas, podrás iniciar sesión con tu rostro."

@@ -42,10 +42,12 @@ export const rentaEstadoColor: Record<RentaEstado, string> = {
   Activa: colors.disponible,
   Finalizada: colors.mantenimiento,
   Excedida: colors.alerta,
+  Cancelada: colors.textoSuave,
 };
 
 export const rentaEstadoTinte: Record<RentaEstado, string> = {
   Activa: pastel.menta,
   Finalizada: pastel.cielo,
   Excedida: pastel.rosa,
+  Cancelada: colors.superficie,
 };

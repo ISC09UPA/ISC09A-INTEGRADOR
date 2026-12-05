@@ -7,8 +7,11 @@ import Vidrio from '@/components/ui/Vidrio';
 import Boton from '@/components/ui/Boton';
 import RentaDato from '@/components/rentas/RentaDato';
 import AperturaLocker from '@/components/rentas/AperturaLocker';
+import GestionRenta from '@/components/rentas/GestionRenta';
 import { obtenerRenta } from '@/api/rentasService';
 import { mensajeError } from '@/api/errores';
+import { conCache } from '@/api/offline';
+import { useEnVivo } from '@/hooks/useEnVivo';
 import { modoVista } from '@/constants/demo';
 import { MENSAJE_RENTAS_DEMO } from '@/hooks/useRentas';
 import { useLockers } from '@/hooks/useLockers';
@@ -28,6 +31,7 @@ export default function DetalleRenta() {
   const lockers = useLockers();
 
   const [renta, setRenta] = useState<Renta | null>(null);
+  const [desdeCache, setDesdeCache] = useState(false);
   const [cargando, setCargando] = useState(idValido && !modoVista);
   const [error, setError] = useState(
     !idValido ? 'Identificador de renta no válido.' : modoVista ? MENSAJE_RENTAS_DEMO : '',
@@ -38,7 +42,9 @@ export default function DetalleRenta() {
 
     try {
       setCargando(true);
-      setRenta(await obtenerRenta(rentaId));
+      const r = await conCache(`renta:${rentaId}`, () => obtenerRenta(rentaId));
+      setRenta(r.datos);
+      setDesdeCache(r.desdeCache);
       setError('');
     } catch (e) {
       setError(mensajeError(e));
@@ -51,6 +57,10 @@ export default function DetalleRenta() {
     void recargar();
   }, [recargar]));
 
+  // La renta se actualiza sola cuando el locker confirma la devolución o vence.
+  const esEstaRenta = useCallback((d: { rentaId: number | null }) => d.rentaId === rentaId, [rentaId]);
+  useEnVivo(recargar, { renta: esEstaRenta });
+
   const locker = lockers.lockers.find((l) => l.id === renta?.lockerId);
   const estado = renta?.estado;
 
@@ -58,7 +68,9 @@ export default function DetalleRenta() {
     <Pantalla onRefrescar={recargar}>
       <Vidrio tinte={pastel.cielo} style={[s.cabecera, { padding: d.estrecho ? 14 : 18 }]}>
         <Text style={[s.titulo, { fontSize: d.titulo }]}>Detalle de renta</Text>
-        <Text style={[s.sub, { fontSize: d.texto }]}>Información real del backend.</Text>
+        <Text style={[s.sub, { fontSize: d.texto }]}>
+          {desdeCache ? 'Datos guardados (sin conexión).' : 'Información real del backend.'}
+        </Text>
       </Vidrio>
 
       {cargando ? (
@@ -89,6 +101,9 @@ export default function DetalleRenta() {
             <RentaDato etiqueta="Fecha de inicio" valor={formatearFecha(renta.inicio)} />
             <RentaDato etiqueta="Fecha de vencimiento" valor={formatearFecha(renta.fin)} />
             <RentaDato etiqueta="Peso declarado" valor={formatearPeso(renta.pesoDeclaradoKg)} />
+            {renta.costo !== undefined && renta.costo !== null && (
+              <RentaDato etiqueta="Costo" valor={`$${Number(renta.costo).toFixed(2)} MXN`} />
+            )}
             {renta.pesoInicialKg !== null && (
               <RentaDato etiqueta="Peso inicial" valor={formatearPeso(renta.pesoInicialKg)} />
             )}
@@ -99,6 +114,15 @@ export default function DetalleRenta() {
               <RentaDato etiqueta="Finalización" valor={formatearFecha(renta.fechaFinalizacion)} />
             )}
           </View>
+
+          {!!renta.notaAdministrador && (
+            <Text style={[s.sub, { fontSize: d.texto }]}>Nota del administrador: {renta.notaAdministrador}</Text>
+          )}
+
+          <GestionRenta
+            renta={renta}
+            onCambio={(r) => { setRenta(r); setDesdeCache(false); void lockers.recargar(); }}
+          />
 
           <AperturaLocker renta={renta} lockerCodigo={locker?.codigo} />
 

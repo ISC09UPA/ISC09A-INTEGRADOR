@@ -10,18 +10,27 @@ interface Props {
   icono?: keyof typeof Feather.glyphMap;
   cargando?: boolean;
   disabled?: boolean;
+  /** Texto para lector de pantalla si difiere del título. */
+  etiqueta?: string;
+  testID?: string;
 }
 
 const fondo = { oscuro: colors.verdeOscuro, claro: colors.verdeClaro, borde: 'transparent' };
 const texto = { oscuro: '#FFFFFF', claro: colors.verdeOscuro, borde: colors.texto };
 
-export default function Boton({ titulo, onPress, variante = 'oscuro', icono, cargando, disabled }: Props) {
+export default function Boton({
+  titulo, onPress, variante = 'oscuro', icono, cargando, disabled, etiqueta, testID,
+}: Props) {
   const d = useDiseno();
 
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || cargando}
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta ?? titulo}
+      accessibilityState={{ disabled: !!(disabled || cargando), busy: !!cargando }}
       style={({ pressed }) => [
         s.base,
         {

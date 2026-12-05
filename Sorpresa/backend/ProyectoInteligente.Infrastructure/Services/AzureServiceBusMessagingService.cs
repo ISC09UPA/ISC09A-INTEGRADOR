@@ -10,6 +10,7 @@ public sealed class AzureServiceBusMessagingService : IDeviceMessagingService, I
 {
     private readonly ServiceBusClient _client;
     private readonly ServiceBusSender _sender;
+    private readonly TimeSpan _vigenciaComando;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
 
@@ -18,6 +19,9 @@ public sealed class AzureServiceBusMessagingService : IDeviceMessagingService, I
         var connection = configuration["AzureServiceBus:ConnectionString"]
             ?? throw new InvalidOperationException("Falta AzureServiceBus:ConnectionString en User Secrets.");
         var queue = configuration["AzureServiceBus:CommandsQueue"] ?? "locker-commands";
+        // Service Bus descarta el comando si la Pi no lo recibe a tiempo: no depende del reloj de la Pi.
+        _vigenciaComando = TimeSpan.FromMinutes(
+            int.TryParse(configuration["Workers:CommandExpiration:TimeoutMinutes"], out var m) && m > 0 ? m : 2);
         _client = new ServiceBusClient(connection);
         _sender = _client.CreateSender(queue);
     }
@@ -29,7 +33,8 @@ public sealed class AzureServiceBusMessagingService : IDeviceMessagingService, I
         {
             MessageId = command.CommandId,
             ContentType = "application/json",
-            Subject = command.Accion
+            Subject = command.Accion,
+            TimeToLive = _vigenciaComando
         };
         message.ApplicationProperties["lockerCodigo"] = command.LockerCodigo;
         await _sender.SendMessageAsync(message, cancellationToken);

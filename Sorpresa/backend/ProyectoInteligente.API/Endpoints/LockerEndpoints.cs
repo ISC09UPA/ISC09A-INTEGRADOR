@@ -36,6 +36,7 @@ public static class LockerEndpoints
             int id,
             HttpRequest request,
             ILockerService s,
+            INotificadorTiempoReal notificador,
             CancellationToken ct) =>
         {
             LockerEstado estado;
@@ -70,9 +71,13 @@ public static class LockerEndpoints
                     return Results.BadRequest(new { error = "Estado no válido." });
             }
 
-            return await s.CambiarEstadoAsync(id, estado)
-                ? Results.NoContent()
-                : Results.NotFound();
+            if (!await s.CambiarEstadoAsync(id, estado))
+                return Results.NotFound();
+            await notificador.NotificarAsync(new MensajeTiempoReal("locker", null, new
+            {
+                lockerId = id, estado = estado.ToString()
+            }), ct);
+            return Results.NoContent();
         }).RequireAuthorization(p => p.RequireRole("Administrador"));
     }
 
