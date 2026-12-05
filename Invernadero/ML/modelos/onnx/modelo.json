@@ -1,0 +1,80 @@
+{
+  "version": "1.0.0",
+  "entrenado": "2026-11-17T06:09:56Z",
+  "horizonteCrecimientoDias": 7,
+  "alturaMaximaCm": 45.0,
+  "humedadMinima": 35.0,
+  "umbralMinimo": 30.0,
+  "umbralMaximo": 50.0,
+  "humedadObjetivo": 60.0,
+  "variables": {
+    "riego_horas": [
+      "humedad_suelo",
+      "temperatura",
+      "humedad_aire",
+      "luz",
+      "nivel_deposito",
+      "hora_sin",
+      "hora_cos",
+      "secado_3h",
+      "secado_6h",
+      "temp_media_6h",
+      "temp_max_24h",
+      "luz_media_6h",
+      "luz_media_24h",
+      "agua_24h_ml",
+      "riegos_24h"
+    ],
+    "riego_agua_24h": [
+      "humedad_suelo",
+      "temperatura",
+      "humedad_aire",
+      "luz",
+      "nivel_deposito",
+      "hora_sin",
+      "hora_cos",
+      "secado_3h",
+      "secado_6h",
+      "temp_media_6h",
+      "temp_max_24h",
+      "luz_media_6h",
+      "luz_media_24h",
+      "agua_24h_ml",
+      "riegos_24h"
+    ],
+    "crecimiento_altura": [
+      "potencial_logistico",
+      "altura_cm",
+      "hojas",
+      "temp_media_7d",
+      "temp_max_7d",
+      "luz_media_7d",
+      "humedad_suelo_media_7d",
+      "horas_estres_7d",
+      "agua_7d_ml"
+    ],
+    "crecimiento_hojas": [
+      "potencial_logistico",
+      "altura_cm",
+      "hojas",
+      "temp_media_7d",
+      "temp_max_7d",
+      "luz_media_7d",
+      "humedad_suelo_media_7d",
+      "horas_estres_7d",
+      "agua_7d_ml"
+    ]
+  },
+  "normalizadores": {
+    "riego_horas": null,
+    "riego_agua_24h": null,
+    "crecimiento_altura": "potencial_logistico",
+    "crecimiento_hojas": "potencial_logistico"
+  },
+  "tiposEntrada": {
+    "riego_horas": "float",
+    "riego_agua_24h": "float",
+    "crecimiento_altura": "double",
+    "crecimiento_hojas": "double"
+  }
+}

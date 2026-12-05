@@ -19,6 +19,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Respuestas de ML/score.py (joblib) para comparar el modelo local: las genera ML/exportar_onnx.py -->
+  <ItemGroup>
+    <None Include="..\..\ML\modelos\onnx\paridad.json" Link="ModeloPrediccion\paridad.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\InvernaderoInteligente.Infrastructure\InvernaderoInteligente.Infrastructure.csproj" />
     <ProjectReference Include="..\InvernaderoInteligente.API\InvernaderoInteligente.API.csproj" />

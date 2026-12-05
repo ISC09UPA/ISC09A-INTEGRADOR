@@ -60,7 +60,7 @@ Además:
 | `Auth__AdminPassword` | Admin inicial |
 | `TelemetriaApi__ApiKey` | La Function guarda lecturas y riegos |
 | `IoTHub__Key` | Comandos a la Raspberry |
-| `AzureMl__Key` (+ `AzureMl__ScoringUri`) | Predicción |
+| `AzureMl__Key` (+ `AzureMl__ScoringUri`) | Predicción con el endpoint de Azure ML. **Opcional**: sin ellos la API usa el mismo modelo en ONNX. `ML/azure/desplegar-endpoint.sh --api` los pone sin mostrar la llave |
 | `CustomVision__PredictionKey` (+ endpoint y proyectos) | Identificar plantas |
 | `AzureSpeech__Key` (+ región) | Voz |
 | `AzureMaps__Key` | Viveros y teselas |
@@ -94,7 +94,7 @@ Regenerar cada una y pegar el valor nuevo en el mismo app setting (o en el `.env
 3. `TelemetriaApi__ApiKey`: en la API **y** en la Function, a la vez.
 4. `IoTHub__Key`: política `service` del IoT Hub.
 5. La llave del dispositivo `rpi-invernadero-01`: actualizar el `.env` de la Raspberry.
-6. `AzureMl__Key`, o borrar el endpoint `invernadero-prediccion` si ya no se usa.
+6. `AzureMl__Key`, o borrar el endpoint con `ML/azure/borrar-endpoint.sh --api` (la predicción sigue con el modelo local).
 7. `CustomVision__PredictionKey`.
 8. `AzureSpeech__Key`.
 9. `AzureMaps__Key`.

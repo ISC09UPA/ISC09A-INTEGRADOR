@@ -47,8 +47,10 @@ jobs:
       - name: Pruebas antes de publicar
         run: dotnet test Invernadero/Backend/InvernaderoInteligente.slnx --configuration Release
 
+      # Solo linux-x64 (App Service Linux), sin incluir .NET: deja fuera los binarios nativos de otras
+      # plataformas (ONNX Runtime trae ~300 MB de Android, iOS, macOS y Windows)
       - name: Publicar (Release)
-        run: dotnet publish "$API_PROJECT" --configuration Release --output ./publish-api
+        run: dotnet publish "$API_PROJECT" --configuration Release --runtime linux-x64 --self-contained false --output ./publish-api
 
       - name: Desplegar en App Service
         uses: azure/webapps-deploy@v3

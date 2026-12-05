@@ -16,7 +16,7 @@ public class MedicionPlantaDto
 }
 
 /// <summary>
-/// Pide una predicción al modelo de Azure ML. La API completa las lecturas (promedio por hora,
+/// Pide una predicción al modelo (endpoint de Azure ML o el mismo modelo en ONNX dentro de la API). La API completa las lecturas (promedio por hora,
 /// últimos 10 días) y los riegos desde la base; la app solo manda las mediciones de la planta.
 /// </summary>
 public class SolicitarPrediccionDto
@@ -55,4 +55,10 @@ public class PrediccionDto
 
     /// <summary>Días distintos con lecturas reales en los últimos 10 días.</summary>
     public int DiasReales { get; set; }
+
+    /// <summary>
+    /// Qué corrió el modelo: "endpoint" (Azure ML, AzureMl__ScoringUri y AzureMl__Key) o "local" (el mismo modelo
+    /// en ONNX dentro de la API, sin endpoint o si el endpoint falla).
+    /// </summary>
+    public string Motor { get; set; } = "local";
 }

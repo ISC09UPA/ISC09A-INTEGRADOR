@@ -270,6 +270,8 @@ export interface PrediccionApi {
   riegosUsados: number;
   fuente?: 'real' | 'demostracion';
   diasReales?: number;
+  /** Qué corrió el modelo: el endpoint de Azure ML o el mismo modelo en ONNX dentro de la API. */
+  motor?: 'endpoint' | 'local';
 }
 
 export type ResultadoPrediccion =

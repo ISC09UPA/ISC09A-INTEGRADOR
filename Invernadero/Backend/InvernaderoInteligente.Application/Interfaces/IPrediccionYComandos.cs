@@ -6,6 +6,9 @@ namespace InvernaderoInteligente.Application.Interfaces;
 public interface IPrediccionService
 {
     bool Configurado { get; }
+    /// <summary>Hay endpoint de Azure ML configurado (si no, solo el modelo local).</summary>
+    bool EndpointConfigurado { get; }
+
     Task<PrediccionDto> PredecirAsync(SolicitarPrediccionDto dto, CancellationToken ct = default);
 }
 
