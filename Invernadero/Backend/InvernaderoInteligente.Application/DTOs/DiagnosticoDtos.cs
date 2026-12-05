@@ -26,6 +26,9 @@ public class DiagnosticoDto
     public string Nivel { get; set; } = string.Empty;
     public string Recomendacion { get; set; } = string.Empty;
     public string Origen { get; set; } = string.Empty;
+
+    /// <summary>true si hay foto guardada (GET /api/Diagnosticos/{id}/imagen).</summary>
+    public bool TieneFoto { get; set; }
 }
 
 public class FiltroDiagnosticosDto

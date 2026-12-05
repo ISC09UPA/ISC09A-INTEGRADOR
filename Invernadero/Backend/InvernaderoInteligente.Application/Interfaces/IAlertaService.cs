@@ -12,6 +12,12 @@ public interface IAlertaService
     /// <summary>Avisa de un riego recién guardado (nunca lanza excepción).</summary>
     Task EvaluarRiegoAsync(Riego riego, CancellationToken ct = default);
 
+    /// <summary>
+    /// Revisa un diagnóstico de la cámara de la Raspberry (nunca lanza excepción): nivel "critico" abre un episodio
+    /// enfermedad_detectada (crítica, push y correo); un diagnóstico posterior sano lo cierra.
+    /// </summary>
+    Task EvaluarDiagnosticoCamaraAsync(Diagnostico diagnostico, CancellationToken ct = default);
+
     /// <summary>Lo llama el timer: alerta (una por desconexión) si la Raspberry lleva más de 5 min sin mandar datos.</summary>
     Task RevisarSinDatosAsync(CancellationToken ct = default);
 

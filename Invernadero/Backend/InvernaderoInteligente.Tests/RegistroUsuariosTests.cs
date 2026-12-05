@@ -58,6 +58,9 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
 {
     private readonly string _archivoBd = Path.Combine(Path.GetTempPath(), $"invernadero-pruebas-{Guid.NewGuid():N}.db");
 
+    /// <summary>Carpeta propia donde quedan las fotos (en vez de Blob Storage).</summary>
+    public string CarpetaFotos { get; } = Path.Combine(Path.GetTempPath(), $"invernadero-fotos-{Guid.NewGuid():N}");
+
     /// <summary>Alto por defecto para que el límite de login/registro no interfiera con las demás pruebas.</summary>
     public int LimitePorMinuto { get; init; } = 1000;
 
@@ -81,6 +84,7 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
         builder.UseSetting("Comandos:MaxRiegosManualesPorHora", MaxRiegosPorHora.ToString());
         builder.UseSetting("RateLimit:AzurePorMinuto", AzurePorMinuto.ToString());
         builder.UseSetting("Auth:JwtKey", LlaveJwt);
+        builder.UseSetting("Fotos:CarpetaLocal", CarpetaFotos);
         builder.ConfigureTestServices(s =>
         {
             s.AddSingleton<TimeProvider>(Tiempo);
@@ -93,6 +97,7 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
         base.Dispose(disposing);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { File.Delete(_archivoBd); } catch (IOException) { }
+        try { Directory.Delete(CarpetaFotos, recursive: true); } catch (IOException) { }
     }
 }
 

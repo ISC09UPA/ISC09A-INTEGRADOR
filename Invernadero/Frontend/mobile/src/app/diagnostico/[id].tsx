@@ -4,11 +4,12 @@ import { useTema } from '@/hooks/useTema';
 import { escaneosService } from '@/services';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-/** Detalle de un diagnóstico del historial (GET /api/Diagnosticos/{id}). La foto llega en el Bloque 9. */
+/** Detalle de un diagnóstico del historial (GET /api/Diagnosticos/{id}) con su foto, si se guardó. */
 export default function DetalleDiagnostico() {
   const tema = useTema();
   const insets = useSafeAreaInsets();
@@ -43,7 +44,17 @@ export default function DetalleDiagnostico() {
         ) : consulta.isError ? (
           <ErrorConReintento mensaje={consulta.error.message} intentarDeNuevo={() => void consulta.refetch()} />
         ) : consulta.data ? (
-          <FichaDiagnostico escaneo={consulta.data} titulo="Especie" />
+          <View style={{ gap: 12 }}>
+            {consulta.data.fotoApi && (
+              <Image
+                source={consulta.data.fotoApi}
+                accessibilityLabel="Foto del diagnóstico"
+                contentFit="cover"
+                style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 16, backgroundColor: tema.surfaceContainer }}
+              />
+            )}
+            <FichaDiagnostico escaneo={consulta.data} titulo="Especie" />
+          </View>
         ) : null}
       </ScrollView>
     </View>

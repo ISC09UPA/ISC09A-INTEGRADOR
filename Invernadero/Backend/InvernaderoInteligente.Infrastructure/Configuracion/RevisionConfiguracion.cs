@@ -88,6 +88,14 @@ public static class RevisionConfiguracion
                     "CustomVision:Estado:ProjectId",
                     "CustomVision:Estado:PublishedName");
             }),
+            Servicio("Fotos (Blob Storage)", "Guardar las fotos de la cámara de la Raspberry y del teléfono", Importancia.Opcional, f =>
+            {
+                var url = leer("Fotos:BlobUrl");
+                if (string.IsNullOrWhiteSpace(url))
+                    f.Add(Variable("Fotos:BlobUrl"));
+                else if (!EsUrlHttps(url))
+                    f.Add($"{Variable("Fotos:BlobUrl")} (debe ser una URL https)");
+            }),
             Servicio("Voz (Azure Speech)", "Comandos por voz", Importancia.Opcional, f =>
             {
                 Requerida(leer, f, "AzureSpeech:Key");

@@ -100,8 +100,10 @@ export interface EscaneoPlanta {
   confianzaPct: number;
   salud: EstadoSaludEscaneo;
   descripcionSalud: string;
-  /** Foto local recién tomada; el historial de la API todavía no trae la foto (Bloque 9). */
+  /** Foto local recién tomada (al identificar). */
   imagenUrl?: string;
+  /** Foto guardada en la API (GET /api/Diagnosticos/{id}/imagen, con la sesión): teléfono o cámara de la Raspberry. */
+  fotoApi?: { uri: string; headers: Record<string, string>; cacheKey: string };
   /** Quién tomó la foto: el teléfono o la cámara de la Raspberry. */
   origen?: 'app' | 'raspberry';
   /** Sin datos de la especie se omite (la pantalla oculta la sección). */

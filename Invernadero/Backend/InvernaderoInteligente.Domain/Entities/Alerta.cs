@@ -11,7 +11,7 @@ public class Alerta
     public int Id { get; set; }
     public int? InvernaderoId { get; set; }
 
-    /// <summary>deposito_vacio, estres_hidrico, temperatura_alta, riego_realizado, dispositivo_desconectado.</summary>
+    /// <summary>deposito_vacio, estres_hidrico, temperatura_alta, enfermedad_detectada, riego_realizado, dispositivo_desconectado.</summary>
     [MaxLength(40)]
     public string Tipo { get; set; } = string.Empty;
 
