@@ -11,6 +11,18 @@ jest.mock('../services/backendApi', () => ({
   solicitarApi: (path: string, init?: RequestInit) => mockSolicitarApi(path, init),
 }));
 jest.mock('expo-device', () => ({ isDevice: true }));
+// El token registrado se guarda en SecureStore: aquí, en memoria
+const mockGuardado = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: async (k: string) => mockGuardado.get(k) ?? null,
+  setItemAsync: async (k: string, v: string) => {
+    mockGuardado.set(k, v);
+  },
+  deleteItemAsync: async (k: string) => {
+    mockGuardado.delete(k);
+  },
+}));
+jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: {} }));
 jest.mock('expo-constants', () => ({ expoConfig: { extra: { eas: { projectId: 'proyecto-prueba' } } } }));
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: (h: unknown) => {
@@ -31,9 +43,9 @@ import {
 
 const TOKEN = 'ExponentPushToken[prueba]';
 
-function cuerposPushToken(): Record<string, unknown>[] {
+function cuerpos(path: string): Record<string, unknown>[] {
   return mockSolicitarApi.mock.calls
-    .filter(([path]) => path === '/api/Dispositivos/push-token')
+    .filter(([p]) => p === path)
     .map(([, init]) => JSON.parse(String(init?.body)));
 }
 
@@ -79,27 +91,29 @@ describe('sincronizarPush (switch "Notificaciones")', () => {
     mockSolicitarApi.mockResolvedValue(undefined);
     mockPermiso.mockResolvedValue({ status: 'granted', canAskAgain: true });
     mockToken.mockResolvedValue({ data: TOKEN });
-  });
-
-  it('apagado: da de baja el teléfono en el servidor (aunque se registró en otra sesión)', async () => {
-    await sincronizarPush(false);
-
-    expect(cuerposPushToken()).toEqual([expect.objectContaining({ token: TOKEN, activo: false })]);
+    mockGuardado.clear();
   });
 
   it('encendido: registra el teléfono con el usuario', async () => {
     await sincronizarPush(true, 'ana@x.com');
 
-    expect(cuerposPushToken()).toEqual([expect.objectContaining({ token: TOKEN, activo: true, usuario: 'ana@x.com' })]);
+    expect(cuerpos('/api/Dispositivos/push-token')).toEqual([
+      expect.objectContaining({ token: TOKEN, activo: true, usuario: 'ana@x.com' }),
+    ]);
   });
 
-  it('apagado y sin permiso de notificaciones: no hay nada que dar de baja', async () => {
-    await sincronizarPush(false); // olvida el token que registró la prueba anterior
+  it('apagado: da de baja el teléfono en el servidor (también después de reiniciar la app)', async () => {
+    await sincronizarPush(true, 'ana@x.com');
     mockSolicitarApi.mockClear();
-    mockPermiso.mockResolvedValue({ status: 'denied', canAskAgain: false });
 
     await sincronizarPush(false);
 
-    expect(cuerposPushToken()).toEqual([]);
+    expect(cuerpos('/api/Dispositivos/push-token/baja')).toEqual([{ token: TOKEN }]);
+  });
+
+  it('apagado sin haberse registrado nunca: no hay nada que dar de baja', async () => {
+    await sincronizarPush(false);
+
+    expect(mockSolicitarApi).not.toHaveBeenCalled();
   });
 });

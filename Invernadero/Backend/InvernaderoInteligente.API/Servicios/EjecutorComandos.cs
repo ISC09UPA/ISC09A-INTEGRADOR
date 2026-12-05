@@ -149,6 +149,14 @@ public sealed class EjecutorComandos(
             partes.Add($"activo={(activo ? "true" : "false")}");
         if (c.HumedadMinima is { } minima)
             partes.Add($"humedadMinima={minima.ToString(CultureInfo.InvariantCulture)}");
+        if (c.EncenderC is { } encenderC)
+            partes.Add($"encenderC={encenderC.ToString(CultureInfo.InvariantCulture)}");
+        if (c.ApagarC is { } apagarC)
+            partes.Add($"apagarC={apagarC.ToString(CultureInfo.InvariantCulture)}");
+        if (c.EncenderLux is { } encenderLux)
+            partes.Add($"encenderLux={encenderLux.ToString(CultureInfo.InvariantCulture)}");
+        if (c.ApagarLux is { } apagarLux)
+            partes.Add($"apagarLux={apagarLux.ToString(CultureInfo.InvariantCulture)}");
         return partes.Count == 0 ? null : string.Join(", ", partes);
     }
 
@@ -159,6 +167,8 @@ public sealed class EjecutorComandos(
         var que = comando.Accion switch
         {
             "umbral" => "cambiar el umbral de humedad",
+            "ventilador_umbral" => "cambiar las temperaturas del ventilador",
+            "lampara_umbral" => "cambiar la luz de la lámpara",
             "modo_auto" when comando.Activo == false => "pausar el riego automático",
             "modo_auto" => "activar o reanudar el riego automático",
             _ => "cambiar los ajustes del riego"

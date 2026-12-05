@@ -14,9 +14,9 @@ public class RiegosController : ControllerBase
 
     public RiegosController(IRiegoService service) => _service = service;
 
-    /// <summary>Registra un riego (manual o automático por umbral).</summary>
+    /// <summary>Registra un riego (manual o automático por umbral). Solo la Function: sin sesión, con X-Api-Key (ApiKeyMiddleware).</summary>
     [HttpPost]
-    [AllowAnonymous] // protegido por la API key (X-Api-Key) de la Function, ver ApiKeyMiddleware
+    [AllowAnonymous]
     [ProducesResponseType(typeof(RiegoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

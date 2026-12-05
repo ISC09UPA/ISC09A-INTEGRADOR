@@ -9,9 +9,18 @@ namespace InvernaderoInteligente.Tests;
 
 public sealed class LecturasActualesTests(ApiPruebas api) : IClassFixture<ApiPruebas>
 {
-    // El GET pide sesión (cualquier rol)
-    private HttpClient? _sesion;
-    private async Task<HttpClient> Cliente() => _sesion ??= await SesionesPruebas.OperadorAsync(api);
+    private HttpClient? _cliente;
+
+    /// <summary>Las lecturas ya piden sesión: basta un visitante.</summary>
+    private async Task<HttpClient> Cliente()
+    {
+        if (_cliente is null)
+        {
+            _cliente = api.CreateClient();
+            await Sesiones.Iniciar(api, _cliente, "visitante");
+        }
+        return _cliente;
+    }
 
     // Cada prueba usa su propio invernadero para no mezclar datos (comparten la base de la fábrica)
     private static int _siguienteInvernadero = 100;

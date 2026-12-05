@@ -38,6 +38,19 @@ public sealed class CorreoPruebas : INotificadorCodigoVerificacion
         Interlocked.Increment(ref Enviados);
         return Task.CompletedTask;
     }
+
+    /// <summary>Último código de "olvidé mi contraseña" de cada correo.</summary>
+    public ConcurrentDictionary<string, string> CodigosRecuperacion { get; } = new();
+    public int EnviadosRecuperacion;
+
+    public Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
+    {
+        if (Fallar)
+            throw new InvalidOperationException("ACS caído (prueba)");
+        CodigosRecuperacion[email] = codigo;
+        Interlocked.Increment(ref EnviadosRecuperacion);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>API real (Development + SQLite en un archivo temporal propio de cada fábrica).</summary>
@@ -51,6 +64,9 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
     /// <summary>Alto por defecto para que el límite de riegos manuales no interfiera con las demás pruebas.</summary>
     public int MaxRiegosPorHora { get; init; } = 1000;
 
+    /// <summary>Alto por defecto: el límite por usuario de lo que gasta Azure no debe interferir con las demás pruebas.</summary>
+    public int AzurePorMinuto { get; init; } = 1000;
+
     public TiempoPruebas Tiempo { get; } = new();
     public CorreoPruebas Correo { get; } = new();
 
@@ -60,6 +76,7 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Invernadero", $"Data Source={_archivoBd}");
         builder.UseSetting("RateLimit:AuthPorMinuto", LimitePorMinuto.ToString());
         builder.UseSetting("Comandos:MaxRiegosManualesPorHora", MaxRiegosPorHora.ToString());
+        builder.UseSetting("RateLimit:AzurePorMinuto", AzurePorMinuto.ToString());
         builder.UseSetting("Auth:JwtKey", "llave-de-pruebas-de-al-menos-32-bytes-0123456789");
         builder.ConfigureTestServices(s =>
         {

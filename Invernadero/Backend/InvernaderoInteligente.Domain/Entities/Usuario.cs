@@ -42,4 +42,21 @@ public class Usuario
 
     /// <summary>Intentos fallidos con el código vigente (máximo 5).</summary>
     public int IntentosVerificacion { get; set; }
+
+    /// <summary>
+    /// Va en cada token (claim "sello"). Cambia al cambiar la contraseña, el rol o desactivar la cuenta:
+    /// los tokens con el sello anterior dejan de servir.
+    /// </summary>
+    [MaxLength(40)]
+    public string SelloSeguridad { get; set; } = NuevoSello();
+
+    /// <summary>"Olvidé mi contraseña": hash del código vigente (mismas reglas que la verificación).</summary>
+    [MaxLength(200)]
+    public string? CodigoRecuperacionHash { get; set; }
+
+    public DateTime? CodigoRecuperacionExpira { get; set; }
+
+    public int IntentosRecuperacion { get; set; }
+
+    public static string NuevoSello() => Guid.NewGuid().ToString("N");
 }

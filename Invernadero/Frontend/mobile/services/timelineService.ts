@@ -1,81 +1,98 @@
-
-import { simulador } from '@/mocks/simulador';
-import type { EventoTimeline } from '../types';
-import { eventoACsv, riegosACsv } from '../utils/csv';
+import type { EventoTimeline, TipoEventoTimeline } from '../types';
+import { riegosACsv } from '../utils/csv';
 import { backendApiEnabled, solicitarApi } from './backendApi';
-import { espera } from './bd';
+import { listarEscaneos } from './escaneosService';
 import { mapearRiegoTimeline } from './telemetriaMapping';
 import { obtenerRiegosBackend } from './telemetriaService';
-import {
-  combinarEventos,
-  filtrarYPaginar,
-  type AlertaApi,
-  type FiltrosTimeline,
-  type PaginaTimeline,
-} from './timelineMapping';
 
-export type { FiltrosTimeline, PaginaTimeline } from './timelineMapping';
+// Timeline con datos reales de la API: riegos, alertas y diagnósticos (Azure IA). Sin datos de ejemplo.
 
-const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
+const TAMANO_PAGINA = 10;
+const INVERNADERO_ID = process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1';
 
-/** Máximo que acepta GET /api/Alertas. */
-const LIMITE_ALERTAS = 200;
+export interface FiltrosTimeline {
+  tipo?: TipoEventoTimeline | 'todo';
+  pagina?: number;
+}
 
-/**
- * Riegos (GET /api/Riegos) y alertas (GET /api/Alertas) del invernadero, juntos y ordenados.
- * Si las alertas fallan, el timeline sigue mostrando los riegos.
- */
-async function eventosBackend(): Promise<EventoTimeline[]> {
-  const [riegos, alertas] = await Promise.allSettled([
+interface AlertaApi {
+  id: number;
+  tipo: string;
+  nivel: string;
+  titulo: string;
+  mensaje: string;
+  fechaHora: string;
+  valor?: number | null;
+}
+
+function exigirApi(): void {
+  if (!backendApiEnabled) throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para ver el timeline.');
+}
+
+/** Alerta de la API → evento (los "riego realizado" ya salen como riegos, no se repiten). */
+export function mapearAlertaTimeline(a: AlertaApi): EventoTimeline | null {
+  if (a.tipo === 'riego_realizado') return null;
+  return {
+    id: `alerta-${a.id}`,
+    tipo: 'alerta',
+    titulo: a.titulo,
+    descripcion: a.mensaje,
+    fecha: a.fechaHora,
+    origen: 'sistema',
+  };
+}
+
+async function todosLosEventos(): Promise<EventoTimeline[]> {
+  const [riegos, alertas, diagnosticos] = await Promise.all([
     obtenerRiegosBackend(),
-    solicitarApi<AlertaApi[]>(`/api/Alertas?invernaderoId=${INVERNADERO_ID}&limite=${LIMITE_ALERTAS}`),
+    solicitarApi<AlertaApi[]>(`/api/Alertas?invernaderoId=${INVERNADERO_ID}&limite=100`),
+    listarEscaneos().catch(() => []), // si Custom Vision o la tabla fallan, el timeline sigue con lo demás
   ]);
-  if (riegos.status === 'rejected') throw riegos.reason;
+  const eventos: EventoTimeline[] = [
+    ...riegos.map(mapearRiegoTimeline),
+    ...alertas.map(mapearAlertaTimeline).filter((e): e is EventoTimeline => e !== null),
+    ...diagnosticos.map<EventoTimeline>((d) => ({
+      id: d.id,
+      tipo: 'ia',
+      titulo: `Diagnóstico: ${d.especie}`,
+      descripcion: d.descripcionSalud,
+      fecha: d.fecha,
+      certezaVigorPct: d.confianzaPct || undefined,
+      origen: 'sistema',
+    })),
+  ];
+  return eventos.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
 
-  return combinarEventos(
-    riegos.value.map(mapearRiegoTimeline),
-    alertas.status === 'fulfilled' ? alertas.value : [],
+export async function listarEventos(filtros: FiltrosTimeline = {}): Promise<{
+  eventos: EventoTimeline[];
+  totalFiltrado: number;
+  hayMas: boolean;
+  siguientePagina: number | null;
+}> {
+  exigirApi();
+  const filtrados = (await todosLosEventos()).filter(
+    (e) => !filtros.tipo || filtros.tipo === 'todo' || e.tipo === filtros.tipo,
   );
+  const pagina = filtros.pagina ?? 0;
+  const inicio = pagina * TAMANO_PAGINA;
+  const eventos = filtrados.slice(inicio, inicio + TAMANO_PAGINA);
+  const hayMas = filtrados.length > inicio + eventos.length;
+  return { eventos, totalFiltrado: filtrados.length, hayMas, siguientePagina: hayMas ? pagina + 1 : null };
 }
 
-export async function listarEventos(filtros: FiltrosTimeline = {}): Promise<PaginaTimeline> {
-  if (backendApiEnabled) {
-    return filtrarYPaginar(await eventosBackend(), filtros, Date.now());
-  }
-
-  await espera(filtros.pagina ? 350 : 250);
-  const todos = simulador.todosLosEventos().sort((a, b) => b.fecha.localeCompare(a.fecha));
-  return filtrarYPaginar(todos, filtros, Date.now());
-}
-
+/** CSV de los riegos reales. */
 export async function exportarCsv(): Promise<string> {
-  if (backendApiEnabled) {
-    const riegos = await obtenerRiegosBackend();
-
-    return riegosACsv(
-      riegos.map((r) => ({
-        inicio: r.inicio,
-        zona: r.plantaId,
-        origen: r.origen,
-        duracionSeg: r.duracionSeg,
-        volumenMl: r.volumenMl,
-        humedadDetectada: r.humedadAntes,
-      })),
-    );
-  }
-
-  const todos = simulador
-    .todosLosEventos()
-    .sort((a, b) => b.fecha.localeCompare(a.fecha));
-
-  return eventoACsv(todos);
-}
-
-export async function limpiarHistorial(): Promise<void> {
-  if (backendApiEnabled) {
-    throw new Error('No se puede borrar el historial del Backend desde la app.');
-  }
-
-  await espera(300);
-  simulador.limpiarHistorial();
+  exigirApi();
+  const riegos = await obtenerRiegosBackend();
+  return riegosACsv(
+    riegos.map((r) => ({
+      inicio: r.inicio,
+      zona: r.plantaId,
+      origen: r.origen,
+      duracionSeg: r.duracionSeg,
+      volumenMl: r.volumenMl,
+      humedadDetectada: r.humedadAntes,
+    })),
+  );
 }

@@ -18,8 +18,8 @@ export function fijarTokenSesion(token: string | null): void {
   tokenSesion = token;
 }
 
-/** Encabezado de sesión para pedir recursos fuera de solicitarApi (ej. imágenes con expo-image). */
-export function encabezadosSesion(): Record<string, string> {
+/** Encabezado Authorization de la sesión (vacío si no hay sesión). */
+export function encabezadoSesion(): Record<string, string> {
   return tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {};
 }
 
@@ -109,7 +109,7 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
       ...init,
       headers: {
         Accept: 'application/json',
-        ...(tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {}),
+        ...encabezadoSesion(),
         ...(init?.body && !esSubida ? { 'Content-Type': 'application/json' } : {}),
         ...init?.headers,
       },
@@ -142,12 +142,15 @@ export async function solicitarApi<T>(path: string, init?: RequestInit): Promise
 export async function descargarCsvApi(path: string): Promise<string> {
   const response = await peticion(
     path,
-    // El export pide sesión como el resto de los datos del invernadero
-    { headers: { Accept: 'text/csv', ...encabezadosSesion() } },
+    { headers: { Accept: 'text/csv', ...encabezadoSesion() } },
     TIMEOUT_CONSULTA_MS,
   );
 
   if (!response.ok) {
+    if (response.status === 401 && tokenSesion) {
+      alNoAutorizado?.();
+      throw new BackendApiError('Tu sesión expiró. Vuelve a iniciar sesión.', 401);
+    }
     throw new BackendApiError(
       `La API no pudo exportar el CSV (HTTP ${response.status}).`,
       response.status,

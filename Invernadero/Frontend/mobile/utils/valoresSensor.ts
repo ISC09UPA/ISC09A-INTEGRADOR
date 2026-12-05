@@ -24,3 +24,18 @@ export function anchoBarra(porcentaje: number | null | undefined): `${number}%` 
   }
   return `${Math.min(100, Math.max(0, porcentaje))}%`;
 }
+
+/**
+ * "última hace 7 min" / "hace 3 h" / "hace 2 días" para una lectura que ya no es actual
+ * (undefined si la fecha no es válida).
+ */
+export function ultimaHace(fechaIso: string | undefined, ahoraMs: number = Date.now()): string | undefined {
+  const ms = fechaIso === undefined ? Number.NaN : Date.parse(fechaIso);
+  if (!Number.isFinite(ms)) return undefined;
+  const minutos = Math.max(0, Math.floor((ahoraMs - ms) / 60_000));
+  if (minutos < 60) return `última hace ${Math.max(1, minutos)} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `última hace ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return `última hace ${dias} ${dias === 1 ? 'día' : 'días'}`;
+}

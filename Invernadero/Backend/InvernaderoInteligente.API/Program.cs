@@ -88,13 +88,13 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("AzureSpeech").Ge
 builder.Services.AddHttpClient<ITranscriptorVoz, AzureSpeechTranscriptor>(c => c.Timeout = TimeSpan.FromSeconds(60));
 
 // Azure Maps (viveros cercanos y teselas del mapa): app setting AzureMaps__Key.
-// Tope de ~50 MB (cada entrada declara su tamaño en KB): las teselas del mapa se piden sin sesión
-// y sin límite cualquiera podría llenar la memoria pidiendo coordenadas distintas.
-builder.Services.AddMemoryCache(o => o.SizeLimit = 50_000);
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMaps").Get<AzureMapsOpciones>()
     ?? new AzureMapsOpciones());
 builder.Services.AddHttpClient<IViverosService, AzureMapsViveros>(c => c.Timeout = TimeSpan.FromSeconds(20));
 
+// Una lectura de más de Lecturas__MinutosVigencia (5) no se muestra como actual ni se usa en el diagnóstico
+builder.Services.AddSingleton(builder.Configuration.GetSection("Lecturas").Get<LecturasOpciones>() ?? new LecturasOpciones());
 builder.Services.AddInfrastructure(
     connectionString ?? "Data Source=invernadero.db",
     usarSqlServer);
@@ -143,14 +143,36 @@ builder.Services
             RoleClaimType = "role",
             ClockSkew = TimeSpan.FromMinutes(2)
         };
-        // Cuenta desactivada o con otro rol = token inválido de inmediato (ver ValidacionSesion)
-        o.Events = new JwtBearerEvents { OnTokenValidated = ValidacionSesion.ValidarAsync };
+        // Usuario borrado, desactivado, con otro rol o con otra contraseña: el token deja de servir (401)
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async contexto =>
+            {
+                var validador = contexto.HttpContext.RequestServices.GetRequiredService<ValidadorSesion>();
+                if (await validador.MotivoInvalidaAsync(contexto.Principal!, contexto.HttpContext.RequestAborted) is { } motivo)
+                    contexto.Fail(motivo);
+            }
+        };
+    })
+    // Token corto de las teselas del mapa (Seguridad/TokenTeselas.cs): otra llave y otra audiencia
+    .AddJwtBearer(TokenTeselas.Esquema, o =>
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = TokenTeselas.Validacion(auth.Llave);
     });
+builder.Services.AddSingleton<TokenTeselas>();
+builder.Services.AddSingleton<ValidadorSesion>();
+builder.Services.AddSingleton<ICacheSesiones>(sp => sp.GetRequiredService<ValidadorSesion>());
 // Roles visitante / operador / admin: matriz de permisos en Seguridad/Politicas.cs
 builder.Services.AgregarPoliticas();
 
-// Límite de intentos en /api/Auth/login y /api/Auth/registro (por IP): RateLimit__AuthPorMinuto (10 por defecto)
-builder.Services.AgregarLimiteAuth(builder.Configuration.GetValue("RateLimit:AuthPorMinuto", 10));
+// Límites: login/registro por IP (RateLimit__AuthPorMinuto, 10); lo que gasta cuota de Azure por usuario y
+// endpoint (RateLimit__AzurePorMinuto, 20: diagnósticos, voz, predicción y viveros); teselas del mapa
+// (RateLimit__TeselasPorMinuto, 300)
+builder.Services.AgregarLimiteAuth(
+    builder.Configuration.GetValue("RateLimit:AuthPorMinuto", 10),
+    builder.Configuration.GetValue("RateLimit:AzurePorMinuto", 20),
+    builder.Configuration.GetValue("RateLimit:TeselasPorMinuto", 300));
 
 var app = builder.Build();
 
@@ -205,13 +227,13 @@ using (var scope = app.Services.CreateScope())
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous(); // solo en desarrollo
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Invernadero API v1"));
 }
 
 // Salud: /salud es público y solo dice ok / degradado / error (sirve para el "Health check" de App Service).
 // /api/Salud da el detalle por servicio y qué variables faltan: solo admin.
-app.MapHealthChecks("/salud");
+app.MapHealthChecks("/salud").AllowAnonymous();
 app.MapHealthChecks("/api/Salud", new HealthCheckOptions { ResponseWriter = RespuestaSalud.EscribirAsync })
     .RequireAuthorization(Politicas.Admin);
 

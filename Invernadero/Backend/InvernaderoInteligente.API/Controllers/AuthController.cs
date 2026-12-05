@@ -9,7 +9,8 @@ namespace InvernaderoInteligente.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(IUsuarioService usuarios, IRegistroService registro, IGeneradorToken tokens) : ControllerBase
+public class AuthController(
+    IUsuarioService usuarios, IRegistroService registro, IRecuperacionService recuperacion, IGeneradorToken tokens) : ControllerBase
 {
     /// <summary>Correo y contraseña → JWT (expira en 12 h).</summary>
     [HttpPost("login")]
@@ -28,7 +29,7 @@ public class AuthController(IUsuarioService usuarios, IRegistroService registro,
     }
 
     /// <summary>
-    /// Crea una cuenta sin verificar (rol "operador") y manda un código de 6 dígitos al correo.
+    /// Crea una cuenta sin verificar (rol "visitante") y manda un código de 6 dígitos al correo.
     /// La sesión se obtiene después con /verificar.
     /// </summary>
     [HttpPost("registro")]
@@ -67,6 +68,29 @@ public class AuthController(IUsuarioService usuarios, IRegistroService registro,
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<RegistroPendienteDto>> ReenviarCodigo(ReenviarCodigoDto dto, CancellationToken ct) =>
         Accepted(await registro.ReenviarCodigoAsync(dto.Email, ct));
+
+    /// <summary>"Olvidé mi contraseña": manda un código de 6 dígitos si la cuenta existe (responde igual si no).</summary>
+    [HttpPost("olvide-contrasena")]
+    [AllowAnonymous]
+    [EnableRateLimiting(LimiteAuth.Politica)]
+    [ProducesResponseType(typeof(RecuperacionPendienteDto), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<RecuperacionPendienteDto>> OlvideContrasena(OlvideContrasenaDto dto, CancellationToken ct) =>
+        Accepted(await recuperacion.SolicitarAsync(dto.Email, ct));
+
+    /// <summary>Código correcto → contraseña nueva, se cierran las demás sesiones y se abre una (como /login).</summary>
+    [HttpPost("restablecer-contrasena")]
+    [AllowAnonymous]
+    [EnableRateLimiting(LimiteAuth.Politica)]
+    [ProducesResponseType(typeof(LoginRespuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<LoginRespuestaDto>> RestablecerContrasena(RestablecerContrasenaDto dto, CancellationToken ct)
+    {
+        var usuario = await recuperacion.RestablecerAsync(dto.Email, dto.Codigo, dto.Nueva, ct);
+        return Ok(tokens.Generar(usuario));
+    }
 
     /// <summary>Usuario de la sesión actual (para revisar que el token siga siendo válido).</summary>
     [HttpGet("yo")]

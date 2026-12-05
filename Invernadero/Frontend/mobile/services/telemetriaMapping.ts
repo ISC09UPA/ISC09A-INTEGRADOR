@@ -1,6 +1,4 @@
-import { PLANTAS_SEMILLA } from '@/mocks/datos';
-import type { AjustesRaspberry, EstadoDispositivo, EventoTimeline, OrigenRiego, Riego } from '../types';
-import { textoConUnidad } from '../utils/valoresSensor';
+import type { EstadoDispositivo, EventoTimeline, OrigenRiego, Riego } from '../types';
 
 export interface LecturaApi {
   id: number;
@@ -10,6 +8,10 @@ export interface LecturaApi {
   unidad: string;
   invernaderoId: number | null;
   fechaHora: string;
+  /** Solo en /api/Lecturas/actuales: segundos desde la lectura y si todavía cuenta como actual. */
+  antiguedadSegundos?: number;
+  vigente?: boolean;
+  minutosVigencia?: number;
 }
 
 export interface RiegoApi {
@@ -33,6 +35,22 @@ export interface LecturasActualesApi {
   caudalLmin?: number;
   flotadorVacio?: boolean;
   timestamp?: string;
+  /**
+   * Fecha de la última lectura de los sensores cuyo dato ya no es actual (más de 5 min, o lo que diga la API):
+   * su valor se deja vacío ("—") y la app muestra "última hace X".
+   */
+  viejas?: Partial<Record<CampoLectura, string>>;
+}
+
+export type CampoLectura = 'humedadSuelo' | 'temperatura' | 'humedadAmbiente' | 'luz' | 'nivelDeposito' | 'caudalLmin';
+
+/** Si la API no dice si es vigente (versión vieja), se usa este límite. */
+export const MINUTOS_VIGENCIA_PREDETERMINADOS = 5;
+
+function esVigente(lectura: LecturaApi, ahoraMs: number): boolean {
+  if (typeof lectura.vigente === 'boolean') return lectura.vigente;
+  const ms = Date.parse(lectura.fechaHora);
+  return Number.isFinite(ms) && ahoraMs - ms <= MINUTOS_VIGENCIA_PREDETERMINADOS * 60_000;
 }
 
 const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
@@ -41,7 +59,7 @@ function masReciente(lectura: LecturaApi, anterior?: LecturaApi): boolean {
   return !anterior || Date.parse(lectura.fechaHora) > Date.parse(anterior.fechaHora);
 }
 
-export function mapearLecturasActuales(lecturas: LecturaApi[]): LecturasActualesApi {
+export function mapearLecturasActuales(lecturas: LecturaApi[], ahoraMs: number = Date.now()): LecturasActualesApi {
   const ultimas = new Map<string, LecturaApi>();
   for (const lectura of lecturas) {
     const tipo = lectura.tipo.trim().toLowerCase();
@@ -50,20 +68,25 @@ export function mapearLecturasActuales(lecturas: LecturaApi[]): LecturasActuales
   }
 
   const resultado: LecturasActualesApi = {};
-  const mapearNumero = (tipo: string, asignar: (valor: number) => void) => {
+  const viejas: Partial<Record<CampoLectura, string>> = {};
+  const mapearNumero = (tipo: string, campo: CampoLectura) => {
     const lectura = ultimas.get(tipo);
-    if (lectura) asignar(lectura.valor);
+    if (!lectura) return;
+    // Una lectura vieja nunca se muestra como actual: queda "—" con "última hace X"
+    if (esVigente(lectura, ahoraMs)) resultado[campo] = lectura.valor;
+    else viejas[campo] = lectura.fechaHora;
   };
 
-  mapearNumero('humedad_suelo', (valor) => { resultado.humedadSuelo = valor; });
-  mapearNumero('temperatura', (valor) => { resultado.temperatura = valor; });
-  mapearNumero('humedad_aire', (valor) => { resultado.humedadAmbiente = valor; });
-  mapearNumero('luz', (valor) => { resultado.luz = valor; });
-  mapearNumero('nivel_deposito', (valor) => { resultado.nivelDeposito = valor; });
-  mapearNumero('caudal', (valor) => { resultado.caudalLmin = valor; });
+  mapearNumero('humedad_suelo', 'humedadSuelo');
+  mapearNumero('temperatura', 'temperatura');
+  mapearNumero('humedad_aire', 'humedadAmbiente');
+  mapearNumero('luz', 'luz');
+  mapearNumero('nivel_deposito', 'nivelDeposito');
+  mapearNumero('caudal', 'caudalLmin');
+  if (Object.keys(viejas).length > 0) resultado.viejas = viejas;
 
   const flotador = ultimas.get('flotador_vacio');
-  if (flotador) resultado.flotadorVacio = flotador.valor !== 0;
+  if (flotador && esVigente(flotador, ahoraMs)) resultado.flotadorVacio = flotador.valor !== 0;
 
   const fechas = [...ultimas.values()].map((lectura) => lectura.fechaHora);
   const fechaMasReciente = fechas.sort(
@@ -89,7 +112,10 @@ export interface EstadoRaspberry {
   sinAgua?: boolean;
   humedadMinima?: number;
   humedadObjetivo?: number;
-  ajustes?: AjustesRaspberry;
+  ventiladorEncenderC?: number;
+  ventiladorApagarC?: number;
+  lamparaEncenderLux?: number;
+  lamparaApagarLux?: number;
 }
 
 /** Si la última lectura tiene menos de esto, la Raspberry se considera en línea. */
@@ -126,43 +152,36 @@ export function construirEstadoDispositivo(
     sinAgua,
     humedadMinima: rpi?.humedadMinima,
     humedadObjetivo: rpi?.humedadObjetivo,
-    ajustes: rpi?.ajustes,
+    ventiladorEncenderC: rpi?.ventiladorEncenderC,
+    ventiladorApagarC: rpi?.ventiladorApagarC,
+    lamparaEncenderLux: rpi?.lamparaEncenderLux,
+    lamparaApagarLux: rpi?.lamparaApagarLux,
   };
 }
 
 export function mapearRiegoApi(riego: RiegoApi): Riego {
-  const planta = PLANTAS_SEMILLA.find(
-    (item) =>
-      item.id === riego.zona ||
-      item.nombre === riego.zona ||
-      item.sector === riego.zona,
-  );
-
   return {
     id: String(riego.id),
-    plantaId: planta?.id ?? String(riego.invernaderoId ?? INVERNADERO_ID),
+    // La zona que mandó la Raspberry (o el invernadero si no mandó zona)
+    plantaId: riego.zona?.trim() || `Invernadero ${riego.invernaderoId ?? INVERNADERO_ID}`,
     inicio: riego.fechaHoraInicio,
     duracionSeg: riego.duracionSegundos,
-    volumenMl: riego.volumenMl ?? undefined,
+    volumenMl: riego.volumenMl ?? 0,
     origen: riego.origen,
     humedadAntes: riego.humedadDetectada ?? undefined,
   };
 }
 
 export function mapearRiegoTimeline(riego: Riego): EventoTimeline {
-  const planta = PLANTAS_SEMILLA.find((item) => item.id === riego.plantaId);
-
+  const cuanto = riego.volumenMl > 0 ? `${riego.volumenMl} mL` : `${riego.duracionSeg} s`;
   return {
     id: riego.id,
     tipo: 'riego',
     titulo: `Riego ${riego.origen}`,
-    descripcion:
-      riego.volumenMl === undefined
-        ? `Riego registrado en ${planta?.nombre ?? riego.plantaId} (sin medición de agua).`
-        : `Riego registrado de ${textoConUnidad(riego.volumenMl, ' mL', 0)} en ${planta?.nombre ?? riego.plantaId}.`,
+    descripcion: `Riego registrado de ${cuanto} en ${riego.plantaId}.`,
     fecha: riego.inicio,
     plantaId: riego.plantaId,
-    plantaNombre: planta?.nombre ?? riego.plantaId,
+    plantaNombre: riego.plantaId,
     humedadAntes: riego.humedadAntes,
     volumenMl: riego.volumenMl,
     origen: riego.origen,

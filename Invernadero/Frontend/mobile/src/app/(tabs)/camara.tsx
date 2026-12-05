@@ -1,9 +1,10 @@
 import { Confirmar } from '@/components/Confirmar';
+import { FichaDiagnostico } from '@/components/diagnostico/FichaDiagnostico';
+import { FilaDiagnostico } from '@/components/diagnostico/FilaDiagnostico';
 import { LiveFeed } from '@/components/LiveFeed';
 import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
-import { Vacio } from '@/components/ui/Estados';
-import { Select } from '@/components/ui/Select';
+import { ErrorConReintento, Vacio } from '@/components/ui/Estados';
 import {
   useActuador,
   useDispositivo,
@@ -21,39 +22,24 @@ import { useState } from 'react';
 import {
   Alert,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   Text,
   View,
 } from 'react-native';
 import { useSesion } from '../../../store/useSesionStore';
-import type { EscaneoPlanta, EstadoSaludEscaneo } from '../../../types';
-import { relativo, urlImagenSegura } from '../../../utils/formato';
+import type { EscaneoPlanta } from '../../../types';
+import { urlImagenSegura } from '../../../utils/formato';
 import { hapticoExito, hapticoToque } from '../../../utils/haptico';
 import { MENSAJE_PARO, MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 
 type Modo = 'vivo' | 'identificar';
 
-const PLANTA_CONTROL = 'albahaca-1';
-const VOLUMEN_RIEGO_ML = 180;
-
-const IMAGEN_PREDETERMINADA =
-  'https://lh3.googleusercontent.com/aida-public/AB6AXuCEEDiT32I33dn49coYdCDPASJuFq1S9endItkzyLqhs-dM7kQhWH_KtfOPQNxdrCwHioPWip-YmtI6l78XajbwB7qvuvqlt4JyKtgE3oamhfH_V_56lgftT1-D246Z3AYbBVvHUHRHiWl0Ao9Gbt25tMEffj0pLj3C00FsJ-AU5KfiD_zvxKkMrP1SgBonnLjjoGe-unTTUmKIsui69SpWM7TAXPtVcDytwMe7GZhBDFGJPrxQQb_8';
+/** Zona con la que se registra el riego manual (la Raspberry riega una sola maceta). */
+const ZONA_RIEGO = 'principal';
 
 /** Barra de pestañas + lo que sobresale el botón del micrófono + respiro. */
 const ESPACIO_INFERIOR = 140;
-
-const ICONO_SALUD: Record<EstadoSaludEscaneo, keyof typeof MaterialCommunityIcons.glyphMap> = {
-  vigorosa_sana: 'leaf',
-  observar: 'eye-outline',
-  plaga_detectada: 'alert-circle-outline',
-};
-
-/** Hay condiciones reales (no undefined ni los "—" de escaneos viejos). */
-function tieneCondiciones(c: EscaneoPlanta['condicionesOptimas']): boolean {
-  return !!c && Object.values(c).some((v) => v && v.trim() !== '—');
-}
 
 export default function Camara() {
   const dispositivo = useDispositivo();
@@ -110,18 +96,13 @@ export default function Camara() {
   }
   const [escaneoEnCurso, setEscaneoEnCurso] = useState(false);
   const [resultado, setResultado] = useState<EscaneoPlanta | null>(null);
-  const [modalAsignar, setModalAsignar] = useState(false);
 
-  const imagenResultado =
-    urlImagenSegura(resultado?.imagenUrl) ??
-    urlImagenSegura(IMAGEN_PREDETERMINADA);
-  const imagenIdentificada = resultado
-    ? urlImagenSegura(resultado.imagenUrl)
-    : undefined;
+  // Solo la foto que el usuario acaba de tomar; sin foto, el área de captura queda vacía (nada de imágenes de ejemplo)
+  const imagenResultado = urlImagenSegura(resultado?.imagenUrl);
 
   const escaneos = useQuery({
     queryKey: ['escaneos'],
-    queryFn: escaneosService.listarEscaneos,
+    queryFn: () => escaneosService.listarEscaneos(),
   });
 
   // Abre la cámara nativa del dispositivo y devuelve la fotografía.
@@ -222,17 +203,6 @@ export default function Camara() {
     }
   }
 
-  // Escaneos viejos guardados con "—" también cuentan como "sin datos"
-  const condiciones = tieneCondiciones(resultado?.condicionesOptimas)
-    ? resultado?.condicionesOptimas
-    : undefined;
-
-  const saludColor: Record<EstadoSaludEscaneo, string> = {
-    vigorosa_sana: tema.primaryContainer,
-    observar: tema.tertiaryContainer,
-    plaga_detectada: tema.errorContainer,
-  };
-
   return (
     <View className="flex-1 bg-surface">
       {/* Selector de modos */}
@@ -313,12 +283,12 @@ export default function Camara() {
 
                 <View className="flex-row gap-2">
                   <Boton
-                    texto={`Regar ${VOLUMEN_RIEGO_ML} mL`}
+                    texto="Regar ahora"
                     onPress={() =>
                       void regar
                         .mutateAsync({
-                          plantaId: PLANTA_CONTROL,
-                          volumenMl: VOLUMEN_RIEGO_ML,
+                          plantaId: ZONA_RIEGO,
+                          volumenMl: 0, // lo mide el caudalímetro y llega después con el riego real
                           operador: usuario?.nombre ?? 'Operador',
                         })
                         .then(() => hapticoExito())
@@ -455,13 +425,7 @@ export default function Camara() {
                     color={tema.primary}
                   />
                   <Text className="text-label-md text-on-surface">
-                    Azure AI Vision v4.2
-                  </Text>
-                </View>
-
-                <View className="rounded-full bg-primary-container px-2 py-0.5">
-                  <Text className="text-label-sm font-semibold text-on-primary-container">
-                    98.4% Precisión
+                    Azure Custom Vision · especie y estado
                   </Text>
                 </View>
               </Card>
@@ -560,259 +524,44 @@ export default function Camara() {
 
               {/* Resultado de identificación */}
               {resultado && !escaneoEnCurso && (
-                <Card className="mt-2 gap-3">
-                  {/* Encabezado: foto + especie (hasta 2 líneas, nunca se corta) + certeza */}
-                  <View className="flex-row items-center gap-3">
-                    {imagenIdentificada && (
-                      <Image
-                        source={{ uri: imagenIdentificada }}
-                        style={{
-                          width: 64,
-                          height: 64,
-                          borderRadius: 12,
-                          flexShrink: 0,
-                        }}
-                      />
-                    )}
-
-                    <View className="min-w-0 flex-1 gap-1">
-                      <Text className="text-label-sm font-semibold uppercase text-primary">
-                        Especie identificada
-                      </Text>
-
-                      <Text
-                        className="text-title-lg text-on-surface"
-                        numberOfLines={2}
-                      >
-                        {resultado.especie}
-                      </Text>
-
-                      {!!resultado.nombreCientifico && (
-                        <Text
-                          className="text-body-sm text-on-surface-variant"
-                          style={{ fontStyle: 'italic' }}
-                          numberOfLines={1}
-                        >
-                          {resultado.nombreCientifico}
-                        </Text>
-                      )}
-
-                      <View className="self-start rounded-full bg-primary-container px-2.5 py-1">
-                        <Text className="text-label-sm font-semibold text-on-primary-container">
-                          {resultado.confianzaPct.toFixed(1)}% Certeza
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Estado de salud: fila propia a todo lo ancho, con su color */}
-                  <View
-                    className="flex-row items-start gap-2 rounded-xl px-3 py-2"
-                    style={{ backgroundColor: saludColor[resultado.salud] }}
-                  >
-                    <MaterialCommunityIcons
-                      name={ICONO_SALUD[resultado.salud]}
-                      size={18}
-                      color={tema.onSurface}
-                    />
-                    <Text className="flex-1 text-body-sm text-on-surface">
-                      {resultado.descripcionSalud}
-                    </Text>
-                  </View>
-
-                  {/* Condiciones óptimas: solo si hay ficha de la especie */}
-                  {condiciones && (
-                    <>
-                      <Text
-                        className="text-title-sm text-on-surface"
-                        style={{ fontWeight: '600' }}
-                      >
-                        Condiciones óptimas de cultivo
-                      </Text>
-
-                      <View className="flex-row gap-2">
-                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                          <Text className="text-label-sm font-semibold text-secondary">
-                            Sustrato
-                          </Text>
-                          <Text className="text-title-sm text-on-surface">
-                            {condiciones.humedadSustrato}
-                          </Text>
-                        </View>
-
-                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                          <Text className="text-label-sm font-semibold text-tertiary">
-                            Térmico
-                          </Text>
-                          <Text className="text-title-sm text-on-surface">
-                            {condiciones.temperatura}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View className="flex-row gap-2">
-                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                          <Text className="text-label-sm font-semibold text-tertiary">
-                            Fotoperiodo
-                          </Text>
-                          <Text className="text-title-sm text-on-surface">
-                            {condiciones.fotoperiodo}
-                          </Text>
-                        </View>
-
-                        <View className="flex-1 gap-1 rounded-xl bg-surface-container-low p-2">
-                          <Text className="text-label-sm font-semibold text-secondary">
-                            Riego Smart
-                          </Text>
-                          <Text className="text-title-sm text-on-surface">
-                            {condiciones.riegoSugerido}
-                          </Text>
-                        </View>
-                      </View>
-                    </>
-                  )}
-
-                  <View className="rounded-xl bg-surface-container-low p-2">
-                    <Text className="text-label-md font-semibold text-on-surface">
-                      Perfil Agronómico
-                    </Text>
-                    <Text className="text-body-sm text-on-surface-variant">
-                      {resultado.perfilAgronomico}
-                    </Text>
-                  </View>
-
-                  {/* Acciones */}
-                  <View className="gap-2 pb-1 pt-1">
-                    <Pressable
-                      onPress={() => {
-                        hapticoToque();
-                        setModalAsignar(true);
-                      }}
-                      className="min-h-[48px] flex-row items-center justify-center gap-2 rounded-xl bg-primary py-3"
-                      accessibilityRole="button"
-                    >
-                      <MaterialCommunityIcons
-                        name="sprout"
-                        size={20}
-                        color={tema.onPrimary}
-                      />
-                      <Text className="text-label-lg font-semibold text-on-primary">
-                        Asignar a Slot del Invernadero
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() =>
-                        router.push({
-                          pathname: '/vivero-mapa',
-                          params: { especie: resultado.especie },
-                        })
-                      }
-                      className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-xl bg-surface-container py-2.5"
-                      accessibilityRole="button"
-                    >
-                      <MaterialCommunityIcons
-                        name="map-marker-radius"
-                        size={18}
-                        color={tema.onSurface}
-                      />
-                      <Text className="text-label-lg text-on-surface">
-                        Dónde conseguirla
-                      </Text>
-                    </Pressable>
-                  </View>
-                </Card>
+                <View className="mt-2">
+                  <FichaDiagnostico escaneo={resultado} />
+                </View>
               )}
 
               {/* Historial de escaneos */}
               <View className="mt-3">
                 <View className="flex-row items-center justify-between px-1">
                   <View className="flex-row items-center gap-1.5">
-                    <MaterialIcons
-                      name="history"
-                      size={20}
-                      color={tema.primary}
-                    />
-                    <Text className="text-title-md text-on-surface">
-                      Historial de Escaneos
-                    </Text>
+                    <MaterialIcons name="history" size={20} color={tema.primary} />
+                    <Text className="text-title-md text-on-surface">Historial de diagnósticos</Text>
                   </View>
+                  {(escaneos.data ?? []).length > 0 && (
+                    <Pressable
+                      onPress={() => router.push('/diagnosticos')}
+                      className="min-h-[44px] justify-center px-2"
+                      accessibilityRole="button"
+                      accessibilityLabel="Ver todo el historial de diagnósticos"
+                    >
+                      <Text className="text-label-lg text-primary" style={{ fontWeight: '600' }}>
+                        Ver todo
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
 
                 <View className="mt-2 gap-2">
-                  {(escaneos.data ?? []).slice(0, 5).map((s) => {
-                    const imagenEscaneo = urlImagenSegura(s.imagenUrl);
+                  {(escaneos.data ?? []).map((s) => (
+                    <FilaDiagnostico key={s.id} escaneo={s} />
+                  ))}
 
-                    return (
-                      <Card
-                        key={s.id}
-                        className="flex-row items-center justify-between gap-2 p-2.5"
-                      >
-                        {/* Información de la planta */}
-                        <View
-                          className="min-w-0 flex-row items-center gap-2"
-                          style={{ flex: 1 }}
-                        >
-                          {imagenEscaneo && (
-                            <Image
-                              source={{ uri: imagenEscaneo }}
-                              style={{
-                                width: 48,
-                                height: 48,
-                                borderRadius: 12,
-                                flexShrink: 0,
-                              }}
-                            />
-                          )}
+                  {escaneos.isError && (
+                    <ErrorConReintento mensaje={escaneos.error.message} intentarDeNuevo={() => void escaneos.refetch()} />
+                  )}
 
-                          <View className="min-w-0 flex-col" style={{ flex: 1 }}>
-                            <Text
-                              className="text-title-sm text-on-surface"
-                              numberOfLines={1}
-                            >
-                              {s.especie}
-                            </Text>
-
-                            <Text
-                              className="text-body-sm text-on-surface-variant"
-                              numberOfLines={1}
-                              style={{ fontStyle: 'italic' }}
-                            >
-                              {s.nombreCientifico}
-                            </Text>
-
-                            <Text className="text-label-sm text-on-surface-variant">
-                              {relativo(s.fecha)}
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* Porcentaje y sector */}
-                        <View
-                          className="items-end"
-                          style={{ flexShrink: 0, maxWidth: '38%' }}
-                        >
-                          <View className="rounded-full bg-primary-container px-2 py-0.5">
-                            <Text className="text-label-sm font-semibold text-on-primary-container">
-                              {s.confianzaPct.toFixed(1)}%
-                            </Text>
-                          </View>
-
-                          <Text
-                            className="mt-1 text-label-sm text-on-surface-variant"
-                            numberOfLines={2}
-                            style={{ textAlign: 'right' }}
-                          >
-                            {s.sectorAsignado ?? 'Sin slot'}
-                          </Text>
-                        </View>
-                      </Card>
-                    );
-                  })}
-
-                  {(escaneos.data ?? []).length === 0 && (
+                  {escaneos.isSuccess && escaneos.data.length === 0 && (
                     <Vacio
-                      titulo="Sin escaneos aún"
+                      titulo="Sin diagnósticos aún"
                       descripcion="Toma una foto para identificar tu primera planta."
                     />
                   )}
@@ -848,67 +597,6 @@ export default function Camara() {
         }}
       />
 
-      {/* Modal para asignar a slot */}
-      <Modal
-        visible={modalAsignar}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setModalAsignar(false)}
-      >
-        <View className="flex-1 items-center justify-center bg-black/50 px-6">
-          <View className="w-full max-w-[320px] rounded-2xl bg-surface-container-lowest p-4">
-            <Text className="text-title-md text-on-surface">
-              Asignar a slot
-            </Text>
-
-            <Text className="mt-1 text-body-sm text-on-surface-variant">
-              Elige el sector del invernadero donde plantarás{' '}
-              {resultado?.especie}
-            </Text>
-
-            <View className="mt-3">
-              <Select
-                valor="a1"
-                opciones={[
-                  { valor: 'a1', etiqueta: 'Sector A1 (slot libre)' },
-                  { valor: 'b2', etiqueta: 'Sector B2' },
-                  { valor: 'c1', etiqueta: 'Sector C1' },
-                ]}
-                onChange={(sector) => {
-                  if (resultado) {
-                    void escaneosService
-                      .asignarSector(resultado.id, sector.toUpperCase())
-                      .then(() => {
-                        hapticoExito();
-                        void escaneos.refetch();
-                      })
-                      .catch((error) => {
-                        Alert.alert(
-                          'No se pudo asignar el sector',
-                          error instanceof Error
-                            ? error.message
-                            : 'Ocurrió un error inesperado.',
-                        );
-                      });
-                  }
-
-                  setModalAsignar(false);
-                }}
-              />
-            </View>
-
-            <Pressable
-              onPress={() => setModalAsignar(false)}
-              className="mt-3 min-h-[44px] items-center justify-center rounded-xl bg-surface-container py-2.5"
-              accessibilityRole="button"
-            >
-              <Text className="text-label-lg font-semibold text-on-surface">
-                Ahora no
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }

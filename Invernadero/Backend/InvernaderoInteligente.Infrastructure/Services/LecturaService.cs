@@ -10,11 +10,15 @@ public class LecturaService : ILecturaService
 {
     private readonly ILecturaDao _dao;
     private readonly IAlertaService _alertas;
+    private readonly TimeProvider _tiempo;
+    private readonly LecturasOpciones _opciones;
 
-    public LecturaService(ILecturaDao dao, IAlertaService alertas)
+    public LecturaService(ILecturaDao dao, IAlertaService alertas, TimeProvider tiempo, LecturasOpciones opciones)
     {
         _dao = dao;
         _alertas = alertas;
+        _tiempo = tiempo;
+        _opciones = opciones;
     }
 
     public async Task<LecturaDto> CrearAsync(CrearLecturaDto dto, CancellationToken ct = default)
@@ -56,13 +60,34 @@ public class LecturaService : ILecturaService
         return lectura?.ToDto();
     }
 
-    public async Task<IReadOnlyList<LecturaDto>> ObtenerActualesAsync(
+    public async Task<IReadOnlyList<LecturaActualDto>> ObtenerActualesAsync(
         FiltroLecturasActualesDto filtro,
         CancellationToken ct = default)
     {
         var lecturas = await _dao.ObtenerActualesAsync(filtro, ct);
+        var ahora = _tiempo.GetUtcNow().UtcDateTime;
 
-        return lecturas.Select(lectura => lectura.ToDto()).ToList();
+        return lecturas.Select(l =>
+        {
+            var dto = l.ToDto();
+            // Una lectura "del futuro" (reloj de la Raspberry adelantado) cuenta como recién tomada
+            var antiguedad = ahora - DateTime.SpecifyKind(l.FechaHora, DateTimeKind.Utc);
+            if (antiguedad < TimeSpan.Zero)
+                antiguedad = TimeSpan.Zero;
+            return new LecturaActualDto
+            {
+                Id = dto.Id,
+                SensorId = dto.SensorId,
+                Tipo = dto.Tipo,
+                Valor = dto.Valor,
+                Unidad = dto.Unidad,
+                InvernaderoId = dto.InvernaderoId,
+                FechaHora = dto.FechaHora,
+                AntiguedadSegundos = (int)Math.Min(int.MaxValue, Math.Floor(antiguedad.TotalSeconds)),
+                Vigente = antiguedad <= _opciones.Vigencia,
+                MinutosVigencia = (int)_opciones.Vigencia.TotalMinutes
+            };
+        }).ToList();
     }
 
     private static string MensajeDuplicado(LecturaSensor l) =>

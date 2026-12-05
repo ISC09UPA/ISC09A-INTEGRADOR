@@ -137,6 +137,22 @@ export default function Perfil() {
             />
           </View>
 
+          <Link href="/cambiar-contrasena" asChild>
+            <Pressable
+              className="mb-2 flex-row items-center justify-between rounded-xl bg-surface-container-lowest p-3 shadow-sm active:scale-[0.98]"
+              accessibilityRole="button"
+              accessibilityLabel="Cambiar contraseña"
+            >
+              <View className="flex-row items-center gap-2">
+                <View className="h-9 w-9 items-center justify-center rounded-xl bg-secondary-container">
+                  <MaterialIcons name="lock-reset" size={20} color={tema.onSecondaryContainer} />
+                </View>
+                <Text className="text-title-sm text-on-surface">Cambiar contraseña</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={22} color={tema.onSurfaceVariant} />
+            </Pressable>
+          </Link>
+
           <Link href="/notificaciones" asChild>
             <Pressable
               className="flex-row items-center justify-between rounded-xl bg-surface-container-lowest p-3 shadow-sm active:scale-[0.98]"
@@ -177,14 +193,8 @@ export default function Perfil() {
             </View>
 
             <Text className="pt-1 text-body-sm text-on-surface-variant">
-              Versión demo 1.0 · Expo SDK 58
+              Versión 1.0 · Expo SDK 58 · datos de la API del invernadero
             </Text>
-
-            {__DEV__ && (
-              <Text className="text-[11px] text-on-surface-variant">
-                Datos simulados en la capa services/, lista para sustituir por la API real.
-              </Text>
-            )}
           </View>
         </View>
 

@@ -1,97 +1,78 @@
-"""Pruebas de los ajustes que la app cambia desde la pestaña Reglas (sin hardware)."""
+"""Pruebas de ajustes.py (sin hardware): python3 -m unittest discover -s tests"""
 import json
 import os
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
-sys.modules.setdefault("dotenv", mock.MagicMock())
-sys.modules["dotenv"].load_dotenv = lambda *a, **k: None
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import ajustes  # noqa: E402
 import config  # noqa: E402
 
-ORIGINALES = {v: getattr(config, v) for v, _, _ in ajustes.PARAMETROS.values()}
 
-
-class AjustesTest(unittest.TestCase):
+class AjustesTests(unittest.TestCase):
     def setUp(self):
-        carpeta = tempfile.mkdtemp()
-        self.ruta = os.path.join(carpeta, "ajustes.json")
-        parche = mock.patch.object(ajustes, "RUTA", self.ruta)
-        parche.start()
-        self.addCleanup(parche.stop)
-        # Cada prueba empieza con los valores de config.py
-        for variable, valor in ORIGINALES.items():
-            setattr(config, variable, valor)
-        self.addCleanup(lambda: [setattr(config, v, x) for v, x in ORIGINALES.items()])
+        self._dir = tempfile.TemporaryDirectory()
+        self._ruta_original = ajustes.RUTA
+        ajustes.RUTA = os.path.join(self._dir.name, "ajustes.json")
+        self._config = (config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO, config.TEMP_VENT_ON, config.TEMP_VENT_OFF,
+                        config.LUZ_LAMPARA_ON, config.LUZ_LAMPARA_OFF)
+
+    def tearDown(self):
+        ajustes.RUTA = self._ruta_original
+        (config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO, config.TEMP_VENT_ON, config.TEMP_VENT_OFF,
+         config.LUZ_LAMPARA_ON, config.LUZ_LAMPARA_OFF) = self._config
+        self._dir.cleanup()
 
     def guardado(self):
-        with open(self.ruta, encoding="utf-8") as archivo:
-            return json.load(archivo)
+        with open(ajustes.RUTA, encoding="utf-8") as f:
+            return json.load(f)
 
-    def test_cambia_varios_ajustes_y_los_guarda(self):
-        finales = ajustes.cambiar({"temperaturaVentiladorOn": 32, "temperaturaVentiladorOff": 29, "nivelMinimo": 15})
+    def test_ventilador_valido_se_aplica_y_se_guarda(self):
+        self.assertEqual(ajustes.cambiar_ventilador(32, 29.5), (32.0, 29.5))
+        self.assertEqual((config.TEMP_VENT_ON, config.TEMP_VENT_OFF), (32.0, 29.5))
+        self.assertEqual(self.guardado(), {"ventiladorEncenderC": 32.0, "ventiladorApagarC": 29.5})
 
-        self.assertEqual(32, config.TEMP_VENT_ON)
-        self.assertEqual(29, config.TEMP_VENT_OFF)
-        self.assertEqual(15, config.NIVEL_MINIMO)
-        self.assertEqual(finales, self.guardado())
+    def test_ventilador_fuera_de_rango_o_sin_histeresis(self):
+        for on, off in [(50, 30), (30, 5), (30, 29.5), (28, 30), (None, 20), ("x", 20)]:
+            with self.subTest(on=on, off=off):
+                with self.assertRaises((ValueError, TypeError)):
+                    ajustes.cambiar_ventilador(on, off)
+        self.assertFalse(os.path.exists(ajustes.RUTA))
 
-    def test_si_uno_es_invalido_no_se_aplica_ninguno(self):
-        with self.assertRaises(ValueError):
-            ajustes.cambiar({"nivelMinimo": 20, "temperaturaVentiladorOn": 99})
+    def test_lampara_valida_y_rangos(self):
+        self.assertEqual(ajustes.cambiar_lampara(100, 300), (100, 300))
+        self.assertEqual((config.LUZ_LAMPARA_ON, config.LUZ_LAMPARA_OFF), (100, 300))
+        for on, off in [(-1, 300), (25000, 30000), (100, 120), (100, 60000), (500, 100)]:
+            with self.subTest(on=on, off=off):
+                with self.assertRaises(ValueError):
+                    ajustes.cambiar_lampara(on, off)
 
-        self.assertEqual(ORIGINALES["NIVEL_MINIMO"], config.NIVEL_MINIMO)
-        self.assertFalse(os.path.exists(self.ruta))
-
-    def test_el_ventilador_no_puede_apagarse_arriba_de_donde_se_enciende(self):
-        with self.assertRaises(ValueError):
-            ajustes.cambiar({"temperaturaVentiladorOn": 28, "temperaturaVentiladorOff": 30})
-
-    def test_la_humedad_objetivo_debe_quedar_arriba_de_la_minima(self):
-        with self.assertRaises(ValueError):
-            ajustes.cambiar({"humedadMinima": 50, "humedadObjetivo": 52})
-
-    def test_solo_humedad_minima_ajusta_el_objetivo_como_antes(self):
-        minima, objetivo = ajustes.cambiar_umbral(55)
-
-        self.assertEqual(55, minima)
-        self.assertEqual(65, objetivo)  # mínimo + 10 (más que el 60 de config.py)
-
-    def test_rechaza_nombres_desconocidos_y_valores_no_numericos(self):
-        for cambios in ({"bomba": 1}, {"nivelMinimo": "15"}, {"nivelMinimo": True}):
-            with self.assertRaises(ValueError, msg=cambios):
-                ajustes.cambiar(cambios)
-
-    def test_al_reiniciar_se_cargan_los_guardados(self):
-        ajustes.cambiar({"temperaturaVentiladorOn": 33, "temperaturaVentiladorOff": 30})
-        for variable, valor in ORIGINALES.items():  # "reinicio": vuelven los de config.py
-            setattr(config, variable, valor)
-
+    def test_los_ajustes_se_juntan_en_el_mismo_archivo_y_sobreviven_al_reinicio(self):
+        ajustes.cambiar_umbral(40)
+        ajustes.cambiar_ventilador(31, 29)
+        ajustes.cambiar_lampara(80, 250)
+        self.assertEqual(self.guardado(), {"humedadMinima": 40.0, "ventiladorEncenderC": 31.0, "ventiladorApagarC": 29.0,
+                                           "lamparaEncenderLux": 80, "lamparaApagarLux": 250})
+        # "Reinicio": se regresan los valores de config.py y se cargan del archivo
+        config.TEMP_VENT_ON, config.TEMP_VENT_OFF, config.LUZ_LAMPARA_ON = 30.0, 28.0, 2000.0
         ajustes.cargar()
+        self.assertEqual(ajustes.resumen()["ventiladorEncenderC"], 31.0)
+        self.assertEqual(ajustes.resumen()["lamparaEncenderLux"], 80)
+        self.assertEqual(ajustes.resumen()["humedadMinima"], 40.0)
 
-        self.assertEqual(33, config.TEMP_VENT_ON)
-        self.assertEqual(30, config.TEMP_VENT_OFF)
-
-    def test_un_ajustes_json_viejo_solo_con_umbral_sigue_funcionando(self):
-        with open(self.ruta, "w", encoding="utf-8") as archivo:
-            json.dump({"humedadMinima": 40}, archivo)
-
+    def test_archivo_con_valores_invalidos_se_ignora(self):
+        with open(ajustes.RUTA, "w", encoding="utf-8") as f:
+            json.dump({"ventiladorEncenderC": 99, "ventiladorApagarC": 10, "lamparaEncenderLux": "x",
+                       "lamparaApagarLux": 1}, f)
+        antes = (config.TEMP_VENT_ON, config.LUZ_LAMPARA_ON)
         ajustes.cargar()
+        self.assertEqual((config.TEMP_VENT_ON, config.LUZ_LAMPARA_ON), antes)
 
-        self.assertEqual(40, config.HUMEDAD_MINIMA)
-        self.assertEqual(ORIGINALES["TEMP_VENT_ON"], config.TEMP_VENT_ON)
-
-    def test_un_ajustes_json_danado_no_detiene_la_raspberry(self):
-        with open(self.ruta, "w", encoding="utf-8") as archivo:
-            json.dump({"nivelMinimo": 999}, archivo)
-
-        ajustes.cargar()
-
-        self.assertEqual(ORIGINALES["NIVEL_MINIMO"], config.NIVEL_MINIMO)
+    def test_resumen_trae_todo_lo_que_muestra_la_app(self):
+        self.assertEqual(set(ajustes.resumen()), {"humedadMinima", "humedadObjetivo", "ventiladorEncenderC",
+                                                  "ventiladorApagarC", "lamparaEncenderLux", "lamparaApagarLux"})
 
 
 if __name__ == "__main__":

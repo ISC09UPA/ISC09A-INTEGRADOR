@@ -273,6 +273,88 @@ export async function usuarioActual(): Promise<Usuario | null> {
   }
 }
 
+/** Mensaje del ProblemDetails de la API (detail), o el texto por defecto. */
+function detalleApi(e: BackendApiError, porDefecto: string): string {
+  return typeof e.datos?.detail === 'string' ? e.datos.detail : porDefecto;
+}
+
+/**
+ * PUT /api/Usuarios/yo/contrasena: pide la actual. La API cierra las demás sesiones y devuelve un token
+ * nuevo para este teléfono, que se guarda aquí.
+ */
+export async function cambiarContrasena(actual: string, nueva: string): Promise<Usuario> {
+  let respuesta: RespuestaLogin;
+  try {
+    respuesta = await solicitarApi<RespuestaLogin>('/api/Usuarios/yo/contrasena', {
+      method: 'PUT',
+      body: JSON.stringify({ actual, nueva }),
+    });
+  } catch (e) {
+    if (!(e instanceof BackendApiError)) throw e;
+    switch (e.status) {
+      case 400:
+        throw new Error(detalleApi(e, 'Revisa la contraseña actual y que la nueva tenga al menos 8 caracteres.'));
+      case 429:
+        throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
+      case undefined:
+        throw new Error(MENSAJE_SIN_CONEXION);
+      default:
+        throw e;
+    }
+  }
+  return abrirSesion(respuesta);
+}
+
+/** POST /api/Auth/olvide-contrasena: la API responde igual exista o no el correo. */
+export async function solicitarRecuperacion(email: string): Promise<{ mensaje: string; reenviarEnSegundos: number }> {
+  if (!backendApiEnabled) throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para recuperar tu contraseña.');
+  try {
+    return await solicitarApi('/api/Auth/olvide-contrasena', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim() }),
+    });
+  } catch (e) {
+    if (!(e instanceof BackendApiError)) throw e;
+    switch (e.status) {
+      case 400:
+        throw new Error('Escribe un correo válido.');
+      case 429:
+        throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
+      case 503:
+        throw new Error('No pudimos enviarte el correo con el código. Inténtalo de nuevo en unos minutos.');
+      case undefined:
+        throw new Error(MENSAJE_SIN_CONEXION);
+      default:
+        throw new Error('No se pudo enviar el código. Inténtalo de nuevo.');
+    }
+  }
+}
+
+/** POST /api/Auth/restablecer-contrasena: con el código correcto pone la contraseña nueva y abre la sesión. */
+export async function restablecerContrasena(email: string, codigo: string, nueva: string): Promise<Usuario> {
+  if (!backendApiEnabled) throw new Error('Configura EXPO_PUBLIC_TELEMETRIA_API_URL para recuperar tu contraseña.');
+  let respuesta: RespuestaLogin;
+  try {
+    respuesta = await solicitarApi<RespuestaLogin>('/api/Auth/restablecer-contrasena', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), codigo, nueva }),
+    });
+  } catch (e) {
+    if (!(e instanceof BackendApiError)) throw e;
+    switch (e.status) {
+      case 400:
+        throw new Error(detalleApi(e, 'El código es incorrecto o ya venció.'));
+      case 429:
+        throw new Error(MENSAJE_DEMASIADOS_INTENTOS);
+      case undefined:
+        throw new Error(MENSAJE_SIN_CONEXION);
+      default:
+        throw new Error('No se pudo cambiar la contraseña. Inténtalo de nuevo.');
+    }
+  }
+  return abrirSesion(respuesta);
+}
+
 export async function cerrarSesion(): Promise<void> {
   fijarTokenSesion(null);
   await eliminarSesion();

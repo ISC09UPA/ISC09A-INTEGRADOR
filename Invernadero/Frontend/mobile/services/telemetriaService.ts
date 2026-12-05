@@ -1,4 +1,4 @@
-import type { AjustesRaspberry, Riego, EstadoDispositivo } from '../types';
+import type { Riego, EstadoDispositivo } from '../types';
 import { BackendApiError, backendApiEnabled, descargarCsvApi, solicitarApi } from './backendApi';
 import {
   construirEstadoDispositivo,
@@ -46,7 +46,17 @@ interface RespuestaComando {
  * Si la Raspberry no está conectada, la API responde 503 y aquí se lanza el error con el mensaje.
  */
 async function comandoRaspberry(
-  accion: 'regar' | 'detener_riego' | 'ventilador' | 'lampara' | 'modo_auto' | 'paro_emergencia' | 'estado' | 'umbral' | 'ajustes',
+  accion:
+    | 'regar'
+    | 'detener_riego'
+    | 'ventilador'
+    | 'lampara'
+    | 'modo_auto'
+    | 'paro_emergencia'
+    | 'estado'
+    | 'umbral'
+    | 'ventilador_umbral'
+    | 'lampara_umbral',
   extra: Record<string, unknown> = {},
 ): Promise<RespuestaComando> {
   const resultado = await solicitarApi<RespuestaComando>('/api/Comandos', {
@@ -134,6 +144,20 @@ export async function aplicarUmbral(humedadMinima: number): Promise<string> {
 }
 
 /** Medición manual de la planta (POST/GET /api/Mediciones). */
+/** Temperaturas del ventilador en automático (solo admin). Devuelve el mensaje de la Raspberry. */
+export async function aplicarAjusteVentilador(encenderC: number, apagarC: number): Promise<string> {
+  exigirApi();
+  const r = await comandoRaspberry('ventilador_umbral', { encenderC, apagarC });
+  return r.respuesta?.mensaje ?? 'Ventilador actualizado';
+}
+
+/** Luz (lux) con la que la lámpara enciende y apaga en automático (solo admin). */
+export async function aplicarAjusteLampara(encenderLux: number, apagarLux: number): Promise<string> {
+  exigirApi();
+  const r = await comandoRaspberry('lampara_umbral', { encenderLux, apagarLux });
+  return r.respuesta?.mensaje ?? 'Lámpara actualizada';
+}
+
 export interface Medicion {
   id: number;
   fecha: string; // yyyy-MM-dd
@@ -313,16 +337,4 @@ export async function regarAhora(
     origen: 'manual',
     operadorNombre: nombreOperador,
   };
-}
-
-/**
- * Cambia en la Raspberry los umbrales de sus reglas (pestaña Reglas). La Raspberry los valida,
- * los guarda (sobreviven a un reinicio) y contesta los valores con los que quedó.
- */
-export async function guardarAjustesRaspberry(cambios: Partial<AjustesRaspberry>): Promise<AjustesRaspberry> {
-  exigirApi();
-  const resultado = await comandoRaspberry('ajustes', { ajustes: cambios });
-  const ajustes = (resultado.respuesta as { ajustes?: AjustesRaspberry } | null | undefined)?.ajustes;
-  if (!ajustes) throw new Error('La Raspberry no confirmó los ajustes.');
-  return ajustes;
 }

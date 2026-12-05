@@ -44,7 +44,6 @@ public sealed class AzureMapsViveros(
         var viveros = await cache.GetOrCreateAsync(clave, async entrada =>
         {
             entrada.AbsoluteExpirationRelativeToNow = DuracionBusqueda;
-            entrada.Size = 4; // ~4 KB de JSON (la caché tiene límite, ver Program.cs)
             var c = Invariante(lat);
             var o = Invariante(lon);
             var comun = $"&lat={c}&lon={o}&radius={radioM}&limit=20&language=es-MX&countrySet=MX&subscription-key={Uri.EscapeDataString(opciones.Key!)}";
@@ -82,12 +81,7 @@ public sealed class AzureMapsViveros(
                   $"&tileSize=256&language=es-MX&subscription-key={Uri.EscapeDataString(opciones.Key!)}";
         using var respuesta = await Enviar(url, ct);
         var bytes = await respuesta.Content.ReadAsByteArrayAsync(ct);
-        // Tamaño en KB: la caché tiene un tope (Program.cs) y las teselas se piden sin sesión
-        cache.Set(clave, bytes, new MemoryCacheEntryOptions
-        {
-            AbsoluteExpirationRelativeToNow = DuracionTesela,
-            Size = bytes.Length / 1024 + 1
-        });
+        cache.Set(clave, bytes, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = DuracionTesela });
         return bytes;
     }
 

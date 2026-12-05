@@ -12,6 +12,7 @@ public class InvernaderoDbContext : DbContext
     public DbSet<Diagnostico> Diagnosticos => Set<Diagnostico>();
     public DbSet<Medicion> Mediciones => Set<Medicion>();
     public DbSet<Alerta> Alertas => Set<Alerta>();
+    public DbSet<AlertaLeida> AlertasLeidas => Set<AlertaLeida>();
     public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<FotoCamara> FotosCamara => Set<FotoCamara>();
@@ -55,12 +56,28 @@ public class InvernaderoDbContext : DbContext
             e.ToTable("Alertas");
             e.HasIndex(x => x.FechaHora);
             e.HasIndex(x => new { x.Tipo, x.InvernaderoId, x.FechaHora });
+            // Una sola alerta abierta por tipo e invernadero (un episodio)
+            e.HasIndex(x => new { x.Tipo, x.InvernaderoId })
+                .IsUnique()
+                .HasFilter("[ResueltaEn] IS NULL")
+                .HasDatabaseName("UX_Alertas_Abierta");
+        });
+
+        modelBuilder.Entity<AlertaLeida>(e =>
+        {
+            e.ToTable("AlertasLeidas");
+            e.HasKey(x => new { x.UsuarioId, x.AlertaId });
+            e.HasIndex(x => x.AlertaId);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Alerta>().WithMany().HasForeignKey(x => x.AlertaId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<DispositivoPush>(e =>
         {
             e.ToTable("DispositivosPush");
             e.HasIndex(x => x.Token).IsUnique();
+            e.HasIndex(x => x.UsuarioId);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<FotoCamara>(e =>
@@ -78,6 +95,11 @@ public class InvernaderoDbContext : DbContext
             // Igual que RecibirAlertas: los usuarios previos quedan verificados; el registro guarda false
             e.Property(x => x.EmailVerificado).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.IntentosVerificacion).HasDefaultValue(0);
+            e.Property(x => x.IntentosRecuperacion).HasDefaultValue(0);
+            // Filas que ya existían o que se insertan sin la columna también reciben un sello (EsquemaSqlServer hace lo mismo)
+            e.Property(x => x.SelloSeguridad).HasDefaultValueSql(Database.IsSqlite()
+                ? "lower(hex(randomblob(16)))"
+                : "REPLACE(CONVERT(nvarchar(40), NEWID()), '-', '')");
         });
 
         modelBuilder.Entity<BitacoraComando>(e =>

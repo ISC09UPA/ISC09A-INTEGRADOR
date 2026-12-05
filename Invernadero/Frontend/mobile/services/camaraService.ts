@@ -1,4 +1,4 @@
-import { BackendApiError, backendApiEnabled, encabezadosSesion, solicitarApi, urlBaseApi } from './backendApi';
+import { BackendApiError, backendApiEnabled, encabezadoSesion, solicitarApi, urlBaseApi } from './backendApi';
 
 const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
 
@@ -37,7 +37,7 @@ export async function ultimaFoto(): Promise<FotoCamara | null> {
     fechaHora: foto.fechaHora,
     fuente: {
       uri: `${urlBaseApi}/api/Fotos/${foto.id}/imagen`,
-      headers: encabezadosSesion(),
+      headers: encabezadoSesion(),
       cacheKey: `foto-camara-${foto.id}`,
     },
   };

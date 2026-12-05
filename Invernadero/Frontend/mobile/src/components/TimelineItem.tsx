@@ -228,7 +228,7 @@ export function TimelineItem({
                 style={{ backgroundColor: `${tema.primaryContainer}66` }}
               >
                 <Text className="text-label-sm" style={{ color: tema.primary }}>
-                  ✓ {evento.certezaVigorPct}% de vigor
+                  ✓ {evento.certezaVigorPct}% de certeza
                 </Text>
               </View>
             </View>

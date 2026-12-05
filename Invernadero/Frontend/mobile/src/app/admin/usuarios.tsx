@@ -1,3 +1,4 @@
+import { CampoContrasena } from '@/components/auth/CampoContrasena';
 
 import { Confirmar } from '@/components/Confirmar';
 import { Skeleton, Vacio } from '@/components/ui/Estados';
@@ -163,13 +164,14 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
             accessibilityLabel="Correo del usuario"
           />
 
-          <TextInput
-            value={contrasena}
-            onChangeText={(t) => setContrasena(t)}
+          <CampoContrasena
+            valor={contrasena}
+            onCambiar={setContrasena}
             placeholder="Contraseña inicial (mín. 8 caracteres)"
-            secureTextEntry
-            autoCapitalize="none"
-            className="mt-2 rounded-xl border border-outline-variant px-3 py-3 text-body-md text-on-surface"
+            autoComplete="new-password"
+            maxLength={128}
+            variante="borde"
+            className="mt-2"
             accessibilityLabel="Contraseña inicial del usuario"
           />
 

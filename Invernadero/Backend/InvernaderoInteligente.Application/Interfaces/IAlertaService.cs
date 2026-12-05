@@ -12,16 +12,18 @@ public interface IAlertaService
     /// <summary>Avisa de un riego recién guardado (nunca lanza excepción).</summary>
     Task EvaluarRiegoAsync(Riego riego, CancellationToken ct = default);
 
-    /// <summary>Lo llama el timer: alerta si la Raspberry lleva más de 5 min sin mandar datos.</summary>
+    /// <summary>Lo llama el timer: alerta (una por desconexión) si la Raspberry lleva más de 5 min sin mandar datos.</summary>
     Task RevisarSinDatosAsync(CancellationToken ct = default);
 
-    Task<IReadOnlyList<AlertaDto>> ObtenerAsync(FiltroAlertasDto filtro, CancellationToken ct = default);
-    Task<bool> MarcarLeidaAsync(int id, CancellationToken ct = default);
-    Task<int> MarcarTodasLeidasAsync(int? invernaderoId, CancellationToken ct = default);
-    /// <summary>Tokens push activos de usuarios activos (a esos teléfonos les llegan las alertas).</summary>
-    Task<IReadOnlyList<string>> TokensPushParaAlertasAsync(CancellationToken ct = default);
+    /// <summary>Leida es la del usuario que pregunta (cada quien marca las suyas).</summary>
+    Task<IReadOnlyList<AlertaDto>> ObtenerAsync(FiltroAlertasDto filtro, int usuarioId, CancellationToken ct = default);
+    Task<bool> MarcarLeidaAsync(int id, int usuarioId, CancellationToken ct = default);
+    Task<int> MarcarTodasLeidasAsync(int? invernaderoId, int usuarioId, CancellationToken ct = default);
+    /// <summary>Registra (o desactiva) el teléfono y lo liga al usuario de la sesión.</summary>
+    Task RegistrarPushTokenAsync(RegistrarPushTokenDto dto, int usuarioId, CancellationToken ct = default);
 
-    Task RegistrarPushTokenAsync(RegistrarPushTokenDto dto, CancellationToken ct = default);
+    /// <summary>El teléfono deja de recibir push (sin sesión: la app lo llama cuando la sesión se cerró por 401).</summary>
+    Task DesactivarPushTokenAsync(string token, CancellationToken ct = default);
 }
 
 /// <summary>Manda una alerta por correo (Azure Communication Services Email).</summary>

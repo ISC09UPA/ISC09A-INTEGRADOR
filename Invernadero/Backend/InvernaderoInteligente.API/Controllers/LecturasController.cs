@@ -16,9 +16,9 @@ public class LecturasController : ControllerBase
 
     public LecturasController(ILecturaService service) => _service = service;
 
-    /// <summary>Registra una nueva lectura de sensor.</summary>
+    /// <summary>Registra una nueva lectura de sensor. Solo la Function: sin sesión, con X-Api-Key (ApiKeyMiddleware).</summary>
     [HttpPost]
-    [AllowAnonymous] // protegido por la API key (X-Api-Key) de la Function, ver ApiKeyMiddleware
+    [AllowAnonymous]
     [ProducesResponseType(typeof(LecturaDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -42,8 +42,8 @@ public class LecturasController : ControllerBase
     /// La usa la pantalla de inicio de la app en lugar de descargar cientos de lecturas.
     /// </summary>
     [HttpGet("actuales")]
-    [ProducesResponseType(typeof(IEnumerable<LecturaDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<LecturaDto>>> GetActuales(
+    [ProducesResponseType(typeof(IEnumerable<LecturaActualDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<LecturaActualDto>>> GetActuales(
         [FromQuery] FiltroLecturasActualesDto filtro,
         CancellationToken ct)
     {

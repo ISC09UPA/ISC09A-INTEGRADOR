@@ -15,7 +15,7 @@ jest.mock('../services/backendApi', () => {
   return {
     backendApiEnabled: true,
     urlBaseApi: 'https://api.prueba',
-    encabezadosSesion: () => ({ Authorization: 'Bearer token-de-prueba' }),
+    encabezadoSesion: () => ({ Authorization: 'Bearer token-de-prueba' }),
     solicitarApi: (path: string) => mockSolicitarApi(path),
     BackendApiError,
   };

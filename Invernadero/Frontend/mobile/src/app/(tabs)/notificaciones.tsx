@@ -193,7 +193,7 @@ export default function Notificaciones() {
                     }`}
                   >
                     {concedido
-                      ? 'Recibirás avisos demo: depósito vacío, estrés hídrico, enfermedad, riego y desconexión.'
+                      ? 'Recibirás las alertas del invernadero: sin agua, humedad baja, temperatura alta, riegos y desconexión.'
                       : denegado
                         ? 'Los permisos están bloqueados. Actívalos desde los ajustes del sistema.'
                         : 'Activa los permisos para recibir las alertas del invernadero (sin agua, temperatura, riegos…).'}

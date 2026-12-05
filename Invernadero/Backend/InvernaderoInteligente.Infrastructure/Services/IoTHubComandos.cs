@@ -55,7 +55,8 @@ public sealed class IoTHubComandos(
             "modo_auto" => new { activo = comando.Activo ?? true },
             "umbral" => new { humedadMinima = comando.HumedadMinima },
             "regar" when comando.VolumenMl is not null => new { volumenMl = comando.VolumenMl },
-            "ajustes" => comando.Ajustes?.ComoPayload() ?? new Dictionary<string, double>(),
+            "ventilador_umbral" => new { encenderC = comando.EncenderC, apagarC = comando.ApagarC },
+            "lampara_umbral" => new { encenderLux = comando.EncenderLux, apagarLux = comando.ApagarLux },
             _ => new { }
         };
 

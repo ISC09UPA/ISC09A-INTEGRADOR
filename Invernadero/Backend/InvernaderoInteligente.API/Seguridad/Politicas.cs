@@ -28,6 +28,9 @@ public static class Politicas
     /// <summary>Gestión de usuarios, bitácora y salud detallada: solo admin.</summary>
     public const string Admin = "Admin";
 
+    /// <summary>Teselas del mapa: solo el token corto de <see cref="TokenTeselas"/> (esquema y alcance propios).</summary>
+    public const string Teselas = "Teselas";
+
     /// <summary>Por recurso (el <see cref="ComandoDto"/>): ver <see cref="RolesPara"/>.</summary>
     public const string EnviarComando = "EnviarComando";
 
@@ -56,9 +59,16 @@ public static class Politicas
                 .RequireRole(Roles.Todos)
                 .Build();
             o.DefaultPolicy = lectura;
+            // Todo endpoint sin [Authorize] ni [AllowAnonymous] también exige sesión: lo público se marca a mano
+            // (ver EndpointsPublicosTests, que falla si aparece un endpoint abierto que no está en la lista)
+            o.FallbackPolicy = lectura;
             o.AddPolicy(Lectura, lectura);
             o.AddPolicy(Operador, p => p.RequireAuthenticatedUser().RequireRole(Roles.Admin, Roles.Operador));
             o.AddPolicy(Admin, p => p.RequireAuthenticatedUser().RequireRole(Roles.Admin));
+            o.AddPolicy(Teselas, p => p
+                .AddAuthenticationSchemes(TokenTeselas.Esquema)
+                .RequireAuthenticatedUser()
+                .RequireClaim(TokenTeselas.ClaimAlcance, TokenTeselas.Alcance));
             o.AddPolicy(EnviarComando, p => p.RequireAuthenticatedUser().AddRequirements(new RequisitoComando()));
         });
     }

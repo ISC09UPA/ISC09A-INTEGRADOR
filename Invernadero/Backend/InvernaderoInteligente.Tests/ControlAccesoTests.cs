@@ -39,15 +39,6 @@ public sealed class ControlAccesoTests(ApiPruebas api) : IClassFixture<ApiPrueba
     }
 
     [Fact]
-    public async Task LasTeselasDelMapaNoPidenSesion_PorqueLasPideElWebView()
-    {
-        // Sin llave de Azure Maps responde 503, pero nunca 401
-        var resp = await api.CreateClient().GetAsync("/api/Viveros/teselas/3/1/1.png");
-
-        Assert.NotEqual(HttpStatusCode.Unauthorized, resp.StatusCode);
-    }
-
-    [Fact]
     public async Task ConSesion_HastaUnVisitanteVeLosDatos()
     {
         var visitante = await SesionesPruebas.VisitanteAsync(api);
@@ -72,7 +63,6 @@ public sealed class ControlAccesoTests(ApiPruebas api) : IClassFixture<ApiPrueba
     [InlineData("lampara")]
     [InlineData("ventilador")]
     [InlineData("modo_auto")]
-    [InlineData("ajustes")]
     [InlineData("detener_riego")]
     [InlineData("paro_emergencia")]
     public async Task UnVisitanteNoPuedeMandarComandosDeControl(string accion)

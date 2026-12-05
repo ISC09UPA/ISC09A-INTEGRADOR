@@ -22,6 +22,9 @@ public sealed class AuthOpciones
     public string AdminNombre { get; set; } = "Administrador";
     public int HorasToken { get; set; } = 12;
 
+    /// <summary>Cada cuánto se vuelve a revisar en la base que la sesión siga válida (ValidadorSesion).</summary>
+    public int SegundosCacheSesion { get; set; } = 60;
+
     /// <summary>Llave efectiva (la de Auth__JwtKey o una temporal si falta).</summary>
     public byte[] Llave { get; set; } = [];
 }
@@ -39,7 +42,8 @@ public sealed class GeneradorTokenJwt(AuthOpciones opciones) : IGeneradorToken
                 new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
                 new Claim(JwtRegisteredClaimNames.Email, usuario.Email),
                 new Claim("name", usuario.Nombre),
-                new Claim("role", usuario.Rol)
+                new Claim("role", usuario.Rol),
+                new Claim("sello", usuario.SelloSeguridad)
             ],
             notBefore: DateTime.UtcNow,
             expires: expira,

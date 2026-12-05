@@ -1,3 +1,5 @@
+using InvernaderoInteligente.API.Servicios;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
@@ -24,7 +26,9 @@ public class PrediccionesController(IPrediccionService service) : ControllerBase
     /// y los riegos de la base y le pregunta al modelo.
     /// </summary>
     [HttpPost]
+    [EnableRateLimiting(LimiteAuth.PoliticaAzure)]
     [ProducesResponseType(typeof(PrediccionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]

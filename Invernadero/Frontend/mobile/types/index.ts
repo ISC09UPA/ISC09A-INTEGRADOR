@@ -8,30 +8,6 @@ export interface Usuario {
   avatarUrl?: string;
 }
 
-export type EstadoSaludPlanta = 'sana' | 'estres_hidrico' | 'hoja_enferma_plaga';
-
-export interface Diagnostico {
-  vigorPct: number;
-  estado: EstadoSaludPlanta;
-  descripcion: string;
-  fecha: string;
-  humedadSueloPct: number;
-}
-
-export interface Planta {
-  id: string;
-  nombre: string;
-  nombreCientifico: string;
-  sector: string;
-  subtitulo: string;
-  imagenUrl: string;
-  diagnostico: Diagnostico;
-  humedadOptima: [number, number];
-  temperaturaOptima: [number, number];
-  riegoSugeridoMl: number;
-  intervaloRiegoHoras: number;
-}
-
 export interface LecturaSensor {
   humedadSuelo: number;
   temperatura: number;
@@ -50,8 +26,7 @@ export interface Riego {
   plantaId: string;
   inicio: string;
   duracionSeg: number;
-  /** mL medidos por el caudalímetro; undefined si el riego llegó sin medición. */
-  volumenMl?: number;
+  volumenMl: number;
   origen: OrigenRiego;
   humedadAntes?: number;
   humedadDespues?: number;
@@ -79,17 +54,11 @@ export interface EstadoDispositivo {
   /** Humedad mínima / objetivo con que riega ahora la Raspberry. */
   humedadMinima?: number;
   humedadObjetivo?: number;
-  /** Umbrales de las reglas que ejecuta la Raspberry (comando "estado"). */
-  ajustes?: AjustesRaspberry;
-}
-
-/** Umbrales que la Raspberry usa en sus reglas (Embebidos/ajustes.py). */
-export interface AjustesRaspberry {
-  humedadMinima: number;
-  humedadObjetivo: number;
-  temperaturaVentiladorOn: number;
-  temperaturaVentiladorOff: number;
-  nivelMinimo: number;
+  /** Ajustes del ventilador y la lámpara en automático (los guarda la Raspberry en ajustes.json). */
+  ventiladorEncenderC?: number;
+  ventiladorApagarC?: number;
+  lamparaEncenderLux?: number;
+  lamparaApagarLux?: number;
 }
 
 export type TendenciaCrecimiento = 'creciente' | 'estable' | 'decreciente';
@@ -99,35 +68,6 @@ export interface Prediccion {
   volumenSugeridoMl: number;
   tendencia: TendenciaCrecimiento;
   resumen: string;
-}
-
-export type CategoriaRegla = 'riego' | 'clima' | 'iluminacion' | 'seguridad';
-export type PrioridadRegla = 'alta' | 'media' | 'baja';
-export type SensorRegla = 'humedadSuelo' | 'temperatura' | 'luz' | 'nivelDeposito' | 'horario';
-export type ActuadorRegla = 'bomba' | 'ventilador' | 'leds' | 'valvulaLlenado';
-
-export interface Regla {
-  id: string;
-  nombre: string;
-  categoria: CategoriaRegla;
-  activa: boolean;
-  prioridad: PrioridadRegla;
-  si: {
-    sensor: SensorRegla;
-    operador: '<' | '>' | '<=' | '>=' | 'entre';
-    umbral: string;
-    duranteMin?: number;
-  };
-  entonces: {
-    actuador: ActuadorRegla;
-    accion: 'encender' | 'apagar' | 'regar_volumen' | 'bloquear';
-    volumenMl?: number;
-    hastaValor?: number;
-  };
-  ultimaEjecucion?: string;
-  bloqueadaPorSeguridad?: boolean;
-  /** true si la ejecuta la Raspberry (su umbral es el real); false si solo existe en este teléfono. */
-  enRaspberry?: boolean;
 }
 
 export type TipoEventoTimeline = 'riego' | 'alerta' | 'clima' | 'ia';
@@ -160,8 +100,10 @@ export interface EscaneoPlanta {
   confianzaPct: number;
   salud: EstadoSaludEscaneo;
   descripcionSalud: string;
-  imagenUrl: string;
-  sectorAsignado?: string;
+  /** Foto local recién tomada; el historial de la API todavía no trae la foto (Bloque 9). */
+  imagenUrl?: string;
+  /** Quién tomó la foto: el teléfono o la cámara de la Raspberry. */
+  origen?: 'app' | 'raspberry';
   /** Sin datos de la especie se omite (la pantalla oculta la sección). */
   condicionesOptimas?: {
     humedadSustrato: string;
@@ -183,16 +125,6 @@ export interface Vivero {
   longitud: number;
   distanciaKm: number;
   categorias: string[];
-}
-
-export interface Umbrales {
-  humedadMinimaPct: number;
-  humedadObjetivoPct: number;
-  temperaturaVentiladorC: number;
-  temperaturaApagadoVentiladorC: number;
-  depositoCriticoPct: number;
-  maxBombaSeg: number;
-  esperaMinRiegosMin: number;
 }
 
 export type TipoNotificacion =

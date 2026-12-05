@@ -1,9 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import type { NotificacionApp, TipoNotificacion } from '../types';
 import { backendApiEnabled, solicitarApi } from './backendApi';
-import type { AlertaApi } from './timelineMapping';
 
 // Alertas reales del invernadero (GET /api/Alertas) y registro del teléfono para push
 // (POST /api/Dispositivos/push-token). El servidor manda los push con Expo Push API.
@@ -117,7 +118,32 @@ export async function enviarLocal(
 
 // ── Push ─────────────────────────────────────────────────────────────────
 
-let tokenRegistrado: string | null = null;
+/**
+ * El ExpoPushToken registrado se guarda en almacenamiento seguro (no en memoria): así se puede dar de baja
+ * al cerrar sesión aunque la app se haya reiniciado, o cuando la sesión se cerró sola por un 401.
+ */
+const CLAVE_PUSH = 'riegosmart.pushToken';
+
+async function guardarTokenPush(token: string | null): Promise<void> {
+  try {
+    if (Platform.OS === 'web') {
+      if (token) await AsyncStorage.setItem(CLAVE_PUSH, token);
+      else await AsyncStorage.removeItem(CLAVE_PUSH);
+    } else if (token) await SecureStore.setItemAsync(CLAVE_PUSH, token);
+    else await SecureStore.deleteItemAsync(CLAVE_PUSH);
+  } catch (e) {
+    console.warn('No se pudo guardar el token de push:', e);
+  }
+}
+
+/** Token de push que este teléfono registró (null si no hay). */
+export async function tokenPushGuardado(): Promise<string | null> {
+  try {
+    return Platform.OS === 'web' ? await AsyncStorage.getItem(CLAVE_PUSH) : await SecureStore.getItemAsync(CLAVE_PUSH);
+  } catch {
+    return null;
+  }
+}
 
 /** projectId de EAS (app.json → extra.eas.projectId, lo escribe `eas init`). */
 function projectIdEas(): string | undefined {
@@ -147,7 +173,7 @@ export async function registrarPush(usuario?: string): Promise<string | null> {
       method: 'POST',
       body: JSON.stringify({ token, plataforma: Platform.OS, usuario, activo: true }),
     });
-    tokenRegistrado = token;
+    await guardarTokenPush(token);
     return null;
   } catch (e) {
     const motivo = e instanceof Error ? e.message : String(e);
@@ -156,36 +182,23 @@ export async function registrarPush(usuario?: string): Promise<string | null> {
   }
 }
 
-/** Token push de este teléfono sin pedir permiso (null si no hay permiso o no se puede). */
-async function tokenActual(): Promise<string | null> {
-  if (tokenRegistrado) return tokenRegistrado;
-  const projectId = projectIdEas();
-  if (!Notifications || !Device.isDevice || !projectId) return null;
-  try {
-    if ((await consultarPermisos()) !== 'granted') return null;
-    return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * El teléfono deja de recibir alertas (al cerrar sesión o al apagar "Notificaciones").
- * Funciona aunque el token se haya registrado en una sesión anterior de la app.
+ * El teléfono deja de recibir alertas: al cerrar sesión, al cerrarse sola por un 401 o si al abrir la app la
+ * sesión ya no sirve. Usa POST /api/Dispositivos/push-token/baja, que no pide sesión (puede haber vencido).
+ * Si no hay red, el token se conserva para intentarlo la próxima vez.
  */
 export async function desregistrarPush(): Promise<void> {
-  if (!backendApiEnabled) return;
-  const token = await tokenActual();
-  if (!token) return;
+  const token = await tokenPushGuardado();
+  if (!token || !backendApiEnabled) return;
   try {
-    await solicitarApi<void>('/api/Dispositivos/push-token', {
+    await solicitarApi<void>('/api/Dispositivos/push-token/baja', {
       method: 'POST',
-      body: JSON.stringify({ token, plataforma: Platform.OS, activo: false }),
+      body: JSON.stringify({ token }),
     });
+    await guardarTokenPush(null);
   } catch (e) {
     console.warn('No se pudo desregistrar el push:', e);
   }
-  tokenRegistrado = null;
 }
 
 /** Registra o da de baja el push según el switch "Notificaciones". */
@@ -206,6 +219,16 @@ export function alRecibirPush(fn: () => void): () => void {
 }
 
 // ── Alertas (API) ─────────────────────────────────────────────────────────
+
+interface AlertaApi {
+  id: number;
+  tipo: string;
+  nivel: 'critica' | 'advertencia' | 'info';
+  titulo: string;
+  mensaje: string;
+  fechaHora: string;
+  leida: boolean;
+}
 
 const TIPOS: TipoNotificacion[] = [
   'deposito_vacio',

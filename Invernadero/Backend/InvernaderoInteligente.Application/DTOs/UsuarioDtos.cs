@@ -22,6 +22,10 @@ public class UsuarioDto
     public bool RecibirAlertas { get; set; }
     public bool EmailVerificado { get; set; }
     public DateTime CreadoEn { get; set; }
+
+    /// <summary>Solo para generar el token (claim "sello"); nunca se manda al cliente.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string SelloSeguridad { get; set; } = string.Empty;
 }
 
 public class LoginRespuestaDto
@@ -108,6 +112,50 @@ public class ActualizarUsuarioDto
 
     [MinLength(8), MaxLength(128)]
     public string? Password { get; set; }
+}
+
+/// <summary>PUT /api/Usuarios/yo/contrasena: el usuario cambia su contraseña (pide la actual).</summary>
+public class CambiarContrasenaDto
+{
+    [Required(ErrorMessage = "Escribe tu contraseña actual."), MaxLength(128)]
+    public string Actual { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Escribe la contraseña nueva."),
+     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres.")]
+    public string Nueva { get; set; } = string.Empty;
+}
+
+/// <summary>POST /api/Auth/olvide-contrasena: manda un código de 6 dígitos al correo (si la cuenta existe).</summary>
+public class OlvideContrasenaDto
+{
+    [Required(ErrorMessage = "El correo es obligatorio."),
+     EmailAddress(ErrorMessage = "El correo no es válido."),
+     MaxLength(120, ErrorMessage = "El correo admite máximo 120 caracteres.")]
+    public string Email { get; set; } = string.Empty;
+}
+
+/// <summary>POST /api/Auth/restablecer-contrasena: código del correo + contraseña nueva.</summary>
+public class RestablecerContrasenaDto
+{
+    [Required(ErrorMessage = "El correo es obligatorio."),
+     EmailAddress(ErrorMessage = "El correo no es válido."),
+     MaxLength(120, ErrorMessage = "El correo admite máximo 120 caracteres.")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "El código es obligatorio."),
+     RegularExpression("^[0-9]{6}$", ErrorMessage = "El código son 6 dígitos.")]
+    public string Codigo { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Escribe la contraseña nueva."),
+     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres.")]
+    public string Nueva { get; set; } = string.Empty;
+}
+
+/// <summary>Respuesta de /olvide-contrasena: igual exista o no la cuenta (no revela qué correos están registrados).</summary>
+public class RecuperacionPendienteDto
+{
+    public string Mensaje { get; set; } = string.Empty;
+    public int ReenviarEnSegundos { get; set; }
 }
 
 /// <summary>El propio usuario activa o desactiva las alertas por correo.</summary>

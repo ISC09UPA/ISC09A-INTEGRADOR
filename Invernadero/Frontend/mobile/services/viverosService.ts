@@ -63,6 +63,11 @@ export async function listarViverosCercanos(especie?: string | null): Promise<Vi
   return { usuario: punto, ubicacionReal: real, especie: respuesta.especie, viveros: respuesta.viveros };
 }
 
+/** Token corto (10 min) que solo sirve para las teselas del mapa: es lo único que entra al WebView. */
+export async function obtenerTokenTeselas(): Promise<{ token: string; expiraEn: string }> {
+  return solicitarApi<{ token: string; expiraEn: string }>('/api/Viveros/teselas/token');
+}
+
 /** URL de Google Maps con la ruta hasta el vivero (no requiere llave). */
 export function urlComoLlegar(vivero: Vivero): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${vivero.latitud},${vivero.longitud}`;

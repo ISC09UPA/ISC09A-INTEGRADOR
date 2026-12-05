@@ -16,6 +16,9 @@ public class DispositivoPush
     [MaxLength(120)]
     public string? Usuario { get; set; }
 
+    /// <summary>Dueño del teléfono (la sesión que lo registró). Solo reciben push los usuarios activos y verificados.</summary>
+    public int? UsuarioId { get; set; }
+
     public bool Activo { get; set; } = true;
     public DateTime ActualizadoEn { get; set; } = DateTime.UtcNow;
 }

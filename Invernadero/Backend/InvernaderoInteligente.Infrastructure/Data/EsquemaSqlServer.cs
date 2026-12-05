@@ -90,6 +90,32 @@ public static class EsquemaSqlServer
         END;
         """;
 
+    /// <summary>
+    /// Alertas por episodio y leídas por usuario. Al agregar ResueltaEn, todas las alertas que ya existían
+    /// quedan resueltas (así se puede crear el índice de "una abierta por tipo" sin chocar con duplicados viejos).
+    /// </summary>
+    public const string AlertasEpisodios = """
+        IF COL_LENGTH(N'Alertas', N'ResueltaEn') IS NULL
+        BEGIN
+            EXEC(N'ALTER TABLE [Alertas] ADD [ResueltaEn] datetime2 NULL');
+            EXEC(N'UPDATE [Alertas] SET [ResueltaEn] = [FechaHora] WHERE [ResueltaEn] IS NULL');
+        END;
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'UX_Alertas_Abierta' AND [object_id] = OBJECT_ID(N'[Alertas]'))
+            EXEC(N'CREATE UNIQUE INDEX [UX_Alertas_Abierta] ON [Alertas] ([Tipo], [InvernaderoId]) WHERE [ResueltaEn] IS NULL');
+        IF OBJECT_ID(N'[AlertasLeidas]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [AlertasLeidas] (
+                [UsuarioId] int NOT NULL,
+                [AlertaId] int NOT NULL,
+                [LeidaEn] datetime2 NOT NULL,
+                CONSTRAINT [PK_AlertasLeidas] PRIMARY KEY ([UsuarioId], [AlertaId]),
+                CONSTRAINT [FK_AlertasLeidas_Usuarios_UsuarioId] FOREIGN KEY ([UsuarioId]) REFERENCES [Usuarios] ([Id]) ON DELETE CASCADE,
+                CONSTRAINT [FK_AlertasLeidas_Alertas_AlertaId] FOREIGN KEY ([AlertaId]) REFERENCES [Alertas] ([Id]) ON DELETE CASCADE
+            );
+            EXEC(N'CREATE INDEX [IX_AlertasLeidas_AlertaId] ON [AlertasLeidas] ([AlertaId])');
+        END;
+        """;
+
     public const string Usuarios = """
         IF OBJECT_ID(N'[Usuarios]', N'U') IS NULL
         BEGIN
@@ -135,6 +161,27 @@ public static class EsquemaSqlServer
                        WHERE [name] = N'CK_Usuarios_Rol' AND [parent_object_id] = OBJECT_ID(N'[Usuarios]'))
             EXEC(N'ALTER TABLE [Usuarios] ADD CONSTRAINT [CK_Usuarios_Rol]
                    CHECK ([Rol] IN (N''admin'', N''operador'', N''visitante''))');
+        """;
+
+    /// <summary>Sello de seguridad, código de recuperación y dueño de cada teléfono para push.</summary>
+    public const string SesionSegura = """
+        IF COL_LENGTH(N'Usuarios', N'SelloSeguridad') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [SelloSeguridad] nvarchar(40) NOT NULL
+                   CONSTRAINT [DF_Usuarios_SelloSeguridad] DEFAULT (REPLACE(CONVERT(nvarchar(40), NEWID()), N''-'', N''''))');
+        IF COL_LENGTH(N'Usuarios', N'CodigoRecuperacionHash') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [CodigoRecuperacionHash] nvarchar(200) NULL');
+        IF COL_LENGTH(N'Usuarios', N'CodigoRecuperacionExpira') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [CodigoRecuperacionExpira] datetime2 NULL');
+        IF COL_LENGTH(N'Usuarios', N'IntentosRecuperacion') IS NULL
+            EXEC(N'ALTER TABLE [Usuarios] ADD [IntentosRecuperacion] int NOT NULL
+                   CONSTRAINT [DF_Usuarios_IntentosRecuperacion] DEFAULT 0');
+        IF COL_LENGTH(N'DispositivosPush', N'UsuarioId') IS NULL
+        BEGIN
+            EXEC(N'ALTER TABLE [DispositivosPush] ADD [UsuarioId] int NULL');
+            EXEC(N'CREATE INDEX [IX_DispositivosPush_UsuarioId] ON [DispositivosPush] ([UsuarioId])');
+            EXEC(N'ALTER TABLE [DispositivosPush] ADD CONSTRAINT [FK_DispositivosPush_Usuarios_UsuarioId]
+                   FOREIGN KEY ([UsuarioId]) REFERENCES [Usuarios] ([Id]) ON DELETE CASCADE');
+        END;
         """;
 
     private const string FotosCamara = """
@@ -216,6 +263,25 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudo verificar la tabla Usuarios en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(SesionSegura, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudieron verificar las columnas de sesión segura en Azure SQL");
+        }
+
+        try
+        {
+            // Después de Usuarios: AlertasLeidas tiene llave foránea a las dos tablas
+            await db.Database.ExecuteSqlRawAsync(AlertasEpisodios, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudieron verificar las alertas por episodio y AlertasLeidas en Azure SQL");
         }
 
         try
