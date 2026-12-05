@@ -1,3 +1,4 @@
+using InvernaderoInteligente.Application.Seguridad;
 using System.ComponentModel.DataAnnotations;
 using InvernaderoInteligente.Domain.Entities;
 
@@ -49,7 +50,8 @@ public class RegistroDto
     public string Email { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "La contraseña es obligatoria."),
-     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres.")]
+     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres."),
+     ContrasenaNoComun]
     public string Password { get; set; } = string.Empty;
 }
 
@@ -92,7 +94,7 @@ public class CrearUsuarioDto
     [Required, EmailAddress, MaxLength(120)]
     public string Email { get; set; } = string.Empty;
 
-    [Required, MinLength(8), MaxLength(128)]
+    [Required, MinLength(8), MaxLength(128), ContrasenaNoComun]
     public string Password { get; set; } = string.Empty;
 
     [Required, RegularExpression(Roles.Patron, ErrorMessage = "Rol debe ser admin, operador o visitante.")]
@@ -110,7 +112,7 @@ public class ActualizarUsuarioDto
 
     public bool? Activo { get; set; }
 
-    [MinLength(8), MaxLength(128)]
+    [MinLength(8), MaxLength(128), ContrasenaNoComun]
     public string? Password { get; set; }
 }
 
@@ -121,7 +123,8 @@ public class CambiarContrasenaDto
     public string Actual { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Escribe la contraseña nueva."),
-     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres.")]
+     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres."),
+     ContrasenaNoComun]
     public string Nueva { get; set; } = string.Empty;
 }
 
@@ -147,7 +150,8 @@ public class RestablecerContrasenaDto
     public string Codigo { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Escribe la contraseña nueva."),
-     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres.")]
+     StringLength(128, MinimumLength = 8, ErrorMessage = "La contraseña debe tener entre 8 y 128 caracteres."),
+     ContrasenaNoComun]
     public string Nueva { get; set; } = string.Empty;
 }
 

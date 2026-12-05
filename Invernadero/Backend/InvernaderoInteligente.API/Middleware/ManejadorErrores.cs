@@ -1,3 +1,4 @@
+using InvernaderoInteligente.Application.Seguridad;
 using InvernaderoInteligente.Application.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -29,13 +30,17 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             LimiteRiegosException => (StatusCodes.Status429TooManyRequests, "Límite de riegos manuales"),
             ParoEmergenciaActivoException => (StatusCodes.Status409Conflict, "Paro de emergencia activo"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
+            // Kestrel: cuerpo de más de 1 MB (413) u otra petición mal formada; antes salía como 500
+            BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } =>
+                (StatusCodes.Status413PayloadTooLarge, "Solicitud demasiado grande"),
+            BadHttpRequestException mala => (mala.StatusCode, "Solicitud no válida"),
             _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
         };
 
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError(ex, "Error no controlado en {Metodo} {Ruta}", http.Request.Method, http.Request.Path);
         else
-            logger.LogInformation("{Titulo} en {Ruta}: {Detalle}", titulo, http.Request.Path, ex.Message);
+            logger.LogInformation("{Titulo} en {Ruta}: {Detalle}", titulo, http.Request.Path, Privacidad.Limpiar(ex.Message));
 
         http.Response.StatusCode = status;
         if (ex is EsperaReenvioException espera)

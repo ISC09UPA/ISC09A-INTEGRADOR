@@ -1,0 +1,105 @@
+# Seguridad · Invernadero Inteligente (RiegoSmart IA)
+
+Resumen de cómo está protegido el sistema y qué hacer al entregarlo. Nunca hay secretos en este repo:
+solo **nombres** de app settings.
+
+## 1. Roles y permisos
+
+Se aplican en la API con políticas (`API/Seguridad/Politicas.cs`) y `EjecutorComandos`; la app solo oculta
+o desactiva botones. Por defecto todo pide sesión con uno de los tres roles (`FallbackPolicy`).
+
+| Rol | Puede |
+|---|---|
+| `visitante` (lo crea el registro público) | Ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar plantas con foto; ver viveros; comando `estado`; marcar sus alertas como leídas; cambiar su contraseña. |
+| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara`, `paro_emergencia` (botón y voz) y registrar mediciones. |
+| `admin` | Todo + `umbral`, `modo_auto` (incluido reanudar después de un paro), `ventilador_umbral`, `lampara_umbral`, gestión de usuarios, bitácora de comandos y `/api/Salud`. |
+
+Reglas extra:
+- Cualquier comando nuevo es solo de admin hasta que se agregue a una lista.
+- Después de un paro de emergencia, un no-admin no puede regar, ventilar ni prender la lámpara hasta que un admin reanude.
+- Máximo `Comandos__MaxRiegosManualesPorHora` (6) riegos manuales por hora, botón y voz juntos.
+- Nadie puede cambiar su propio rol.
+- La sesión se revisa en cada petición (caché de 1 min): usuario borrado, desactivado, con otro rol o con otra contraseña → 401.
+
+## 2. Endpoints públicos (sin sesión) y por qué
+
+La prueba `EndpointsPublicosTests` falla si aparece uno nuevo que no esté en esta lista.
+
+| Endpoint | Por qué es público | Protección |
+|---|---|---|
+| `POST /api/Auth/login`, `registro`, `verificar`, `reenviar-codigo` | Entrar y crear cuenta | Límite por IP (`RateLimit__AuthPorMinuto`); códigos con hash, 5 intentos, 15 min |
+| `POST /api/Auth/olvide-contrasena`, `restablecer-contrasena` | Recuperar la contraseña | Igual que la verificación; responde lo mismo exista o no el correo |
+| `POST /api/Dispositivos/push-token/baja` | Apagar el push cuando la sesión ya venció | Solo apaga ese token; límite por IP |
+| `GET /api/{Comandos,speech,Alertas,Predicciones,Viveros}/estado` | Solo dicen si el servicio está configurado (true/false) | Sin datos |
+| `POST /api/Lecturas`, `POST /api/Riegos` | Los manda la Function de ingesta | `X-Api-Key` (`TelemetriaApi__ApiKey`) |
+| `POST /api/Fotos` | La Raspberry sube la foto de la cámara | `X-Api-Key` (`TelemetriaApi__ApiKey`); JPG/PNG de hasta 2 MB |
+| `GET /salud` | Health check de App Service | Solo ok / degradado / error |
+| `GET /api/Viveros/teselas/...` | Lo pide el mapa (WebView) | Token corto propio de 10 min, que no sirve en ningún otro endpoint |
+
+Además:
+- Límite por usuario en lo que gasta cuota de Azure (`RateLimit__AzurePorMinuto`, 20/min por endpoint) y en las teselas (`RateLimit__TeselasPorMinuto`).
+- HTTPS obligatorio ("HTTPS Only" en App Service, TLS 1.2), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` y CSP.
+- Swagger/OpenAPI solo en desarrollo.
+- Cuerpo máximo de 1 MB, salvo voz (15 MB), diagnóstico con foto del teléfono (4 MB) y foto de la Raspberry (2 MB).
+- Contraseñas de 8 a 128 caracteres, sin las 1000 más usadas.
+- Los logs no guardan tokens, códigos (salvo el modo de desarrollo sin ACS), contraseñas, llaves ni correos completos.
+
+## 3. Dónde vive cada secreto (solo nombres)
+
+**App Service `api-invernadero-kevin`**
+
+| Secreto | Para qué |
+|---|---|
+| Cadena de conexión `Invernadero` | Azure SQL |
+| `Auth__JwtKey` | Firma de sesiones; de ella se deriva la llave de las teselas |
+| `Auth__AdminPassword` | Admin inicial |
+| `TelemetriaApi__ApiKey` | La Function guarda lecturas y riegos |
+| `IoTHub__Key` | Comandos a la Raspberry |
+| `AzureMl__Key` (+ `AzureMl__ScoringUri`) | Predicción |
+| `CustomVision__PredictionKey` (+ endpoint y proyectos) | Identificar plantas |
+| `AzureSpeech__Key` (+ región) | Voz |
+| `AzureMaps__Key` | Viveros y teselas |
+| `AcsEmail__ConnectionString` (+ remitente) | Correos |
+
+`Seguridad__ApiKey` existe en App Service pero ningún código lo usa: se puede borrar.
+
+**Function App `func-invernadero-kevin`**
+- `TelemetriaApi__ApiKey`: la misma llave que en la API.
+- Service Bus y Storage entran por identidad administrada (`ServiceBusConnection__fullyQualifiedNamespace`, `AzureWebJobsStorage__accountName`), sin llaves.
+
+**Raspberry**
+- `.env` → `IOTHUB_DEVICE_CONNECTION_STRING`. Nunca se sube a git (`.gitignore`).
+
+**GitHub Actions (secrets del repo)**
+- `AZURE_WEBAPP_PUBLISH_PROFILE_INVERNADERO` y `AZURE_FUNCTIONAPP_PUBLISH_PROFILE_INVERNADERO`.
+
+**En el repo, a propósito**
+- `Frontend/mobile/google-services.json` (configuración de Firebase para push). Su API key es pública por diseño, pero conviene restringirla al paquete Android en Google Cloud.
+
+## 4. Llaves que hay que regenerar al entregar
+
+Regenerar cada una y pegar el valor nuevo en el mismo app setting (o en el `.env`):
+
+1. `Auth__JwtKey`: cierra todas las sesiones y los tokens de teselas.
+2. `Auth__AdminPassword`: cambiar también la contraseña del admin desde la app.
+3. `TelemetriaApi__ApiKey`: en la API **y** en la Function, a la vez.
+4. `IoTHub__Key`: política `service` del IoT Hub.
+5. La llave del dispositivo `rpi-invernadero-01`: actualizar el `.env` de la Raspberry.
+6. `AzureMl__Key`, o borrar el endpoint `invernadero-prediccion` si ya no se usa.
+7. `CustomVision__PredictionKey`.
+8. `AzureSpeech__Key`.
+9. `AzureMaps__Key`.
+10. `AcsEmail__ConnectionString`: llave del recurso ACS.
+11. Perfiles de publicación de App Service y Function App: descargar nuevos y actualizar los secrets de GitHub.
+12. Contraseña del servidor Azure SQL, si se usó autenticación SQL además de Entra.
+
+## 5. Revisiones automáticas
+
+- **CI:** `invernadero-secretos.yml` (gitleaks sobre los commits nuevos) y las pruebas de backend y app.
+- **Deploy:** los de la API y la Function corren `dotnet test` antes de publicar.
+- **A mano antes de entregar:**
+  - `dotnet list package --vulnerable --include-transitive`
+  - `npm audit --omit=dev`
+  - `pip-audit -r Embebidos/requirements.txt` y `pip-audit -r ML/requirements.txt`
+
+  Estado al cerrar el Bloque 10: NuGet y ML sin vulnerabilidades; Embebidos con versiones mínimas corregidas. En npm quedan moderadas de herramientas de prueba y build (jest, glob, minimatch), que solo se corrigen cambiando de versión mayor Expo o Jest.
