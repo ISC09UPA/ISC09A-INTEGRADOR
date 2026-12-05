@@ -4,7 +4,8 @@ import os
 import config
 
 # Ajustes que la app cambia en caliente y que deben sobrevivir a un reinicio: humedad mínima (riego adaptativo),
-# temperaturas del ventilador y lux de la lámpara. Se guardan junto al programa en ajustes.json (no se sube a git).
+# temperaturas del ventilador, lux de la lámpara, modo automático y paro de emergencia.
+# Se guardan junto al programa en ajustes.json (no se sube a git).
 # Los rangos son los mismos que valida la API (Application/DTOs/ComandoDtos.cs).
 RUTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ajustes.json")
 
@@ -124,6 +125,22 @@ def cambiar_lampara(encender, apagar):
     config.LUZ_LAMPARA_ON, config.LUZ_LAMPARA_OFF = encender, apagar
     _guardar({"lamparaEncenderLux": encender, "lamparaApagarLux": apagar})
     return encender, apagar
+
+
+# Modo guardado: (riego automático, paro de emergencia). Sin archivo o con valores raros: (True, False).
+# Si hay paro, el riego automático siempre queda apagado.
+def modo():
+    datos = _leer()
+    automatico, paro = datos.get("riegoAutomatico", True), datos.get("paroEmergencia", False)
+    if not isinstance(automatico, bool) or not isinstance(paro, bool):
+        print("!! Modo guardado inválido; se arranca en automático y sin paro")
+        return True, False
+    return automatico and not paro, paro
+
+
+# Guarda el modo para que sobreviva a un reinicio
+def guardar_modo(automatico, paro):
+    _guardar({"riegoAutomatico": bool(automatico), "paroEmergencia": bool(paro)})
 
 
 # Lo que se reporta en el comando "estado"

@@ -70,6 +70,31 @@ class AjustesTests(unittest.TestCase):
         ajustes.cargar()
         self.assertEqual((config.TEMP_VENT_ON, config.LUZ_LAMPARA_ON), antes)
 
+    def test_modo_por_defecto_automatico_y_sin_paro(self):
+        self.assertEqual(ajustes.modo(), (True, False))
+
+    def test_paro_y_modo_sobreviven_al_reinicio_sin_borrar_otros_ajustes(self):
+        ajustes.cambiar_umbral(40)
+        ajustes.guardar_modo(False, True)
+        self.assertEqual(ajustes.modo(), (False, True))
+        self.assertEqual(self.guardado()["humedadMinima"], 40.0)
+
+        ajustes.guardar_modo(True, False)  # un admin reanuda
+        self.assertEqual(ajustes.modo(), (True, False))
+
+        ajustes.guardar_modo(False, False)  # riego automático pausado, sin paro
+        self.assertEqual(ajustes.modo(), (False, False))
+
+    def test_con_paro_nunca_arranca_en_automatico(self):
+        with open(ajustes.RUTA, "w", encoding="utf-8") as f:
+            json.dump({"riegoAutomatico": True, "paroEmergencia": True}, f)
+        self.assertEqual(ajustes.modo(), (False, True))
+
+    def test_modo_guardado_invalido_se_ignora(self):
+        with open(ajustes.RUTA, "w", encoding="utf-8") as f:
+            json.dump({"riegoAutomatico": "no", "paroEmergencia": 1}, f)
+        self.assertEqual(ajustes.modo(), (True, False))
+
     def test_resumen_trae_todo_lo_que_muestra_la_app(self):
         self.assertEqual(set(ajustes.resumen()), {"humedadMinima", "humedadObjetivo", "ventiladorEncenderC",
                                                   "ventiladorApagarC", "lamparaEncenderLux", "lamparaApagarLux"})

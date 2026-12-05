@@ -56,7 +56,16 @@ def subir_foto(ruta, fecha_utc=None):
         return False
 
 
-# Sube en otro hilo para no frenar el control de riego
-def subir_en_segundo_plano(ruta, fecha_utc=None):
+# Sube en otro hilo para no frenar el control de riego. al_subir(ruta) se llama (en ese hilo)
+# si la API guardó la foto; sirve para marcarla como subida y poder borrarla después.
+def subir_en_segundo_plano(ruta, fecha_utc=None, al_subir=None):
     if configurado():
-        threading.Thread(target=subir_foto, args=(ruta, fecha_utc), daemon=True).start()
+        threading.Thread(target=_subir_y_avisar, args=(ruta, fecha_utc, al_subir), daemon=True).start()
+
+
+def _subir_y_avisar(ruta, fecha_utc, al_subir):
+    if subir_foto(ruta, fecha_utc) and al_subir:
+        try:
+            al_subir(ruta)
+        except Exception as e:
+            print(f"!! No se pudo marcar la foto {ruta} como subida: {e}")
