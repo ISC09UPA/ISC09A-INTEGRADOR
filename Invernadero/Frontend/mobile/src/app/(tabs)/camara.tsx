@@ -1,3 +1,4 @@
+import { BotonRegar } from '@/components/BotonRegar';
 import { Confirmar } from '@/components/Confirmar';
 import { FichaDiagnostico } from '@/components/diagnostico/FichaDiagnostico';
 import { FilaDiagnostico } from '@/components/diagnostico/FilaDiagnostico';
@@ -282,19 +283,11 @@ export default function Camara() {
                 )}
 
                 <View className="flex-row gap-2">
-                  <Boton
-                    texto="Regar ahora"
-                    onPress={() =>
-                      void regar
-                        .mutateAsync({
-                          plantaId: ZONA_RIEGO,
-                          volumenMl: 0, // lo mide el caudalímetro y llega después con el riego real
-                          operador: usuario?.nombre ?? 'Operador',
-                        })
-                        .then(() => hapticoExito())
-                        .catch(() => undefined)
-                    }
-                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo || regar.isPending}
+                  <BotonRegar
+                    regar={regar}
+                    plantaId={ZONA_RIEGO}
+                    operador={usuario?.nombre ?? 'Operador'}
+                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo}
                     className="flex-1"
                   />
 
