@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { MENSAJE_SIN_RED, useSinRed } from '../../../services/offline/conexion';
 import { proximoRelativo } from '../../../utils/formato';
 
 /** Predicción del modelo de Azure ML: próximo riego, agua en 24 h, crecimiento y umbral. */
@@ -16,6 +17,7 @@ export function PrediccionCard() {
   const consulta = usePrediccion();
   const dispositivo = useDispositivo();
   const aplicar = useAplicarUmbral();
+  const sinRed = useSinRed();
   // El umbral es un ajuste: solo admin (la API responde 403 a operador y visitante)
   const { puedeAjustar } = usePermisos();
   const [confirmar, setConfirmar] = useState(false);
@@ -91,12 +93,15 @@ export function PrediccionCard() {
                   variante="secundario"
                   onPress={() => setConfirmar(true)}
                   cargando={aplicar.isPending}
-                  deshabilitado={umbralActual != null && Math.round(umbralActual) === umbral}
+                  deshabilitado={sinRed || (umbralActual != null && Math.round(umbralActual) === umbral)}
                 />
               ) : (
                 <Text className="text-[11px] text-on-surface-variant">
                   Solo un administrador puede aplicar el umbral a la Raspberry.
                 </Text>
+              )}
+              {puedeAjustar && sinRed && (
+                <Text className="text-[11px] text-on-surface-variant">{MENSAJE_SIN_RED}.</Text>
               )}
               {mensaje && <Text className="text-[11px] text-primary">{mensaje}</Text>}
               {aplicar.error && (

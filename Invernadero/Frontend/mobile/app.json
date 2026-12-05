@@ -73,7 +73,8 @@
         {
           "defaultChannel": "alertas"
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

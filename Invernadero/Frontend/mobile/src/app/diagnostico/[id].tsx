@@ -8,6 +8,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { conSesion } from '../../../services/backendApi';
 
 /** Detalle de un diagnóstico del historial (GET /api/Diagnosticos/{id}) con su foto, si se guardó. */
 export default function DetalleDiagnostico() {
@@ -47,7 +48,7 @@ export default function DetalleDiagnostico() {
           <View style={{ gap: 12 }}>
             {consulta.data.fotoApi && (
               <Image
-                source={consulta.data.fotoApi}
+                source={conSesion(consulta.data.fotoApi)}
                 accessibilityLabel="Foto del diagnóstico"
                 contentFit="cover"
                 style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 16, backgroundColor: tema.surfaceContainer }}

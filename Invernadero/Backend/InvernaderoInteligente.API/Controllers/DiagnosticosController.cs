@@ -1,3 +1,4 @@
+using InvernaderoInteligente.API.Seguridad;
 using InvernaderoInteligente.API.Servicios;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
@@ -27,6 +28,7 @@ public class DiagnosticosController(IDiagnosticoService service) : ControllerBas
 
     /// <summary>Analiza una foto (campo "foto", JPG/PNG de hasta 4 MB) y guarda el diagnóstico.</summary>
     [HttpPost]
+    [Idempotente] // la cola sin conexión de la app: la misma foto no se analiza dos veces
     [EnableRateLimiting(LimiteAuth.PoliticaAzure)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [Consumes("multipart/form-data")]

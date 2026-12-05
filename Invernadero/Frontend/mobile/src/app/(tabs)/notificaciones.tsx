@@ -6,8 +6,9 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { AppState, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { enviarOEncolar, estaSinRed } from '../../../services/offline';
 import { useSesion } from '../../../store/useSesionStore';
-import type { TipoNotificacion } from '../../../types';
+import type { NotificacionApp, TipoNotificacion } from '../../../types';
 import { relativo } from '../../../utils/formato';
 import { hapticoExito, hapticoToque } from '../../../utils/haptico';
 import { useTema } from '@/hooks/useTema';
@@ -61,6 +62,24 @@ export default function Notificaciones() {
   const consultas = useQueryClient();
 
   const iniciales = (usuario?.nombre ?? 'US').slice(0, 2).toUpperCase();
+
+  /** Sin conexión se marca aquí mismo y se manda a la API al volver la red (cola). */
+  function marcarLeidas(id?: string) {
+    void enviarOEncolar(
+      id ? { tipo: 'alerta_leida', datos: { id } } : { tipo: 'alertas_leidas', datos: {} },
+      () => (id ? notificacionesService.marcarLeida(id) : notificacionesService.marcarTodasLeidas()),
+    )
+      .then((resultado) => {
+        if (resultado.estado !== 'en_cola') return;
+        consultas.setQueryData<NotificacionApp[]>(['notificaciones'], (actual) =>
+          actual?.map((n) => (!id || n.id === id ? { ...n, leida: true } : n)),
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!estaSinRed()) void consultas.invalidateQueries({ queryKey: ['notificaciones'] });
+      });
+  }
 
   const lista = useQuery({
     queryKey: ['notificaciones'],
@@ -226,9 +245,7 @@ export default function Notificaciones() {
           <Pressable
             onPress={() => {
               hapticoToque();
-              void notificacionesService
-                .marcarTodasLeidas()
-                .finally(() => consultas.invalidateQueries({ queryKey: ['notificaciones'] }));
+              marcarLeidas();
             }}
             className="min-h-[44px] flex-1 items-center justify-center rounded-xl bg-surface-container py-2.5"
             accessibilityRole="button"
@@ -267,9 +284,7 @@ export default function Notificaciones() {
                   onPress={() => {
                     hapticoToque();
                     if (n.leida) return;
-                    void notificacionesService
-                      .marcarLeida(n.id)
-                      .finally(() => consultas.invalidateQueries({ queryKey: ['notificaciones'] }));
+                    marcarLeidas(n.id);
                   }}
                   className={`flex-row items-start gap-2 rounded-xl bg-surface-container-lowest p-3 shadow-sm ${
                     n.leida ? '' : 'border-l-4 border-l-primary'

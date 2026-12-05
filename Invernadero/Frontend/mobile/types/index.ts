@@ -103,7 +103,7 @@ export interface EscaneoPlanta {
   /** Foto local recién tomada (al identificar). */
   imagenUrl?: string;
   /** Foto guardada en la API (GET /api/Diagnosticos/{id}/imagen, con la sesión): teléfono o cámara de la Raspberry. */
-  fotoApi?: { uri: string; headers: Record<string, string>; cacheKey: string };
+  fotoApi?: { uri: string; cacheKey: string };
   /** Quién tomó la foto: el teléfono o la cámara de la Raspberry. */
   origen?: 'app' | 'raspberry';
   /** Sin datos de la especie se omite (la pantalla oculta la sección). */

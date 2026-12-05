@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import type { EscaneoPlanta, EstadoSaludEscaneo } from '../types';
 import { archivoParaSubir } from './archivoLocal';
-import { BackendApiError, backendApiEnabled, encabezadoSesion, solicitarApi, urlBaseApi } from './backendApi';
+import { BackendApiError, backendApiEnabled, solicitarApi, urlBaseApi } from './backendApi';
 import { buscarFichaEspecie } from './catalogoEspecies';
 
 // Identificación de plantas con foto y su historial: todo sale de la API (Custom Vision + Azure SQL).
@@ -29,11 +29,13 @@ export interface DiagnosticoApi {
   tieneFoto?: boolean;
 }
 
-/** La foto de un diagnóstico se pide con la sesión (nunca hay URL pública); su Id no cambia, así que va en caché. */
+/**
+ * La foto de un diagnóstico se pide con la sesión (nunca hay URL pública); su Id no cambia, así que va en caché.
+ * El token no va aquí (estos datos se guardan en el teléfono): se agrega con conSesion al mostrarla.
+ */
 export function fuenteFotoDiagnostico(id: number): NonNullable<EscaneoPlanta['fotoApi']> {
   return {
     uri: `${urlBaseApi}/api/Diagnosticos/${id}/imagen`,
-    headers: encabezadoSesion(),
     cacheKey: `foto-diagnostico-${id}`,
   };
 }
@@ -84,12 +86,16 @@ async function formularioFoto(uri: string): Promise<FormData> {
   return datos;
 }
 
-/** Diagnóstico real con Custom Vision a través de la API (queda guardado en el historial de la API). */
-export async function identificarPlanta(uriImagenLocal: string): Promise<EscaneoPlanta> {
+/**
+ * Diagnóstico real con Custom Vision a través de la API (queda guardado en el historial de la API).
+ * llave: Idempotency-Key de la cola sin conexión (la misma foto no se analiza dos veces).
+ */
+export async function identificarPlanta(uriImagenLocal: string, llave?: string): Promise<EscaneoPlanta> {
   exigirApi();
   const d = await solicitarApi<DiagnosticoApi>('/api/Diagnosticos', {
     method: 'POST',
     body: await formularioFoto(uriImagenLocal),
+    headers: llave ? { 'Idempotency-Key': llave } : undefined,
   });
   return aEscaneo(d, uriImagenLocal);
 }

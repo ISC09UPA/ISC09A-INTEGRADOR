@@ -16,6 +16,7 @@ public class InvernaderoDbContext : DbContext
     public DbSet<DispositivoPush> DispositivosPush => Set<DispositivoPush>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<FotoCamara> FotosCamara => Set<FotoCamara>();
+    public DbSet<SolicitudIdempotente> SolicitudesIdempotentes => Set<SolicitudIdempotente>();
     public DbSet<BitacoraComando> BitacoraComandos => Set<BitacoraComando>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -78,6 +79,13 @@ public class InvernaderoDbContext : DbContext
             e.HasIndex(x => x.Token).IsUnique();
             e.HasIndex(x => x.UsuarioId);
             e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SolicitudIdempotente>(e =>
+        {
+            e.ToTable("SolicitudesIdempotentes");
+            e.HasKey(x => new { x.UsuarioId, x.Clave });
+            e.HasIndex(x => x.Fecha);
         });
 
         modelBuilder.Entity<FotoCamara>(e =>

@@ -134,6 +134,14 @@ class BaseLocal:
             self._conexion.execute("INSERT INTO fotos (fecha, ruta) VALUES (?, ?)",
                                    (fecha_actual(), str(ruta)))
 
+    # Fotos que no se han subido (de la más vieja a la más nueva), con al menos edad_min_s segundos
+    def fotos_pendientes(self, edad_min_s=0, limite=20):
+        filas = self._conexion.execute(
+            "SELECT id, fecha, ruta FROM fotos WHERE enviado = 0"
+            " AND julianday(fecha) <= julianday('now', ?) ORDER BY id LIMIT ?",
+            (f"-{int(edad_min_s)} seconds", limite))
+        return [dict(fila) for fila in filas]
+
     # Marca una foto como subida a la nube (ya se puede borrar de la Raspberry al limpiar)
     def marcar_foto_subida(self, ruta):
         with self._conexion:

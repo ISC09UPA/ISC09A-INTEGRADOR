@@ -58,6 +58,7 @@ LUZ_LAMPARA_OFF = 5000.0  # lux
 CARPETA_FOTOS = "fotos"
 FOTO_RESOLUCION = (1920, 1080)
 INTERVALO_FOTO_S = 3600
+REINTENTO_FOTOS_S = 300  # cada cuánto se reintentan, con internet, las fotos que no se subieron
 
 # Base de datos local
 RUTA_DB_LOCAL = os.getenv("RUTA_DB_LOCAL", "riego.db")

@@ -1,6 +1,8 @@
 import { telemetriaService } from '@/services';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backendApiEnabled } from '../../services/backendApi';
+import { enviarOEncolar } from '../../services/offline';
+import type { DatosMedicion } from '../../services/telemetriaService';
 import type { EstadoDispositivo } from '../../types';
 
 /**
@@ -88,11 +90,14 @@ export function useMediciones() {
   });
 }
 
+/** Sin conexión la medición se guarda en la cola y se manda sola al volver la red (estado "en_cola"). */
 export function useRegistrarMedicion() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: telemetriaService.registrarMedicion,
-    onSuccess: () => {
+    mutationFn: (datos: DatosMedicion) =>
+      enviarOEncolar({ tipo: 'medicion', datos }, (llave) => telemetriaService.registrarMedicion(datos, llave)),
+    onSuccess: (resultado) => {
+      if (resultado.estado !== 'enviado') return;
       qc.invalidateQueries({ queryKey: ['mediciones'] });
       qc.invalidateQueries({ queryKey: ['prediccion'] });
     },

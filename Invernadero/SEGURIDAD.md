@@ -47,6 +47,13 @@ Además:
   (`GET /api/Diagnosticos/{id}/imagen`, `GET /api/Fotos/{id}/imagen`): nunca hay URLs públicas ni SAS.
   Se borran a los `Fotos__DiasRetencion` (30) días; el diagnóstico se conserva sin foto.
 - Contraseñas de 8 a 128 caracteres, sin las 1000 más usadas.
+- Sin conexión ([SIN-CONEXION.md](SIN-CONEXION.md)): la app guarda en el teléfono (SQLite) solo consultas de
+  lectura de la lista permitida, nunca la lista de usuarios, la bitácora ni ningún token (las imágenes reciben
+  `Authorization` al mostrarse, no se guarda en los datos). Máximo 7 días. Se borran al cerrar sesión o con un 401.
+  Las órdenes a la Raspberry nunca se encolan.
+- `Idempotency-Key` en `POST /api/Mediciones` y `POST /api/Diagnosticos` (cola sin conexión): la misma llave del
+  mismo usuario devuelve la respuesta guardada sin repetir la operación. Llaves de 8 a 64 caracteres
+  `[A-Za-z0-9-]`, por usuario y por ruta (otra ruta → 422). Se borran a los 7 días (tabla `SolicitudesIdempotentes`).
 - Los logs no guardan tokens, códigos (salvo el modo de desarrollo sin ACS), contraseñas, llaves ni correos completos.
 
 ## 3. Dónde vive cada secreto (solo nombres)

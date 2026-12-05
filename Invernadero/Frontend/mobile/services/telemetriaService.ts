@@ -1,5 +1,6 @@
 import type { Riego, EstadoDispositivo } from '../types';
 import { BackendApiError, backendApiEnabled, descargarCsvApi, solicitarApi } from './backendApi';
+import { MENSAJE_SIN_RED, estaSinRed } from './offline/conexion';
 import {
   construirEstadoDispositivo,
   EstadoRaspberry,
@@ -44,6 +45,7 @@ interface RespuestaComando {
 /**
  * Manda un comando a la Raspberry: app -> API -> IoT Hub (método directo) -> Raspberry.
  * Si la Raspberry no está conectada, la API responde 503 y aquí se lanza el error con el mensaje.
+ * Sin red del teléfono no se manda ni se encola: la Raspberry sigue en automático.
  */
 async function comandoRaspberry(
   accion:
@@ -59,6 +61,7 @@ async function comandoRaspberry(
     | 'lampara_umbral',
   extra: Record<string, unknown> = {},
 ): Promise<RespuestaComando> {
+  if (estaSinRed()) throw new Error(MENSAJE_SIN_RED);
   const resultado = await solicitarApi<RespuestaComando>('/api/Comandos', {
     method: 'POST',
     body: JSON.stringify({ accion, ...extra }),
@@ -171,16 +174,20 @@ export async function listarMediciones(): Promise<Medicion[]> {
   return solicitarApi<Medicion[]>(`/api/Mediciones?invernaderoId=${INVERNADERO_ID}&limite=60`);
 }
 
-export async function registrarMedicion(datos: {
+export interface DatosMedicion {
   fecha: string;
   alturaCm: number;
   hojas: number;
   observaciones?: string;
-}): Promise<Medicion> {
+}
+
+/** llave: Idempotency-Key de la cola sin conexión (la API no la guarda dos veces). */
+export async function registrarMedicion(datos: DatosMedicion, llave?: string): Promise<Medicion> {
   exigirApi();
   return solicitarApi<Medicion>('/api/Mediciones', {
     method: 'POST',
     body: JSON.stringify({ invernaderoId: INVERNADERO_ID, ...datos }),
+    headers: llave ? { 'Idempotency-Key': llave } : undefined,
   });
 }
 
