@@ -16,7 +16,22 @@ import {
   type ConfiguracionApp,
 } from '../../services/configuracionService';
 
+import {
+  fijarPreferenciasAviso,
+  sincronizarPush,
+} from '../../services/notificacionesServices';
+import { useSesion } from '../../store/useSesionStore';
 import { fijarHaptico } from '../../utils/haptico';
+
+/** Aplica las preferencias que no son solo visuales (vibración y avisos). */
+function aplicarPreferencias(c: ConfiguracionApp): void {
+  fijarHaptico(c.vibracion);
+  fijarPreferenciasAviso({
+    notificaciones: c.notificaciones,
+    sonido: c.sonido,
+    avisosInternos: c.avisosInternos,
+  });
+}
 
 interface ConfiguracionContextType {
   config: ConfiguracionApp;
@@ -53,7 +68,7 @@ export function ConfiguracionProvider({
 
         configRef.current = preferencias;
         setConfig(preferencias);
-        fijarHaptico(preferencias.vibracion);
+        aplicarPreferencias(preferencias);
       } catch (error) {
         if (__DEV__) {
           console.error(
@@ -89,24 +104,23 @@ export function ConfiguracionProvider({
 
       setConfig(nuevaConfiguracion);
       configRef.current = nuevaConfiguracion;
-
-      if (propiedad === 'vibracion') {
-        fijarHaptico(nuevaConfiguracion.vibracion);
-      }
+      aplicarPreferencias(nuevaConfiguracion);
 
       try {
         await guardarConfiguracion(nuevaConfiguracion);
-        return true;
       } catch {
         setConfig(anterior);
         configRef.current = anterior;
-
-        if (propiedad === 'vibracion') {
-          fijarHaptico(anterior.vibracion);
-        }
-
+        aplicarPreferencias(anterior);
         return false;
       }
+
+      // Apagar "Notificaciones" da de baja el teléfono en el servidor (deja de recibir push
+      // aunque la app esté cerrada); encenderlo lo vuelve a registrar.
+      if (propiedad === 'notificaciones' && anterior.notificaciones !== nuevaConfiguracion.notificaciones) {
+        void sincronizarPush(nuevaConfiguracion.notificaciones, useSesion.getState().usuario?.email);
+      }
+      return true;
     },
     [],
   );

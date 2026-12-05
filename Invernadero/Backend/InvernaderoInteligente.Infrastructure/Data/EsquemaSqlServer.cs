@@ -184,6 +184,21 @@ public static class EsquemaSqlServer
         END;
         """;
 
+    private const string FotosCamara = """
+        IF OBJECT_ID(N'[FotosCamara]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [FotosCamara] (
+                [Id] int NOT NULL IDENTITY(1, 1),
+                [InvernaderoId] int NULL,
+                [FechaHora] datetime2 NOT NULL,
+                [ContentType] nvarchar(20) NOT NULL,
+                [Imagen] varbinary(max) NOT NULL,
+                CONSTRAINT [PK_FotosCamara] PRIMARY KEY ([Id])
+            );
+            EXEC(N'CREATE INDEX [IX_FotosCamara_InvernaderoId_FechaHora] ON [FotosCamara] ([InvernaderoId], [FechaHora])');
+        END;
+        """;
+
     public const string BitacoraComandos = """
         IF OBJECT_ID(N'[BitacoraComandos]', N'U') IS NULL
         BEGIN
@@ -267,6 +282,15 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudieron verificar las alertas por episodio y AlertasLeidas en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(FotosCamara, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar la tabla FotosCamara en Azure SQL");
         }
 
         try

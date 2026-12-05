@@ -35,6 +35,12 @@ TIEMPO_MAX_BOMBA_S = 10       # duración de cada pulso de la bomba
 ESPERA_ENTRE_PULSOS_S = 30    # pausa entre pulsos para que el agua llegue al sensor
 MAX_PULSOS_RIEGO = 6          # pulsos máximos por sesión de riego automático
 ESPERA_ENTRE_RIEGOS_S = 300   # descanso entre sesiones de riego
+
+# Riego manual por volumen desde la app ("Regar 180 mL"): la bomba se apaga cuando el
+# caudalímetro cuenta esos mL, o al llegar al tiempo máximo (por si el caudalímetro falla).
+RIEGO_MANUAL_ML_MIN = 20
+RIEGO_MANUAL_ML_MAX = 600
+TIEMPO_MAX_RIEGO_MANUAL_S = 60   # 600 mL a ~1.1 L/min tardan ~33 s
 INTERVALO_LECTURA_S = 60
 PULSOS_POR_LITRO = 5880  # YF-S401 (F = 98 × L/min)
 
@@ -58,5 +64,9 @@ RUTA_DB_LOCAL = os.getenv("RUTA_DB_LOCAL", "riego.db")
 # IOTHUB_DEVICE_CONNECTION_STRING (ver .env.example)
 DISPOSITIVO_ID = "rpi-invernadero-01"
 INVERNADERO_ID = int(os.getenv("INVERNADERO_ID", "1"))
+
+# Subida de fotos a la API (POST /api/Fotos). Vacío = las fotos solo se guardan en la Raspberry.
+TELEMETRIA_API_URL = os.getenv("TELEMETRIA_API_URL", "").strip()
+TELEMETRIA_API_KEY = os.getenv("TELEMETRIA_API_KEY", "").strip()
 ZONA_RIEGO = os.getenv("ZONA_RIEGO", "Zona A")
 INTERVALO_ENVIO_S = 30   # cada cuánto se mandan a la nube las lecturas pendientes

@@ -22,7 +22,7 @@ public class ComandosController(IComandosDispositivo comandos, EjecutorComandos 
     [HttpGet("estado")]
     public ActionResult<object> Estado() => Ok(new { configurado = comandos.Configurado });
 
-    /// <summary>Envía un comando: regar, detener_riego, ventilador, lampara, modo_auto, paro_emergencia, estado o umbral.</summary>
+    /// <summary>Envía un comando a la Raspberry: "estado" cualquier rol; los demás, operador o admin.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(ResultadoComandoDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

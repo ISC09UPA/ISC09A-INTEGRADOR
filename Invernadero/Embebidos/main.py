@@ -9,6 +9,7 @@ from actuadores.indicadores import Indicadores
 from actuadores.lampara import Lampara
 from actuadores.ventilador import Ventilador
 from almacenamiento.db_local import BaseLocal, fecha_actual
+from comunicacion import subida_fotos
 from comunicacion.iot_hub import EnlaceNube
 from sensores.caudal import Caudalimetro
 from sensores.humedad_suelo import SensorHumedad
@@ -19,6 +20,19 @@ from sensores.temperatura import SensorTemperatura
 # Cada cuánto se revisa el riego y cada cuánto se imprime en pantalla
 PERIODO_CONTROL_S = 0.5
 PERIODO_REPORTE_S = 1
+
+
+# Revisa el volumen que mandó la app para "regar". Devuelve (mL o None, mensaje de error o None).
+# None = sin volumen: riego manual de un pulso, como desde la terminal.
+def validar_volumen_riego(valor):
+    if valor is None:
+        return None, None
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None, "volumenMl debe ser un número"
+    if not config.RIEGO_MANUAL_ML_MIN <= valor <= config.RIEGO_MANUAL_ML_MAX:
+        return None, (f"volumenMl debe estar entre {config.RIEGO_MANUAL_ML_MIN} y "
+                      f"{config.RIEGO_MANUAL_ML_MAX} mL")
+    return float(valor), None
 
 
 # Decide cuándo encender y apagar la bomba.
@@ -44,6 +58,7 @@ class ControlRiego:
         self._humedad_inicio = None
         self._fin_ultimo_riego = None  # None = todavía no ha regado
         self._pulsos_inicio = 0
+        self._objetivo_ml = None       # riego manual por volumen: mL a entregar (None = un pulso normal)
         ajustes.cargar()               # umbral que mandó la app (riego adaptativo)
 
     # True mientras haya una sesión de riego (bomba encendida o en pausa entre pulsos)
@@ -51,10 +66,16 @@ class ControlRiego:
     def regando(self):
         return self._en_sesion
 
-    # Pide un riego manual (desde la terminal o la app)
-    def solicitar_riego_manual(self):
+    # Pide un riego manual (desde la terminal o la app). Con volumen_ml, la bomba se apaga
+    # al entregar esos mL (caudalímetro); sin él, es un pulso de TIEMPO_MAX_BOMBA_S.
+    def solicitar_riego_manual(self, volumen_ml=None):
         if not self._en_sesion:
             self.riego_manual = True
+            self._objetivo_ml = volumen_ml
+
+    # mL que han pasado por el caudalímetro desde que empezó la sesión
+    def agua_ml(self):
+        return self.caudalimetro.mililitros(self.caudalimetro.pulsos - self._pulsos_inicio)
 
     # Pide detener el riego en curso (desde la app)
     def solicitar_detener(self):
@@ -73,9 +94,13 @@ class ControlRiego:
             elif sin_agua:
                 self._terminar(ahora, humedad, "sin_agua")
             elif self.bomba.encendida:
-                if not self.riego_manual and llego:
+                por_volumen = self.riego_manual and self._objetivo_ml is not None
+                limite_s = config.TIEMPO_MAX_RIEGO_MANUAL_S if por_volumen else config.TIEMPO_MAX_BOMBA_S
+                if por_volumen and self.agua_ml() >= self._objetivo_ml:
+                    self._terminar(ahora, humedad, "volumen_entregado")
+                elif not self.riego_manual and llego:
                     self._terminar(ahora, humedad, "humedad_objetivo")
-                elif ahora - self._inicio_pulso >= config.TIEMPO_MAX_BOMBA_S:
+                elif ahora - self._inicio_pulso >= limite_s:
                     self._fin_de_pulso(ahora, humedad)
             # En pausa entre pulsos
             elif llego:
@@ -139,12 +164,13 @@ class ControlRiego:
         self.indicadores.regando.off()
         self._en_sesion = False
         self._fin_ultimo_riego = ahora
-        agua_ml = self.caudalimetro.mililitros(self.caudalimetro.pulsos - self._pulsos_inicio)
+        agua_ml = self.agua_ml()
         print(f">> Riego terminado ({motivo}). Pulsos: {self._pulsos}, bomba: {self._tiempo_bomba:.1f} s,"
               f" agua: {agua_ml:.1f} mL")
         self.db.guardar_riego(self._inicio_fecha, self._tiempo_bomba, agua_ml, self.riego_manual, motivo,
                               self._humedad_inicio, humedad)
         self.riego_manual = False
+        self._objetivo_ml = None
         self._detener = False
 
 
@@ -190,12 +216,16 @@ def main():
         if nombre == "regar":
             if paro[0]:
                 return 409, {"ok": False, "mensaje": MENSAJE_PARO}
+            volumen_ml, error = validar_volumen_riego(datos.get("volumenMl"))
+            if error:
+                return 400, {"ok": False, "mensaje": error}
             if control.regando:
                 return 409, {"ok": False, "mensaje": "Ya hay un riego en curso"}
             if estado.get("sinAgua"):
                 return 409, {"ok": False, "mensaje": "No hay agua en el depósito"}
-            control.solicitar_riego_manual()
-            return 200, {"ok": True, "mensaje": "Riego manual iniciado"}
+            control.solicitar_riego_manual(volumen_ml)
+            texto = f"Riego manual de {volumen_ml:.0f} mL iniciado" if volumen_ml else "Riego manual iniciado"
+            return 200, {"ok": True, "mensaje": texto}
         if nombre == "detener_riego":
             control.solicitar_detener()
             return 200, {"ok": True, "mensaje": "Riego detenido"}
@@ -339,6 +369,8 @@ def main():
                     ruta = camara.tomar_foto()
                     db.guardar_foto(ruta)
                     print(f">> Foto guardada: {ruta}")
+                    # La app ve la última foto (si hay TELEMETRIA_API_URL y _KEY en el .env)
+                    subida_fotos.subir_en_segundo_plano(ruta)
                 except Exception as e:
                     print(f"!! No se pudo tomar la foto: {e}")
 

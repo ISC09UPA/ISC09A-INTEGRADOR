@@ -500,7 +500,7 @@ export default function Opciones() {
         >
           <Interruptor
             titulo="Notificaciones"
-            descripcion="Activar o desactivar las preferencias de avisos."
+            descripcion="Recibir en este teléfono las alertas del invernadero."
             valor={config.notificaciones}
             onChange={(v) =>
               void actualizar('notificaciones', v)

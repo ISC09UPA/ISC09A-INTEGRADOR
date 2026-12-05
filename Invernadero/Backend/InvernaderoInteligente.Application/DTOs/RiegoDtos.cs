@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using InvernaderoInteligente.Application.Validacion;
 
 namespace InvernaderoInteligente.Application.DTOs;
 
@@ -11,23 +12,24 @@ public class CrearRiegoDto
     public string? Zona { get; set; }
 
     /// <summary>Si no se envía, se usa la hora del servidor.</summary>
+    [NoEnElFuturo]
     public DateTime? FechaHoraInicio { get; set; }
 
     [Required, Range(1, 86400)]
     public int? DuracionSegundos { get; set; }
 
     /// <summary>Agua aplicada en mililitros (opcional).</summary>
-    [Range(0, 100000)]
+    [Range(0d, 100000d)]
     public double? VolumenMl { get; set; }
 
     /// <summary>"automatico" o "manual". Por defecto "manual".</summary>
     [RegularExpression("^(automatico|manual|ia)$", ErrorMessage = "Origen debe ser 'automatico', 'manual' o 'ia'.")]
-    public string Origen { get; set; } = "manual";
+    public string? Origen { get; set; } = "manual";
 
-    [Range(0, 100)]
+    [Range(0d, 100d)]
     public double? HumedadDetectada { get; set; }
 
-    [Range(0, 100)]
+    [Range(0d, 100d)]
     public double? Umbral { get; set; }
 
     [Range(1, int.MaxValue)]
