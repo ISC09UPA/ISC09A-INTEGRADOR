@@ -15,6 +15,11 @@ public class ComandoDto : IValidatableObject
     public const double VentiladorMargenC = 1;
     public const double LamparaMargenLux = 50;
 
+    /// <summary>Riego manual: límites (Embebidos/config.py) y lo que mandan el botón "Regar 180 mL" y la voz.</summary>
+    public const int RiegoManualMlMin = 20;
+    public const int RiegoManualMlMax = 600;
+    public const int RiegoManualMlDefecto = 180;
+
     [Required]
     [RegularExpression("^(regar|detener_riego|ventilador|lampara|modo_auto|paro_emergencia|estado|umbral|ventilador_umbral|lampara_umbral)$",
         ErrorMessage = "Accion debe ser regar, detener_riego, ventilador, lampara, modo_auto, paro_emergencia, estado, umbral, ventilador_umbral o lampara_umbral.")]
@@ -41,7 +46,7 @@ public class ComandoDto : IValidatableObject
     /// cuenta esa cantidad (o al tiempo máximo). Sin valor, es un pulso de riego normal.
     /// Mismos límites que Embebidos/config.py (RIEGO_MANUAL_ML_MIN / _MAX).
     /// </summary>
-    [Range(20, 600, ErrorMessage = "El riego manual debe ser de 20 a 600 mL.")]
+    [Range(RiegoManualMlMin, RiegoManualMlMax, ErrorMessage = "El riego manual debe ser de 20 a 600 mL.")]
     public int? VolumenMl { get; set; }
 
     /// <summary>Solo para "ventilador_umbral": °C a la que enciende en automático.</summary>
