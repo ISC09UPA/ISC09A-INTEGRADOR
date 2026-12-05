@@ -96,7 +96,8 @@ export default function Voz() {
               />
             ) : (
               <Text style={{ fontSize: 13, textAlign: 'center', color: tema.onSurfaceVariant }}>
-                Di una orden: «riega la planta», «apaga el ventilador», «prende la luz», «estado»… Azure Speech la
+                Di una orden en español o inglés: «riega la planta», «apaga el ventilador», «prende la luz», «¿hay
+                agua?»… o «water the plant», «turn off the fan», «turn on the light», «status». Azure Speech la
                 transcribe al enviar.
               </Text>
             )}

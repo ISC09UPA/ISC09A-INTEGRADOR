@@ -12,6 +12,9 @@ public sealed class IoTHubFalso : IComandosDispositivo
     private int _llamadas;
     public int Llamadas => _llamadas;
     public List<string> Acciones { get; } = [];
+
+    /// <summary>Los comandos completos (para revisar VolumenMl, Encender...).</summary>
+    public List<ComandoDto> Recibidos { get; } = [];
     public bool Desconectada { get; set; }
 
     /// <summary>Si se asigna, "estado" espera a que la prueba la complete.</summary>
@@ -22,7 +25,11 @@ public sealed class IoTHubFalso : IComandosDispositivo
     public async Task<ResultadoComandoDto> EnviarAsync(ComandoDto comando, CancellationToken ct = default)
     {
         Interlocked.Increment(ref _llamadas);
-        lock (Acciones) Acciones.Add(comando.Accion);
+        lock (Acciones)
+        {
+            Acciones.Add(comando.Accion);
+            Recibidos.Add(comando);
+        }
         if (Bloqueo is { } bloqueo && comando.Accion == ComandosConCache.AccionEstado)
             await bloqueo.Task.WaitAsync(ct);
         if (Desconectada)
