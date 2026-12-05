@@ -354,7 +354,7 @@ def main():
 
     # Ciclo principal
     ultimo_reporte = ultimo_envio = time.monotonic()
-    ultima_foto = ultima_limpieza = None
+    ultima_foto = ultima_limpieza = ultimo_reintento_fotos = None
     registro_errores = {}  # último error, para no repetir el traceback en cada vuelta
     try:
         while True:
@@ -428,6 +428,12 @@ def main():
                         subida_fotos.subir_en_segundo_plano(ruta, al_subir=marcar_foto_subida)
                     except Exception as e:
                         print(f"!! No se pudo tomar la foto: {e}")
+
+                # Fotos que no se subieron por falta de internet: se reintentan al haber conexión
+                if nube.conectado and (ultimo_reintento_fotos is None
+                                       or ahora - ultimo_reintento_fotos >= config.REINTENTO_FOTOS_S):
+                    ultimo_reintento_fotos = ahora
+                    subida_fotos.reintentar_en_segundo_plano(BaseLocal)
 
                 # Limpieza diaria de lo que ya está en la nube (fotos de la tarjeta SD y filas viejas)
                 if config.LIMPIEZA_CADA_S and (ultima_limpieza is None

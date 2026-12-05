@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticoExito } from '../../utils/haptico';
+import { MENSAJE_EN_COLA } from '../../services/offline';
 import { MENSAJE_SIN_PERMISO } from '../../utils/permisos';
 
 const FECHA_REGEXP = /^\d{4}-\d{2}-\d{2}$/;
@@ -68,9 +69,9 @@ export default function Mediciones() {
     if (Object.keys(nuevos).length > 0) return;
 
     try {
-      await registrar.mutateAsync({ fecha, alturaCm, hojas: numHojas });
+      const resultado = await registrar.mutateAsync({ fecha, alturaCm, hojas: numHojas });
       hapticoExito();
-      setGuardada(`Medición del ${fecha} guardada.`);
+      setGuardada(resultado.estado === 'en_cola' ? MENSAJE_EN_COLA.medicion : `Medición del ${fecha} guardada.`);
       setAltura('');
       setHojas('');
     } catch {

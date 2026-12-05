@@ -23,6 +23,11 @@ export function encabezadoSesion(): Record<string, string> {
   return tokenSesion ? { Authorization: `Bearer ${tokenSesion}` } : {};
 }
 
+/** Imagen protegida de la API: el token se agrega al mostrarla, nunca se guarda en los datos (que van a SQLite). */
+export function conSesion<T extends { uri: string }>(fuente: T): T & { headers: Record<string, string> } {
+  return { ...fuente, headers: encabezadoSesion() };
+}
+
 /** Se ejecuta cuando la API responde 401 con un token (sesión vencida o cuenta desactivada). */
 export function siNoAutorizado(fn: () => void): void {
   alNoAutorizado = fn;

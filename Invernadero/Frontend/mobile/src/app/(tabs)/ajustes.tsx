@@ -15,6 +15,7 @@ import {
   validarVentilador,
 } from '../../../utils/ajustesRiego';
 import { hapticoError, hapticoExito } from '../../../utils/haptico';
+import { MENSAJE_SIN_RED, useSinRed } from '../../../services/offline/conexion';
 import { MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 import { SIN_DATO } from '../../../utils/valoresSensor';
 
@@ -32,7 +33,9 @@ export default function Ajustes() {
   const dispositivo = useDispositivo();
   const { puedeAjustar } = usePermisos();
   const d = dispositivo.data;
-  const conectada = d?.respondeComandos === true;
+  // Sin red del teléfono los ajustes guardados se ven, pero no se cambian (las órdenes no se encolan)
+  const sinRed = useSinRed();
+  const conectada = !sinRed && d?.respondeComandos === true;
   const editable = puedeAjustar && conectada;
 
   return (
@@ -53,7 +56,8 @@ export default function Ajustes() {
       {!puedeAjustar && (
         <Aviso texto={`Solo un administrador puede cambiar estos ajustes. ${MENSAJE_SIN_PERMISO}.`} />
       )}
-      {dispositivo.isSuccess && !conectada && (
+      {sinRed && <Aviso texto={`${MENSAJE_SIN_RED}.`} />}
+      {!sinRed && dispositivo.isSuccess && !conectada && (
         <Aviso texto="La Raspberry no contestó: no se pueden leer ni cambiar los ajustes hasta que se conecte." />
       )}
       {dispositivo.isError && <Aviso texto={dispositivo.error.message} />}

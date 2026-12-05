@@ -27,6 +27,7 @@ jest.mock('../services/backendApi', () => {
     backendApiEnabled: true,
     urlBaseApi: 'https://api.prueba',
     encabezadoSesion: () => ({ Authorization: 'Bearer token-de-prueba' }),
+    conSesion: (f: object) => ({ ...f, headers: { Authorization: 'Bearer token-de-prueba' } }),
     siNoAutorizado: jest.fn(),
     solicitarApi: (ruta: string) => mockSolicitarApi(ruta),
     BackendApiError,
@@ -106,7 +107,6 @@ describe('foto del diagnóstico (Bloque 9)', () => {
   it('con foto: se pide a /api/Diagnosticos/{id}/imagen con la sesión, nunca con una URL pública', () => {
     expect(aEscaneo({ ...DIAG, tieneFoto: true }).fotoApi).toEqual({
       uri: 'https://api.prueba/api/Diagnosticos/42/imagen',
-      headers: { Authorization: 'Bearer token-de-prueba' },
       cacheKey: `foto-diagnostico-${DIAG.id}`,
     });
     expect(aEscaneo(DIAG).fotoApi).toBeUndefined();

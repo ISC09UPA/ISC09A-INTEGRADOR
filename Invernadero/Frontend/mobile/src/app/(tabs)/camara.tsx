@@ -28,6 +28,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { MENSAJE_EN_COLA, MENSAJE_SIN_RED, enviarOEncolar, useSinRed } from '../../../services/offline';
 import { useSesion } from '../../../store/useSesionStore';
 import type { EscaneoPlanta } from '../../../types';
 import { urlImagenSegura } from '../../../utils/formato';
@@ -49,7 +50,9 @@ export default function Camara() {
   const qc = useQueryClient();
   const { usuario } = useSesion();
 
-  const online = dispositivo.data?.online ?? false;
+  // Sin red del teléfono el estado guardado puede decir "en línea": las órdenes no se mandan (ni se encolan)
+  const sinRed = useSinRed();
+  const online = !sinRed && (dispositivo.data?.online ?? false);
   // Operador y admin controlan; el visitante solo ve el estado
   const { puedeControlar, puedeAjustar } = usePermisos();
 
@@ -183,7 +186,16 @@ export default function Camara() {
     setEscaneoEnCurso(true);
 
     try {
-      const respuesta = await escaneosService.identificarPlanta(uri);
+      // Sin conexión la foto se guarda y se identifica sola al volver la red (aparece en el historial)
+      const envio = await enviarOEncolar({ tipo: 'identificar_foto', datos: { archivo: uri } }, (llave) =>
+        escaneosService.identificarPlanta(uri, llave),
+      );
+      if (envio.estado === 'en_cola') {
+        hapticoExito();
+        Alert.alert('Foto guardada', MENSAJE_EN_COLA.identificar_foto);
+        return;
+      }
+      const respuesta = envio.respuesta;
 
       setResultado(respuesta);
 
@@ -393,11 +405,15 @@ export default function Camara() {
                   </Text>
                 )}
 
-                {!online && (
-                  <Text className="text-[11px] text-on-surface-variant">
-                    RPi Offline: los controles manuales están deshabilitados
-                    hasta la reconexión.
-                  </Text>
+                {sinRed ? (
+                  <Text className="text-[11px] text-on-surface-variant">{MENSAJE_SIN_RED}.</Text>
+                ) : (
+                  !online && (
+                    <Text className="text-[11px] text-on-surface-variant">
+                      RPi Offline: los controles manuales están deshabilitados
+                      hasta la reconexión.
+                    </Text>
+                  )
                 )}
 
                 {!puedeControlar && (

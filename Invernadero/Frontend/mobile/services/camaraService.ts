@@ -1,4 +1,4 @@
-import { BackendApiError, backendApiEnabled, encabezadoSesion, solicitarApi, urlBaseApi } from './backendApi';
+import { BackendApiError, backendApiEnabled, solicitarApi, urlBaseApi } from './backendApi';
 
 const INVERNADERO_ID = Number.parseInt(process.env.EXPO_PUBLIC_INVERNADERO_ID ?? '1', 10);
 
@@ -10,11 +10,11 @@ interface FotoApi {
   bytes: number;
 }
 
-/** Lo que necesita expo-image para mostrar la foto (la imagen se pide con la sesión). */
+/** Lo que necesita expo-image para mostrar la foto (sin token: se agrega con conSesion al mostrarla). */
 export interface FotoCamara {
   id: number;
   fechaHora: string;
-  fuente: { uri: string; headers: Record<string, string>; cacheKey: string };
+  fuente: { uri: string; cacheKey: string };
 }
 
 /**
@@ -37,7 +37,6 @@ export async function ultimaFoto(): Promise<FotoCamara | null> {
     fechaHora: foto.fechaHora,
     fuente: {
       uri: `${urlBaseApi}/api/Fotos/${foto.id}/imagen`,
-      headers: encabezadoSesion(),
       cacheKey: `foto-camara-${foto.id}`,
     },
   };

@@ -3,7 +3,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Text, View } from 'react-native';
-import { backendApiEnabled } from '../../services/backendApi';
+import { backendApiEnabled, conSesion } from '../../services/backendApi';
 import { ultimaFoto } from '../../services/camaraService';
 import { relativo } from '../../utils/formato';
 
@@ -41,7 +41,7 @@ function FotoReal({ online }: { online: boolean }) {
   return (
     <View className="relative h-64 w-full overflow-hidden rounded-2xl">
       <Image
-        source={foto.data.fuente}
+        source={conSesion(foto.data.fuente)}
         style={{ width: '100%', height: '100%' }}
         contentFit="cover"
         accessibilityLabel="Última foto de la cámara del invernadero"

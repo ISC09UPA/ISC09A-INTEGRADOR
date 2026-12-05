@@ -1,5 +1,6 @@
 import { archivoParaSubir } from '../../services/archivoLocal';
 import { BackendApiError, solicitarApi } from '../../services/backendApi';
+import { MENSAJE_SIN_RED, estaSinRed } from '../../services/offline/conexion';
 
 export interface GrabacionParaEnviar {
   /** URI local del archivo de audio (AAC en Android, WAV en iOS). */
@@ -36,6 +37,8 @@ export const envioBackend: ServicioEnvio = {
     if (!grabacion.uri) {
       throw new Error('No se encontró el archivo de audio de la grabación.');
     }
+    // La voz manda órdenes a la Raspberry: sin red no se encola
+    if (estaSinRed()) throw new Error(MENSAJE_SIN_RED);
 
     // .aac en Android (audio/aac) y .wav en iOS (audio/wav): name y type salen del File
     const audio = archivoParaSubir(grabacion.uri, 'El archivo de audio ya no está disponible. Vuelve a grabar.');

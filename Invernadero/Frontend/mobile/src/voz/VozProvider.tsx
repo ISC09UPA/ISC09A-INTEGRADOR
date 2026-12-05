@@ -20,6 +20,7 @@ import {
 } from 'expo-audio';
 
 import { usePermisos } from '@/hooks/usePermisos';
+import { MENSAJE_SIN_RED, estaSinRed } from '../../services/offline/conexion';
 import { MENSAJE_SIN_PERMISO } from '../../utils/permisos';
 import { servicioReconocimiento, type SesionReconocimiento } from './reconocimiento';
 import { servicioEnvio, type ResultadoVoz } from './envio';
@@ -194,6 +195,11 @@ export function VozProvider({ children }: { children: ReactNode }) {
       avisar(`${MENSAJE_SIN_PERMISO} para usar los comandos por voz.`);
       return false;
     }
+    // Las órdenes por voz no se encolan: sin red ni se graba
+    if (estaSinRed()) {
+      avisar(MENSAJE_SIN_RED);
+      return false;
+    }
     if (actual === 'review') {
       avisar('Confirma o elimina la grabación actual antes de grabar otra.');
       return false;
@@ -315,6 +321,10 @@ export function VozProvider({ children }: { children: ReactNode }) {
     if (estadoRef.current !== 'review' || !conservada || enviandoRef.current) return;
     if (!puedeControlarRef.current) {
       avisar(`${MENSAJE_SIN_PERMISO} para usar los comandos por voz.`);
+      return;
+    }
+    if (estaSinRed()) {
+      avisar(MENSAJE_SIN_RED);
       return;
     }
 

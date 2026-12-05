@@ -13,12 +13,14 @@ import { useColorScheme, vars } from 'nativewind';
 import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 
+import { ConBannerSinConexion } from '@/components/BannerSinConexion';
 import { ConfiguracionProvider } from '@/context/ConfiguracionContext';
 import { colores } from '@/theme/tokens';
 import { useSesion } from '../../store/useSesionStore';
 
 import { CLAVE_TEMA, obtenerConfiguracion } from '../../services/configuracionService';
 import * as notificacionesService from '../../services/notificacionesServices';
+import { configurarOffline } from '../../services/offline';
 
 // Mantener visible el Splash Screen hasta que sesión y tema estén listos.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -29,8 +31,14 @@ const queryClient = new QueryClient({
       staleTime: 30_000,
       retry: 1,
     },
+    // Sin red una mutación falla al momento: nada se queda "en pausa" para mandarse solo después
+    // (las órdenes a la Raspberry no se encolan; lo que sí se encola pasa por services/offline/cola)
+    mutations: { networkMode: 'always' },
   },
 });
+
+// Sin conexión: consultas guardadas en SQLite (7 días), banner y cola de envíos pendientes
+configurarOffline(queryClient);
 
 // Convierte HEX (#FFFFFF) a RGB (255 255 255).
 function hexToRgb(hex: string): string {
@@ -142,6 +150,8 @@ export default function LayoutRaiz() {
             style={colorScheme === 'dark' ? 'light' : 'dark'}
           />
 
+          <ConBannerSinConexion activo={!!usuario}>
+
           <Stack screenOptions={{ headerShown: false }}>
             {/* Rutas privadas */}
             <Stack.Protected guard={!!usuario}>
@@ -162,6 +172,7 @@ export default function LayoutRaiz() {
               <Stack.Screen name="(auth)" />
             </Stack.Protected>
           </Stack>
+          </ConBannerSinConexion>
         </View>
       </ConfiguracionProvider>
     </QueryClientProvider>

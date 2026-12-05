@@ -219,6 +219,24 @@ public static class EsquemaSqlServer
             EXEC(N'ALTER TABLE [Diagnosticos] ADD [FotoBlob] nvarchar(200) NULL');
         """;
 
+    /// <summary>Llaves de la cola sin conexión de la app (Idempotency-Key): cada envío se hace una sola vez.</summary>
+    private const string SolicitudesIdempotentes = """
+        IF OBJECT_ID(N'[SolicitudesIdempotentes]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE [SolicitudesIdempotentes] (
+                [UsuarioId] int NOT NULL,
+                [Clave] nvarchar(64) NOT NULL,
+                [Ruta] nvarchar(120) NOT NULL,
+                [Status] int NOT NULL,
+                [ContentType] nvarchar(100) NULL,
+                [Cuerpo] nvarchar(max) NULL,
+                [Fecha] datetime2 NOT NULL,
+                CONSTRAINT [PK_SolicitudesIdempotentes] PRIMARY KEY ([UsuarioId], [Clave])
+            );
+            EXEC(N'CREATE INDEX [IX_SolicitudesIdempotentes_Fecha] ON [SolicitudesIdempotentes] ([Fecha])');
+        END;
+        """;
+
     public const string BitacoraComandos = """
         IF OBJECT_ID(N'[BitacoraComandos]', N'U') IS NULL
         BEGIN
@@ -330,6 +348,15 @@ public static class EsquemaSqlServer
         catch (Exception ex)
         {
             logger.LogError(ex, "No se pudo verificar la tabla BitacoraComandos en Azure SQL");
+        }
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(SolicitudesIdempotentes, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar la tabla SolicitudesIdempotentes en Azure SQL");
         }
     }
 }

@@ -9,6 +9,7 @@ import { BotonMicrofono } from '@/components/voz/BotonMicrofono';
 import { useDispositivo } from '@/hooks/useTelemetria';
 import { useTema } from '@/hooks/useTema';
 import { VozProvider } from '@/voz/VozProvider';
+import { useSinRed } from '../../../services/offline/conexion';
 
 type NombreIcono = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -30,7 +31,8 @@ function HeaderPersonalizado() {
   const dispositivo = useDispositivo();
   const tema = useTema();
 
-  const online = dispositivo.data?.online ?? false;
+  const sinRed = useSinRed();
+  const online = !sinRed && (dispositivo.data?.online ?? false);
   const pantalla = pathname.split('/').filter(Boolean).pop() ?? 'inicio';
   const tituloPantalla = TITULOS[pantalla] ?? 'RiegoSmart IA';
 
