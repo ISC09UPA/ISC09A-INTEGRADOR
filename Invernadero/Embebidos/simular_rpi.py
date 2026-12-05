@@ -6,6 +6,8 @@ Uso (desde Invernadero/Embebidos, con el mismo .env que la Raspberry):
     pip install azure-iot-device python-dotenv
     python3 simular_rpi.py            # manda lecturas cada 30 s y responde comandos
     python3 simular_rpi.py --una-vez  # manda 1 lectura + 1 riego y termina
+    python3 simular_rpi.py --foto planta.jpg  # sube la foto a POST /api/Fotos como la Raspberry
+                                              # (necesita TELEMETRIA_API_URL y TELEMETRIA_API_KEY, no IoT Hub)
 
 Después revisar: GET https://api-invernadero-kevin.azurewebsites.net/api/Lecturas?limite=10
 IMPORTANTE: no correrlo al mismo tiempo que la Raspberry real (usan el mismo dispositivo).
@@ -72,7 +74,14 @@ def mensaje_riego(origen="manual", segundos=8):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--una-vez", action="store_true")
+    parser.add_argument("--foto", metavar="RUTA", help="sube la foto a POST /api/Fotos (como la Raspberry) y termina")
     args = parser.parse_args()
+
+    if args.foto:
+        from comunicacion import subida_fotos  # el mismo código que usa la Raspberry
+        if not subida_fotos.configurado():
+            raise SystemExit("Faltan TELEMETRIA_API_URL y TELEMETRIA_API_KEY en el archivo .env")
+        raise SystemExit(0 if subida_fotos.subir_foto(args.foto, ahora_utc()) else 1)
 
     cadena = os.getenv("IOTHUB_DEVICE_CONNECTION_STRING", "").strip()
     if not cadena or "<llave>" in cadena:

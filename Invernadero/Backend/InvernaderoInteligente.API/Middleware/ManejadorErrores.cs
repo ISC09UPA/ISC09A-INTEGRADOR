@@ -26,6 +26,7 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             CorreoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Correo no disponible"),
             ServicioIaNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Servicio de IA no disponible"),
             DispositivoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Raspberry no disponible"),
+            AlmacenFotosNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Almacenamiento de fotos no disponible"),
             ComandoSinPermisoException => (StatusCodes.Status403Forbidden, "Sin permiso"),
             LimiteRiegosException => (StatusCodes.Status429TooManyRequests, "Límite de riegos manuales"),
             ParoEmergenciaActivoException => (StatusCodes.Status409Conflict, "Paro de emergencia activo"),

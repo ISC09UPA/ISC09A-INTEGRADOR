@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -7,7 +8,11 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { push: (...a: unknown[]) => mockPush(...a), back: jest.fn() },
+  useLocalSearchParams: () => ({ id: '42' }),
+}));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 const mockSolicitarApi = jest.fn<(ruta: string) => Promise<unknown>>();
 jest.mock('../services/backendApi', () => {
@@ -18,7 +23,14 @@ jest.mock('../services/backendApi', () => {
       this.status = codigo;
     }
   }
-  return { backendApiEnabled: true, solicitarApi: (ruta: string) => mockSolicitarApi(ruta), BackendApiError };
+  return {
+    backendApiEnabled: true,
+    urlBaseApi: 'https://api.prueba',
+    encabezadoSesion: () => ({ Authorization: 'Bearer token-de-prueba' }),
+    siNoAutorizado: jest.fn(),
+    solicitarApi: (ruta: string) => mockSolicitarApi(ruta),
+    BackendApiError,
+  };
 });
 
 // eslint-disable-next-line import/first
@@ -27,6 +39,8 @@ import { FichaDiagnostico } from '@/components/diagnostico/FichaDiagnostico';
 import { FilaDiagnostico } from '@/components/diagnostico/FilaDiagnostico';
 // eslint-disable-next-line import/first
 import { BackendApiError } from '../services/backendApi';
+// eslint-disable-next-line import/first
+import DetalleDiagnostico from '../src/app/diagnostico/[id]';
 // eslint-disable-next-line import/first
 import { aEscaneo, idDiagnostico, obtenerDiagnostico, type DiagnosticoApi } from '../services/escaneosService';
 
@@ -85,5 +99,38 @@ describe('fila del historial', () => {
     await render(<FilaDiagnostico escaneo={aEscaneo(DIAG)} />);
     await fireEvent.press(screen.getByLabelText('Ver diagnóstico de Lavanda'));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/diagnostico/[id]', params: { id: '42' } });
+  });
+});
+
+describe('foto del diagnóstico (Bloque 9)', () => {
+  it('con foto: se pide a /api/Diagnosticos/{id}/imagen con la sesión, nunca con una URL pública', () => {
+    expect(aEscaneo({ ...DIAG, tieneFoto: true }).fotoApi).toEqual({
+      uri: 'https://api.prueba/api/Diagnosticos/42/imagen',
+      headers: { Authorization: 'Bearer token-de-prueba' },
+      cacheKey: 'foto-diagnostico-42',
+    });
+    expect(aEscaneo(DIAG).fotoApi).toBeUndefined();
+  });
+
+  function pantalla() {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    return (
+      <QueryClientProvider client={cliente}>
+        <DetalleDiagnostico />
+      </QueryClientProvider>
+    );
+  }
+
+  it('el detalle muestra la foto guardada', async () => {
+    mockSolicitarApi.mockResolvedValueOnce({ ...DIAG, tieneFoto: true });
+    await render(pantalla());
+    expect(await screen.findByLabelText('Foto del diagnóstico')).toBeTruthy();
+  });
+
+  it('sin foto guardada no muestra el espacio de la foto', async () => {
+    mockSolicitarApi.mockResolvedValueOnce(DIAG);
+    await render(pantalla());
+    expect(await screen.findByText('Lavanda')).toBeTruthy();
+    expect(screen.queryByLabelText('Foto del diagnóstico')).toBeNull();
   });
 });

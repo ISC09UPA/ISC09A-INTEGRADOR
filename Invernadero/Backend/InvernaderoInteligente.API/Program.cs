@@ -104,6 +104,20 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMaps").Get<
     ?? new AzureMapsOpciones());
 builder.Services.AddHttpClient<IViverosService, AzureMapsViveros>(c => c.Timeout = TimeSpan.FromSeconds(20));
 
+// Fotos (cámara de la Raspberry y teléfono): Azure Blob Storage, contenedor privado, con la identidad administrada
+// de la API (sin llaves). App settings Fotos__BlobUrl, Fotos__Contenedor (fotos) y Fotos__DiasRetencion (30).
+// En desarrollo sin Fotos__BlobUrl se guardan en una carpeta local (Fotos__CarpetaLocal).
+var fotos = builder.Configuration.GetSection("Fotos").Get<FotosOpciones>() ?? new FotosOpciones();
+builder.Services.AddSingleton(fotos);
+if (fotos.BlobConfigurado)
+    builder.Services.AddSingleton<IAlmacenFotos, BlobAlmacenFotos>();
+else if (builder.Environment.IsDevelopment())
+    builder.Services.AddSingleton<IAlmacenFotos>(new CarpetaAlmacenFotos(
+        fotos.CarpetaLocal ?? Path.Combine(builder.Environment.ContentRootPath, "fotos-locales")));
+else
+    builder.Services.AddSingleton<IAlmacenFotos, SinAlmacenFotos>();
+builder.Services.AddHostedService<LimpiezaFotosWorker>();
+
 // Una lectura de más de Lecturas__MinutosVigencia (5) no se muestra como actual ni se usa en el diagnóstico
 builder.Services.AddSingleton(builder.Configuration.GetSection("Lecturas").Get<LecturasOpciones>() ?? new LecturasOpciones());
 builder.Services.AddInfrastructure(

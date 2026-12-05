@@ -25,3 +25,6 @@ public sealed class LimiteRiegosException(string message, int segundos) : Comand
 
 /// <summary>Hay un paro de emergencia y el usuario no es admin. La API la convierte en 409.</summary>
 public sealed class ParoEmergenciaActivoException(string message) : ComandoRechazadoException(message, "paro_emergencia");
+
+/// <summary>No se pudo guardar o leer la foto en Blob Storage (o no está configurado). La API la convierte en 503.</summary>
+public class AlmacenFotosNoDisponibleException(string message, Exception? interna = null) : Exception(message, interna);

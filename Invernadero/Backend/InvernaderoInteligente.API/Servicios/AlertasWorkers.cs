@@ -137,3 +137,31 @@ public sealed class LimpiezaCuentasSinVerificarWorker(
         } while (await reloj.WaitForNextTickAsync(ct));
     }
 }
+
+/// <summary>Borra las fotos de más de Fotos__DiasRetencion días (Blob y base): al arrancar y una vez al día.</summary>
+public sealed class LimpiezaFotosWorker(
+    IServiceScopeFactory scopes,
+    ILogger<LimpiezaFotosWorker> logger) : BackgroundService
+{
+    private static readonly TimeSpan Intervalo = TimeSpan.FromDays(1);
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var reloj = new PeriodicTimer(Intervalo);
+        do
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var r = await scope.ServiceProvider.GetRequiredService<LimpiezaFotosService>().LimpiarAsync(ct);
+                if (r.Archivos + r.FotosCamara + r.DiagnosticosSinFoto > 0)
+                    logger.LogInformation("Limpieza de fotos: {Archivos} archivos, {Fotos} fotos de la cámara y " +
+                                          "{Diagnosticos} diagnósticos sin foto", r.Archivos, r.FotosCamara, r.DiagnosticosSinFoto);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "No se pudieron borrar las fotos viejas");
+            }
+        } while (await reloj.WaitForNextTickAsync(ct));
+    }
+}
