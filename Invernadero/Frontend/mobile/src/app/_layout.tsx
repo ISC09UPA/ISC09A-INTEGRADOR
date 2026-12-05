@@ -17,7 +17,7 @@ import { ConfiguracionProvider } from '@/context/ConfiguracionContext';
 import { colores } from '@/theme/tokens';
 import { useSesion } from '../../store/useSesionStore';
 
-import { CLAVE_TEMA } from '../../services/configuracionService';
+import { CLAVE_TEMA, obtenerConfiguracion } from '../../services/configuracionService';
 import * as notificacionesService from '../../services/notificacionesServices';
 
 // Mantener visible el Splash Screen hasta que sesión y tema estén listos.
@@ -57,13 +57,14 @@ export default function LayoutRaiz() {
     void inicializar();
   }, [inicializar]);
 
-  // Con sesión iniciada: registra el teléfono para recibir las alertas por push.
+  // Con sesión iniciada: registra el teléfono para recibir las alertas por push,
+  // o lo da de baja si el usuario apagó "Notificaciones" en Opciones.
   const correoUsuario = usuario?.email;
   useEffect(() => {
     if (!correoUsuario) return;
-    void notificacionesService.registrarPush(correoUsuario).then((motivo) => {
-      if (motivo) console.info('Push sin registrar:', motivo);
-    });
+    void obtenerConfiguracion().then(({ notificaciones }) =>
+      notificacionesService.sincronizarPush(notificaciones, correoUsuario),
+    );
   }, [correoUsuario]);
 
   // Si llega un push con la app abierta, se actualiza la lista de alertas.

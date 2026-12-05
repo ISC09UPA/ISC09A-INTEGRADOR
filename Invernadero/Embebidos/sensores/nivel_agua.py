@@ -7,6 +7,13 @@ from sensores import adc
 REINTENTO_S = 10
 
 
+# False si hay sensor analógico y NIVEL_V_VACIO/NIVEL_V_LLENO siguen con los valores de ejemplo
+def nivel_calibrado():
+    if config.ADS1115_CANAL_NIVEL is None:
+        return True  # sin sensor analógico no hay nada que calibrar
+    return (config.NIVEL_V_VACIO, config.NIVEL_V_LLENO) != config.NIVEL_V_EJEMPLO
+
+
 # Nivel de agua del depósito
 class SensorNivel:
     # Flotador (si PIN_NIVEL_AGUA no es None) y sensor analógico (si ADS1115_CANAL_NIVEL no es None)

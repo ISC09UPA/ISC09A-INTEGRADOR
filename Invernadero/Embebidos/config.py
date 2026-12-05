@@ -26,6 +26,8 @@ HUMEDAD_V_SECO = 2.8     # sensor capacitivo al aire
 HUMEDAD_V_MOJADO = 1.2   # sensor metido en agua
 NIVEL_V_VACIO = 0.0      # calibrar: voltaje del sensor de nivel con el depósito vacío
 NIVEL_V_LLENO = 3.3      # calibrar: voltaje con el depósito lleno
+# Valores de ejemplo de arriba: si siguen así, se avisa al arrancar y "estado" manda nivelCalibrado: false
+NIVEL_V_EJEMPLO = (0.0, 3.3)
 
 # Riego (ajustar al calibrar con la planta elegida)
 HUMEDAD_MINIMA = 35      # % para empezar a regar
@@ -35,6 +37,12 @@ TIEMPO_MAX_BOMBA_S = 10       # duración de cada pulso de la bomba
 ESPERA_ENTRE_PULSOS_S = 30    # pausa entre pulsos para que el agua llegue al sensor
 MAX_PULSOS_RIEGO = 6          # pulsos máximos por sesión de riego automático
 ESPERA_ENTRE_RIEGOS_S = 300   # descanso entre sesiones de riego
+
+# Riego manual por volumen desde la app ("Regar 180 mL"): la bomba se apaga cuando el
+# caudalímetro cuenta esos mL, o al llegar al tiempo máximo (por si el caudalímetro falla).
+RIEGO_MANUAL_ML_MIN = 20
+RIEGO_MANUAL_ML_MAX = 600
+TIEMPO_MAX_RIEGO_MANUAL_S = 60   # 600 mL a ~1.1 L/min tardan ~33 s
 INTERVALO_LECTURA_S = 60
 PULSOS_POR_LITRO = 5880  # YF-S401 (F = 98 × L/min)
 
@@ -54,9 +62,18 @@ INTERVALO_FOTO_S = 3600
 # Base de datos local
 RUTA_DB_LOCAL = os.getenv("RUTA_DB_LOCAL", "riego.db")
 
+# Limpieza (al arrancar y luego cada LIMPIEZA_CADA_S). Solo borra lo que ya se mandó a la nube.
+LIMPIEZA_CADA_S = 24 * 3600   # una vez al día; None = no limpiar
+LIMPIEZA_FOTOS_DIAS = 7       # fotos locales ya subidas
+LIMPIEZA_DATOS_DIAS = 30      # lecturas y riegos ya enviados
+
 # Nube (Azure IoT Hub). La cadena de conexión NO va aquí: va en .env como
 # IOTHUB_DEVICE_CONNECTION_STRING (ver .env.example)
 DISPOSITIVO_ID = "rpi-invernadero-01"
 INVERNADERO_ID = int(os.getenv("INVERNADERO_ID", "1"))
+
+# Subida de fotos a la API (POST /api/Fotos). Vacío = las fotos solo se guardan en la Raspberry.
+TELEMETRIA_API_URL = os.getenv("TELEMETRIA_API_URL", "").strip()
+TELEMETRIA_API_KEY = os.getenv("TELEMETRIA_API_KEY", "").strip()
 ZONA_RIEGO = os.getenv("ZONA_RIEGO", "Zona A")
 INTERVALO_ENVIO_S = 30   # cada cuánto se mandan a la nube las lecturas pendientes

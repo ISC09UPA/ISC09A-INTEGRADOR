@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using InvernaderoInteligente.Application.Validacion;
 
 namespace InvernaderoInteligente.Application.DTOs;
 
@@ -11,7 +12,8 @@ public class CrearLecturaDto
     [Required, MaxLength(30)]
     public string Tipo { get; set; } = string.Empty;
 
-    [Required, Range(-100_000, 1_000_000, ErrorMessage = "Valor fuera de rango.")]
+    /// <summary>Lux llega a ~65 000; temperaturas bajo cero son posibles. Fuera de esto es un sensor dañado.</summary>
+    [Required, Range(-50d, 200000d)]
     public double? Valor { get; set; }
 
     [Required, MaxLength(10)]
@@ -20,7 +22,8 @@ public class CrearLecturaDto
     [Range(1, int.MaxValue)]
     public int? InvernaderoId { get; set; }
 
-    /// <summary>Si no se envía, se usa la hora del servidor.</summary>
+    /// <summary>Si no se envía, se usa la hora del servidor. No puede estar en el futuro.</summary>
+    [NoEnElFuturo]
     public DateTime? FechaHora { get; set; }
 }
 

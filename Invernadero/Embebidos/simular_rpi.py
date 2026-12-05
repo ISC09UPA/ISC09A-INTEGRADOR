@@ -27,9 +27,10 @@ load_dotenv()
 DISPOSITIVO = "rpi-invernadero-01"
 estado = {"humedadSuelo": 42.0, "temperatura": 24.0, "humedadAire": 60.0, "luz": 800.0,
           "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "ventilador": False,
-          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True,
+          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True, "nivelCalibrado": True,
           "humedadMinima": 35.0, "humedadObjetivo": 60.0, "ventiladorEncenderC": 30.0, "ventiladorApagarC": 28.0,
           "lamparaEncenderLux": 2000.0, "lamparaApagarLux": 5000.0}
+ML_POR_SEGUNDO = 1100 / 60  # bomba de ~1.1 L/min
 
 
 def ahora_utc():
@@ -61,8 +62,8 @@ def mensaje_lectura():
 
 
 def mensaje_riego(origen="manual", segundos=8):
-    riego = {"zona": "Zona A", "fechaHoraInicio": ahora_utc(), "duracionSegundos": segundos,
-             "origen": origen, "volumenMl": round(segundos * 5.5, 1)}
+    riego = {"zona": "Zona A", "fechaHoraInicio": ahora_utc(), "duracionSegundos": max(1, round(segundos)),
+             "origen": origen, "volumenMl": round(segundos * ML_POR_SEGUNDO, 1)}
     if origen == "automatico":
         riego.update({"humedadDetectada": estado["humedadSuelo"], "umbral": 35})
     return {"tipo": "riego", "dispositivoId": DISPOSITIVO, "invernaderoId": 1, "riego": riego}
@@ -87,9 +88,16 @@ def main():
         if solicitud.name == "regar" and estado["paroEmergencia"]:
             status, respuesta = 409, {"ok": False, "mensaje": "Detenido por paro de emergencia; un administrador debe reanudar"}
         elif solicitud.name == "regar":
-            pendientes.append(mensaje_riego("manual", 8))
-            estado["humedadSuelo"] = min(90, estado["humedadSuelo"] + 12)
-            respuesta["mensaje"] = "Riego manual simulado (8 s)"
+            # Igual que la Raspberry: con volumenMl riega esos mL; sin él, un pulso de 10 s
+            volumen = datos.get("volumenMl")
+            if volumen is not None and not (isinstance(volumen, (int, float)) and 20 <= volumen <= 600):
+                status, respuesta = 400, {"ok": False, "mensaje": "volumenMl debe estar entre 20 y 600 mL"}
+            else:
+                segundos = volumen / ML_POR_SEGUNDO if volumen else 10
+                pendientes.append(mensaje_riego("manual", segundos))
+                estado["humedadSuelo"] = min(90, estado["humedadSuelo"] + 12)
+                respuesta["mensaje"] = (f"Riego manual de {volumen:.0f} mL (simulado)" if volumen
+                                        else "Riego manual simulado (10 s)")
         elif solicitud.name == "detener_riego":
             respuesta["mensaje"] = "Riego detenido (simulado)"
         elif solicitud.name == "ventilador":

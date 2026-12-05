@@ -36,7 +36,9 @@ $environmentNames = @(
     'ASPNETCORE_URLS',
     'ASPNETCORE_ENVIRONMENT',
     'ConnectionStrings__Invernadero',
-    'TelemetriaApi__ApiKey'
+    'TelemetriaApi__ApiKey',
+    'Auth__JwtKey',
+    'Auth__AdminPassword'
 )
 
 foreach ($name in $environmentNames) {
@@ -77,6 +79,9 @@ function Get-StatusCode {
         if ($Method -eq 'Post') {
             $null = Invoke-ApiPost -Path $Path -Json $Json -Headers $Headers
         }
+        elseif ($Headers) {
+            $null = Invoke-WebRequest -Uri "$baseUrl$Path" -Method $Method -Headers $Headers -UseBasicParsing
+        }
         else {
             $null = Invoke-WebRequest -Uri "$baseUrl$Path" -Method $Method -UseBasicParsing
         }
@@ -110,6 +115,8 @@ try {
     $env:ASPNETCORE_ENVIRONMENT = 'Development'
     $env:ConnectionStrings__Invernadero = "Data Source=$databasePath"
     $env:TelemetriaApi__ApiKey = 'local-test-key'
+    $env:Auth__JwtKey = 'llave-jwt-local-de-pruebas-de-32-bytes-o-mas'
+    $env:Auth__AdminPassword = 'admin-local-123'
 
     $server = Start-Process `
         -FilePath 'dotnet' `
@@ -126,7 +133,7 @@ try {
         }
 
         try {
-            $null = Invoke-WebRequest -Uri "$baseUrl/api/Lecturas" -UseBasicParsing -TimeoutSec 2
+            $null = Invoke-WebRequest -Uri "$baseUrl/api/Comandos/estado" -UseBasicParsing -TimeoutSec 2
             $ready = $true
             break
         }
@@ -140,6 +147,10 @@ try {
     }
 
     $apiKeyHeader = @{ 'X-Api-Key' = 'local-test-key' }
+
+    # Los GET de datos piden sesión: se entra como el admin inicial (Auth__AdminPassword)
+    $login = Invoke-ApiPost -Path '/api/Auth/login' -Json '{"email":"admin@riegosmart.app","password":"admin-local-123"}'
+    $authHeader = @{ Authorization = "Bearer $(($login.Content | ConvertFrom-Json).token)" }
     $readingOne = '{"sensorId":"SUELO,01","tipo":"humedad_suelo","valor":37.5,"unidad":"%","invernaderoId":1,"fechaHora":"2026-11-09T12:00:00Z"}'
     $readingTwo = '{"sensorId":"SUELO-02","tipo":"temperatura","valor":22.25,"unidad":"C","invernaderoId":1,"fechaHora":"2026-11-09T12:05:00Z"}'
 
@@ -154,17 +165,18 @@ try {
 
     $invalidReading = '{"sensorId":"SUELO-03","tipo":"humedad_suelo","unidad":"%","invernaderoId":0}'
     Assert-Equal (Get-StatusCode -Path '/api/Lecturas' -Method Post -Headers $apiKeyHeader -Json $invalidReading) 400 'DTO de lectura inválido'
-    Assert-Equal (Get-StatusCode -Path '/api/Lecturas?limite=1001') 400 'Filtro de lecturas fuera de rango'
+    Assert-Equal (Get-StatusCode -Path '/api/Lecturas?limite=1001' -Headers $authHeader) 400 'Filtro de lecturas fuera de rango'
     Write-Output 'PASS 3/10: la validación del DTO y los filtros responde 400.'
 
-    $filteredReadings = Invoke-RestMethod -Uri "$baseUrl/api/Lecturas?tipo=humedad_suelo&limite=10"
+    $filteredReadings = Invoke-RestMethod -Uri "$baseUrl/api/Lecturas?tipo=humedad_suelo&limite=10" -Headers $authHeader
     Assert-Equal $filteredReadings.Count 1 'Cantidad de lecturas filtradas'
     Assert-Equal $filteredReadings[0].SensorId 'SUELO,01' 'Sensor del resultado filtrado'
-    Assert-Equal (Get-StatusCode -Path '/api/Lecturas/9999') 404 'Lectura inexistente'
+    Assert-Equal (Get-StatusCode -Path '/api/Lecturas/9999' -Headers $authHeader) 404 'Lectura inexistente'
     Write-Output 'PASS 4/10: GET aplica filtros y una lectura inexistente responde 404.'
 
     $csv = Invoke-WebRequest `
         -Uri "$baseUrl/api/Lecturas/exportar.csv?desde=2026-11-09T11%3A59%3A00Z&hasta=2026-11-09T12%3A01%3A00Z" `
+        -Headers $authHeader `
         -UseBasicParsing
     if ($csv.Headers['Content-Type'] -notlike 'text/csv*' -or
         $csv.Content -notmatch '"SUELO,01"' -or
@@ -190,16 +202,17 @@ try {
     Assert-Equal (Get-StatusCode -Path '/api/Riegos' -Method Post -Headers $apiKeyHeader -Json $invalidIrrigation) 400 'DTO de riego inválido'
     Write-Output 'PASS 8/10: el origen de riego inválido responde 400.'
 
-    $irrigations = Invoke-RestMethod -Uri "$baseUrl/api/Riegos?invernaderoId=1&limite=20"
+    $irrigations = Invoke-RestMethod -Uri "$baseUrl/api/Riegos?invernaderoId=1&limite=20" -Headers $authHeader
     Assert-Equal $irrigations.Count 1 'Cantidad de riegos consultados'
     Assert-Equal $irrigations[0].Origen 'ia' 'Origen del riego consultado'
     Write-Output 'PASS 9/10: GET consulta los riegos guardados.'
 
-    $allReadings = Invoke-RestMethod -Uri "$baseUrl/api/Lecturas"
+    Assert-Equal (Get-StatusCode -Path '/api/Lecturas') 401 'GET de lecturas sin sesión'
+    $allReadings = Invoke-RestMethod -Uri "$baseUrl/api/Lecturas" -Headers $authHeader
     if ($allReadings.Count -ne 2) {
         throw "Se esperaban dos lecturas guardadas; se recibieron $($allReadings.Count)."
     }
-    Write-Output 'PASS 10/10: GET sigue disponible sin API key y devuelve los datos persistidos.'
+    Write-Output 'PASS 10/10: GET pide sesión y con ella devuelve los datos persistidos.'
 }
 finally {
     if ($server -and -not $server.HasExited) {
