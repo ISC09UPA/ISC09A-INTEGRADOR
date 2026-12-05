@@ -32,6 +32,7 @@ La prueba `EndpointsPublicosTests` falla si aparece uno nuevo que no esté en es
 | `POST /api/Dispositivos/push-token/baja` | Apagar el push cuando la sesión ya venció | Solo apaga ese token; límite por IP |
 | `GET /api/{Comandos,speech,Alertas,Predicciones,Viveros}/estado` | Solo dicen si el servicio está configurado (true/false) | Sin datos |
 | `POST /api/Lecturas`, `POST /api/Riegos` | Los manda la Function de ingesta | `X-Api-Key` (`TelemetriaApi__ApiKey`) |
+| `POST /api/Fotos` | La Raspberry sube la foto de la cámara | `X-Api-Key` (`TelemetriaApi__ApiKey`); JPG/PNG de hasta 2 MB |
 | `GET /salud` | Health check de App Service | Solo ok / degradado / error |
 | `GET /api/Viveros/teselas/...` | Lo pide el mapa (WebView) | Token corto propio de 10 min, que no sirve en ningún otro endpoint |
 
@@ -39,7 +40,7 @@ Además:
 - Límite por usuario en lo que gasta cuota de Azure (`RateLimit__AzurePorMinuto`, 20/min por endpoint) y en las teselas (`RateLimit__TeselasPorMinuto`).
 - HTTPS obligatorio ("HTTPS Only" en App Service, TLS 1.2), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` y CSP.
 - Swagger/OpenAPI solo en desarrollo.
-- Cuerpo máximo de 1 MB, salvo voz (15 MB) y fotos (4 MB).
+- Cuerpo máximo de 1 MB, salvo voz (15 MB), diagnóstico con foto del teléfono (4 MB) y foto de la Raspberry (2 MB).
 - Contraseñas de 8 a 128 caracteres, sin las 1000 más usadas.
 - Los logs no guardan tokens, códigos (salvo el modo de desarrollo sin ACS), contraseñas, llaves ni correos completos.
 

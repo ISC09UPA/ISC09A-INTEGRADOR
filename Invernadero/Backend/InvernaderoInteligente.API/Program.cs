@@ -44,7 +44,7 @@ builder.Services.AddHealthChecks()
     .AddCheck<BaseDatosHealthCheck>("baseDatos")
     .AddCheck<TelemetriaHealthCheck>("telemetria");
 
-// Cuerpo máximo por defecto 1 MB (JSON); solo voz (15 MB) y fotos (4 MB) lo suben con [RequestSizeLimit]
+// Cuerpo máximo por defecto 1 MB (JSON); voz (15 MB), diagnóstico (4 MB) y foto de la Pi (2 MB) lo suben con [RequestSizeLimit]
 builder.WebHost.ConfigureKestrel(o =>
 {
     o.Limits.MaxRequestBodySize = LimitesPeticion.CuerpoMaximoBytes;

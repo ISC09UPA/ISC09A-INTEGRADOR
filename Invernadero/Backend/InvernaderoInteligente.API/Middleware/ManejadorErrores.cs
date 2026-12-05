@@ -30,6 +30,10 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             LimiteRiegosException => (StatusCodes.Status429TooManyRequests, "Límite de riegos manuales"),
             ParoEmergenciaActivoException => (StatusCodes.Status409Conflict, "Paro de emergencia activo"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
+            // Kestrel: cuerpo de más de 1 MB (413) u otra petición mal formada; antes salía como 500
+            BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } =>
+                (StatusCodes.Status413PayloadTooLarge, "Solicitud demasiado grande"),
+            BadHttpRequestException mala => (mala.StatusCode, "Solicitud no válida"),
             _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
         };
 
