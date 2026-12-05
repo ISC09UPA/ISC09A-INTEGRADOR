@@ -107,7 +107,7 @@ describe('foto del diagnóstico (Bloque 9)', () => {
     expect(aEscaneo({ ...DIAG, tieneFoto: true }).fotoApi).toEqual({
       uri: 'https://api.prueba/api/Diagnosticos/42/imagen',
       headers: { Authorization: 'Bearer token-de-prueba' },
-      cacheKey: 'foto-diagnostico-42',
+      cacheKey: `foto-diagnostico-${DIAG.id}`,
     });
     expect(aEscaneo(DIAG).fotoApi).toBeUndefined();
   });

@@ -20,6 +20,7 @@ public sealed class DiagnosticoService(
     TimeProvider tiempo,
     LecturasOpciones opciones,
     IAlmacenFotos almacen,
+    IAlertaService alertas,
     ILogger<DiagnosticoService> logger) : IDiagnosticoService
 {
     /// <summary>Mismo valor que HUMEDAD_MINIMA en Embebidos/config.py.</summary>
@@ -52,6 +53,8 @@ public sealed class DiagnosticoService(
         var diagnostico = await ClasificarAsync(imagen, invernaderoId, "camara", ct);
         diagnostico.FotoBlob = fotoBlob;
         await dao.AgregarAsync(diagnostico, ct);
+        // Solo la cámara avisa (push y correo); las fotos del teléfono no generan alertas
+        await alertas.EvaluarDiagnosticoCamaraAsync(diagnostico, ct);
         return Mapear(diagnostico);
     }
 
@@ -147,6 +150,10 @@ public sealed class DiagnosticoService(
                 ("critico", $"Posible {etiqueta}. Aislar la planta y revisar las hojas; no es un problema de riego.")
         };
     }
+
+    /// <summary>La IA dice "sana" con certeza suficiente (cierra el episodio de enfermedad).</summary>
+    public static bool EsSana(string? estado, double? probabilidad) =>
+        estado is not null && probabilidad >= ConfianzaMinima && Normalizar(estado) == "sana";
 
     private static string Normalizar(string texto)
     {

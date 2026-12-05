@@ -24,6 +24,10 @@ public sealed class FotosBlobTests : IDisposable
 
     private sealed class ClasificadorFalso(bool falla = false, bool configurado = true) : IClasificadorImagenes
     {
+        /// <summary>Etiqueta del modelo "estado" (se puede cambiar entre fotos).</summary>
+        public string Estado { get; set; } = "mildiu";
+        public double Certeza { get; set; } = 0.85;
+
         public bool EspeciesConfigurado => configurado;
         public bool EstadoConfigurado => configurado;
 
@@ -32,7 +36,7 @@ public sealed class FotosBlobTests : IDisposable
                   : Task.FromResult<ResultadoClasificacion?>(new ResultadoClasificacion("Albahaca", 0.9));
 
         public Task<ResultadoClasificacion?> ClasificarEstadoAsync(byte[] imagen, CancellationToken ct = default) =>
-            Task.FromResult<ResultadoClasificacion?>(new ResultadoClasificacion("mildiu", 0.85));
+            Task.FromResult<ResultadoClasificacion?>(new ResultadoClasificacion(Estado, Certeza));
     }
 
     /// <summary>Almacén que siempre falla (Blob caído o sin permiso).</summary>
@@ -175,12 +179,69 @@ public sealed class FotosBlobTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<InvernaderoDbContext>();
         var reciente = await db.FotosCamara.SingleAsync();
         Assert.True(File.Exists(Path.Combine(_api.CarpetaFotos, reciente.BlobNombre)));
-        Assert.Equal(1, Directory.GetFiles(_api.CarpetaFotos, "*", SearchOption.AllDirectories).Length);
+        Assert.Single(Directory.GetFiles(_api.CarpetaFotos, "*", SearchOption.AllDirectories));
         var diagnosticos = await db.Diagnosticos.AsNoTracking().OrderBy(d => d.Id).ToListAsync();
         Assert.Equal(2, diagnosticos.Count);
         Assert.Null(diagnosticos[0].FotoBlob);
         Assert.NotNull(diagnosticos[1].FotoBlob);
     }
+
+    private async Task<List<Domain.Entities.Alerta>> AlertasEnfermedad()
+    {
+        using var scope = _api.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<InvernaderoDbContext>().Alertas.AsNoTracking()
+            .Where(a => a.Tipo == "enfermedad_detectada").OrderBy(a => a.Id).ToListAsync();
+    }
+
+    [Fact]
+    public async Task EnfermedadDeLaCamara_UnaAlertaCriticaPorEpisodio_YSeCierraCuandoSaleSana()
+    {
+        var clasificador = new ClasificadorFalso();
+        var pi = Con(clasificador).CreateClient();
+
+        await pi.PostAsync("/api/Fotos", Foto());          // mildiu → crítico: abre el episodio
+        await pi.PostAsync("/api/Fotos", Foto());          // sigue enfermo: no se repite
+        var abierta = Assert.Single(await AlertasEnfermedad());
+        Assert.Equal("critica", abierta.Nivel);
+        Assert.Null(abierta.ResueltaEn);
+        Assert.Contains("mildiu", abierta.Mensaje);
+
+        clasificador.Certeza = 0.3;                         // la IA no está segura: no cierra
+        clasificador.Estado = "sana";
+        await pi.PostAsync("/api/Fotos", Foto());
+        Assert.Null(Assert.Single(await AlertasEnfermedad()).ResueltaEn);
+
+        clasificador.Certeza = 0.9;                         // sana de verdad: cierra
+        await pi.PostAsync("/api/Fotos", Foto());
+        Assert.NotNull(Assert.Single(await AlertasEnfermedad()).ResueltaEn);
+
+        clasificador.Estado = "roya";                       // vuelve a enfermar: episodio nuevo
+        await pi.PostAsync("/api/Fotos", Foto());
+        var alertas = await AlertasEnfermedad();
+        Assert.Equal(2, alertas.Count);
+        Assert.Null(alertas[1].ResueltaEn);
+    }
+
+    [Fact]
+    public async Task FotoDelTelefono_ConEnfermedad_NoGeneraAlerta()
+    {
+        var app = Con(new ClasificadorFalso()).CreateClient();
+        await Sesiones.Iniciar(_api, app, "visitante");
+
+        var creado = await (await app.PostAsync("/api/Diagnosticos", Foto())).Content.ReadFromJsonAsync<DiagnosticoDto>();
+
+        Assert.Equal("critico", creado!.Nivel);
+        Assert.Empty(await AlertasEnfermedad());
+    }
+
+    [Theory]
+    [InlineData("sana", 0.9, true)]
+    [InlineData("Sana", 0.5, true)]
+    [InlineData("sana", 0.49, false)]
+    [InlineData("mildiu", 0.99, false)]
+    [InlineData(null, 0.9, false)]
+    public void EsSana_PideEtiquetaYCerteza(string? estado, double certeza, bool esperado) =>
+        Assert.Equal(esperado, DiagnosticoService.EsSana(estado, certeza));
 
     [Fact]
     public void DiasDeRetencion_SeConfiguran()
