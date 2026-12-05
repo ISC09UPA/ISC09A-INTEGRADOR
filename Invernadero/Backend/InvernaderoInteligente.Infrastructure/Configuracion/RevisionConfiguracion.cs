@@ -65,9 +65,13 @@ public static class RevisionConfiguracion
                 else if (!EsBase64(llave))
                     f.Add($"{Variable("IoTHub:Key")} (no es Base64 válido)");
             }),
-            Servicio("Predicción (Azure ML)", "Próximo riego, crecimiento y umbral sugerido", Importancia.Opcional, f =>
+            // Sin AzureMl__* la predicción corre con el modelo local (ONNX): solo se revisa si se configuró a medias
+            Servicio("Predicción (endpoint de Azure ML, opcional)", "Próximo riego, crecimiento y umbral sugerido; sin endpoint se usa el modelo local", Importancia.Opcional, f =>
             {
                 var uri = leer("AzureMl:ScoringUri");
+                var llave = leer("AzureMl:Key");
+                if (string.IsNullOrWhiteSpace(uri) && string.IsNullOrWhiteSpace(llave))
+                    return;
                 if (string.IsNullOrWhiteSpace(uri))
                     f.Add(Variable("AzureMl:ScoringUri"));
                 else if (!EsUrlHttps(uri))

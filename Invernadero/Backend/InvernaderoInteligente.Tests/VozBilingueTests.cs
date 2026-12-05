@@ -190,7 +190,7 @@ public class AzureSpeechIdiomasTests
 
         Assert.Equal(new TranscripcionVoz("Water the plant.", "en-US"), resultado);
         var locales = JsonDocument.Parse(handler.Definicion!).RootElement.GetProperty("locales")
-            .EnumerateArray().Select(l => l.GetString()).ToArray();
+            .EnumerateArray().Select(l => l.GetString()!).ToArray();
         Assert.Equal(["es-MX", "en-US"], locales);
     }
 

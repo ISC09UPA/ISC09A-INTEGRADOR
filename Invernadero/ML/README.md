@@ -14,7 +14,8 @@ con los **números de los sensores** y responde tres preguntas:
 Lecturas y riegos (Azure SQL)  ─┐
 Mediciones de la planta (Juan) ─┼─▶ entrenar.py ─▶ modelo_invernadero.joblib
                                 │                        │
-                                │            score.py en Azure ML (endpoint)
+                                │       score.py en Azure ML (endpoint, opcional)
+                                │       o exportar_onnx.py ─▶ ONNX dentro de la API
                                 │                        │
                                 └──────▶ API Telemetria ─┴─▶ App movil
                                               │
@@ -173,7 +174,25 @@ python3 entrenar.py                   # entrena y escribe modelos/ + metricas.js
 python3 predecir.py                   # predicción con los últimos datos disponibles
 python3 predecir.py --json            # lo mismo en JSON, para consumirlo desde la API
 python3 score.py                      # prueba el contrato del endpoint de Azure, sin Azure
+pip install skl2onnx onnxruntime && python3 exportar_onnx.py   # modelo para la API (ver abajo)
 ```
+
+### El modelo dentro de la API (sin endpoint)
+
+El endpoint de Azure ML cobra por hora, así que la API puede correr **el mismo modelo** sin él:
+
+- `exportar_onnx.py` convierte `modelos/modelo_invernadero.joblib` (idéntico al registrado en
+  `ml-invernadero`) a `modelos/onnx/*.onnx` + `modelo.json`, y falla si ONNX y joblib difieren.
+  Ridge va en double (exacto); los árboles van en float32 (diferencia máxima ~1e-4 mL), igual que
+  scikit-learn, que también recorre los árboles en float32.
+- La API publica esos archivos en `ModeloPrediccion/` y calcula las variables en C#
+  (`VariablesPrediccion.cs`, copia de `score._desde_historial`). `PrediccionLocalTests` compara su
+  respuesta contra la de `score.py` guardada en `modelos/onnx/paridad.json`.
+- Si `AzureMl__ScoringUri` y `AzureMl__Key` están configurados se usa el endpoint; si no, o si el
+  endpoint falla, el modelo local. La respuesta trae `"motor": "endpoint"` o `"local"`.
+
+**Después de reentrenar** hay que correr `python3 exportar_onnx.py` y subir `modelos/onnx/`; si
+cambian las variables en `entrenar.py`, también hay que cambiar `VariablesPrediccion.cs`.
 
 Ejemplo de salida de `predecir.py` con el historial simulado:
 
@@ -235,9 +254,7 @@ presentación.
 
 | Pendiente | Quién | Nota |
 |---|---|---|
-| `PrediccionesController` en la API que llame al modelo y guarde la predicción | Back | Contrato de entrada y salida ya definido en `score.py` |
-| Pantalla de predicción en la app conectada a ese endpoint | Front | Hoy usa `mocks/simulador` |
-| Publicar el endpoint en Azure ML | Kevin | Dejarlo para uno o dos días antes de la demo |
+| Publicar el endpoint en Azure ML (opcional) | Kevin | `azure/desplegar-endpoint.sh --api`; sin él la API usa el modelo local |
 | Mandar el umbral sugerido a la Raspberry por IoT Hub | Juan y Kevin | Depende de que la Raspberry se conecte a IoT Hub |
 | Arreglar la sesión de riego en `Embebidos/main.py` | Juan | Ver el hallazgo de la sección 1 |
 | Reentrenar con datos reales | Danna | Sección 6 |
@@ -254,10 +271,13 @@ Invernadero/ML/
 ├── entrenar.py             variables, entrenamiento, métricas
 ├── predecir.py             predicción + umbral adaptativo
 ├── score.py                script de scoring para el endpoint de Azure ML
+├── exportar_onnx.py        convierte el modelo a ONNX para la API (+ prueba de paridad)
 ├── datos/                  historial simulado (lecturas, riegos, mediciones, metadatos)
-├── modelos/                modelo_invernadero.joblib y metricas.json
+├── modelos/                modelo_invernadero.joblib, metricas.json y onnx/ (lo que usa la API)
 └── azure/
     ├── DESPLIEGUE-AZURE-ML.md   comandos para registrar y publicar
+    ├── desplegar-endpoint.sh    vuelve a publicar el endpoint con la VM más barata
+    ├── borrar-endpoint.sh       lo borra (deja de cobrar)
     ├── conda.yaml               entorno del endpoint
     ├── endpoint.yml             definición del endpoint
     ├── deployment.yml           definición del despliegue

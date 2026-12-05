@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using InvernaderoInteligente.Infrastructure.Services;
+using InvernaderoInteligente.Infrastructure.Services.Prediccion;
 using InvernaderoInteligente.Infrastructure;
 using InvernaderoInteligente.Infrastructure.Data;
 using System.Security.Cryptography;
@@ -74,10 +75,14 @@ var customVision = builder.Configuration.GetSection("CustomVision").Get<CustomVi
 builder.Services.AddSingleton(customVision);
 builder.Services.AddHttpClient<IClasificadorImagenes, CustomVisionClasificador>(c => c.Timeout = TimeSpan.FromSeconds(30));
 
-// Azure ML (endpoint invernadero-prediccion): app settings AzureMl__ScoringUri y AzureMl__Key.
+// Predicción: endpoint de Azure ML si hay AzureMl__ScoringUri y AzureMl__Key (opcionales); si no, o si el endpoint
+// falla, el mismo modelo en ONNX dentro de la API (ModeloPrediccion/, generado por Invernadero/ML/exportar_onnx.py).
 builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMl").Get<AzureMlOpciones>()
     ?? new AzureMlOpciones());
-builder.Services.AddHttpClient<IPrediccionService, AzureMlPrediccionService>(c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddSingleton(sp => new ModeloPrediccionLocal(
+    sp.GetRequiredService<ILogger<ModeloPrediccionLocal>>(),
+    builder.Configuration["Prediccion:CarpetaModelo"]));
+builder.Services.AddHttpClient<IPrediccionService, PrediccionService>(c => c.Timeout = TimeSpan.FromSeconds(30));
 
 // Comandos a la Raspberry por IoT Hub (métodos directos): app setting IoTHub__Key
 // (llave de la directiva "service"); HostName y DeviceId ya tienen el valor del contrato.
