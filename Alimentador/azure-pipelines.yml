@@ -1,0 +1,80 @@
+# Seleccionar este YAML desde Azure DevOps > Pipelines > New pipeline > Existing YAML.
+# No necesita crear archivos en .github ni modificar main.
+trigger:
+  branches:
+    include: [carlos/alimentador]
+  paths:
+    include: [Alimentador/Backend/**, Alimentador/azure-pipelines.yml]
+pr: none
+parameters:
+- name: deploy
+  type: boolean
+  default: true
+- name: azureServiceConnection
+  type: string
+  default: 'alimentador-azure'
+- name: webAppName
+  type: string
+  default: 'alimentador-api-hzrtgt3jmnf64'
+pool:
+  vmImage: ubuntu-latest
+steps:
+- task: UseDotNet@2
+  inputs:
+    packageType: sdk
+    version: '10.0.x'
+- script: dotnet build Alimentador/Backend/AlimentadorInteligente.slnx -c Release
+  displayName: Compilar backend
+- script: dotnet run --project Alimentador/Backend/AlimentadorInteligente.Checks -c Release
+  displayName: Comprobar reglas y API con servicios simulados
+- task: DotNetCoreCLI@2
+  inputs:
+    command: publish
+    publishWebProjects: false
+    projects: Alimentador/Backend/AlimentadorInteligente.API/AlimentadorInteligente.API.csproj
+    arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)/api'
+    zipAfterPublish: true
+- task: PublishPipelineArtifact@1
+  inputs:
+    targetPath: $(Build.ArtifactStagingDirectory)
+    artifact: alimentador-api
+- ${{ if eq(parameters.deploy, true) }}:
+  - task: AzureWebApp@1
+    inputs:
+      azureSubscription: ${{ parameters.azureServiceConnection }}
+      appType: webAppLinux
+      appName: ${{ parameters.webAppName }}
+      package: $(Build.ArtifactStagingDirectory)/**/*.zip
+      runtimeStack: 'DOTNETCORE|10.0'
+      deploymentMethod: zipDeploy
+
+- ${{ if eq(parameters.deploy, true) }}:
+  - bash: |
+      python3 - <<'PYTHON'
+      import os
+      import time
+      import urllib.request
+      import urllib.error
+      base = os.environ["HEALTH_BASE"]
+      for attempt in range(12):
+          try:
+              with urllib.request.urlopen(base + "/health", timeout=30) as response:
+                  if response.status != 200:
+                      raise RuntimeError("Health no respondió 200")
+              break
+          except (urllib.error.URLError, TimeoutError, RuntimeError):
+              if attempt == 11:
+                  raise SystemExit("La API no quedó disponible después del despliegue")
+              time.sleep(10)
+      try:
+          urllib.request.urlopen(base + "/api/services", timeout=30)
+      except urllib.error.HTTPError as error:
+          if error.code != 401:
+              raise SystemExit("La ruta protegida no respondió 401 sin clave")
+      else:
+          raise SystemExit("La ruta protegida permitió una solicitud sin clave")
+      print("Verificado: health 200 y ruta protegida 401 sin clave.")
+      PYTHON
+    displayName: Verificar API publicada sin usar secretos
+    env:
+      HEALTH_BASE: https://${{ parameters.webAppName }}.azurewebsites.net

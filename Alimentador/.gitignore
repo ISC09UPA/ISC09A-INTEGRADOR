@@ -1,0 +1,12 @@
+# Solo este proyecto. Nunca subir credenciales ni archivos generados.
+**/bin/
+**/obj/
+**/.vs/
+**/*.csproj.user
+.env
+.env.*
+!.env.example
+**/appsettings.Local.json
+**/*.bicepparam
+!**/*.example.bicepparam
+**/TestResults/
