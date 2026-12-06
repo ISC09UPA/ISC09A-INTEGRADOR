@@ -4,8 +4,10 @@ import { HistorialCard } from '@/components/inicio/HistorialCard';
 import { PrediccionCard } from '@/components/inicio/PrediccionCard';
 import { ResumenDeposito } from '@/components/inicio/ResumenDeposito';
 import { TarjetaMetrica } from '@/components/inicio/TarjetaMetrica';
+import { Columnas } from '@/components/ui/Columnas';
 import { ErrorConReintento } from '@/components/ui/Estados';
 import { useConfiguracion } from '@/context/ConfiguracionContext';
+import { ESPACIO_FINAL_PESTANAS, estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
 import { useTema } from '@/hooks/useTema';
 import { escaneosService } from '@/services';
 import { colores } from '@/theme/tokens';
@@ -35,6 +37,7 @@ export default function Inicio() {
   const tema = useTema();
   const { config } = useConfiguracion();
   const s = useMemo(() => crearEstilos(tema), [tema]);
+  const acomodo = useAcomodo();
 
   // Las pestañas permanecen montadas: el sondeo solo corre mientras esta pantalla está visible.
   const [enfocada, setEnfocada] = useState(true);
@@ -117,58 +120,64 @@ export default function Inicio() {
 
   return (
     <View style={s.pantalla}>
-      <ScrollView contentContainerStyle={s.contenido} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={estiloContenido(acomodo, { abajo: ESPACIO_FINAL_PESTANAS })}
+        showsVerticalScrollIndicator={false}
+      >
         <DiagnosticoCard />
 
         <Text style={s.titulo}>Telemetría</Text>
         <Text style={s.aviso}>Lecturas reales que manda la Raspberry (se actualizan cada 30 s).</Text>
 
-        <TarjetaMetrica
-          icono="water-drop"
-          colorIcono={tema.onSecondaryContainer}
-          fondoIcono={tema.secondaryContainer}
-          etiqueta="Humedad Sustrato"
-          valor={textoConUnidad(lecturas?.humedadSuelo, '%')}
-          nota={notaVieja('humedadSuelo')}
-          detalle={optimoHumedad(ultimoDiagnostico.data)}
-        >
-          <FilaAccion
-            titulo="Último riego"
-            subtitulo={
-              ultimoRiego
-                ? `${ultimoRiego.volumenMl ? `${ultimoRiego.volumenMl} mL · ` : ''}${cuandoRiego}`
-                : 'Sin riegos registrados'
-            }
+        {/* En horizontal o tablet: dos columnas */}
+        <Columnas>
+          <TarjetaMetrica
+            icono="water-drop"
+            colorIcono={tema.onSecondaryContainer}
+            fondoIcono={tema.secondaryContainer}
+            etiqueta="Humedad Sustrato"
+            valor={textoConUnidad(lecturas?.humedadSuelo, '%')}
+            nota={notaVieja('humedadSuelo')}
+            detalle={optimoHumedad(ultimoDiagnostico.data)}
+          >
+            <FilaAccion
+              titulo="Último riego"
+              subtitulo={
+                ultimoRiego
+                  ? `${ultimoRiego.volumenMl ? `${ultimoRiego.volumenMl} mL · ` : ''}${cuandoRiego}`
+                  : 'Sin riegos registrados'
+              }
+            />
+          </TarjetaMetrica>
+
+          <TarjetaMetrica
+            icono="device-thermostat"
+            colorIcono={tema.onTertiaryContainer}
+            fondoIcono={tema.tertiaryContainer}
+            etiqueta="Temperatura Ambiente"
+            valor={textoConUnidad(lecturas?.temperatura, ' °C')}
+            nota={notaVieja('temperatura')}
           />
-        </TarjetaMetrica>
 
-        <TarjetaMetrica
-          icono="device-thermostat"
-          colorIcono={tema.onTertiaryContainer}
-          fondoIcono={tema.tertiaryContainer}
-          etiqueta="Temperatura Ambiente"
-          valor={textoConUnidad(lecturas?.temperatura, ' °C')}
-          nota={notaVieja('temperatura')}
-        />
+          <TarjetaMetrica
+            icono="wb-sunny"
+            colorIcono={tema.onPrimaryContainer}
+            fondoIcono={tema.primaryContainer}
+            etiqueta="Radiación Lumínica"
+            valor={textoConUnidad(lecturas?.luz, ' lx', 0)}
+            nota={notaVieja('luz')}
+          />
 
-        <TarjetaMetrica
-          icono="wb-sunny"
-          colorIcono={tema.onPrimaryContainer}
-          fondoIcono={tema.primaryContainer}
-          etiqueta="Radiación Lumínica"
-          valor={textoConUnidad(lecturas?.luz, ' lx', 0)}
-          nota={notaVieja('luz')}
-        />
+          <ResumenDeposito
+            nivelDeposito={lecturas?.nivelDeposito}
+            notaNivel={notaVieja('nivelDeposito')}
+            ultimoRiegoMl={ultimoRiego?.volumenMl || undefined}
+            ultimoRiegoCuando={cuandoRiego}
+          />
 
-        <ResumenDeposito
-          nivelDeposito={lecturas?.nivelDeposito}
-          notaNivel={notaVieja('nivelDeposito')}
-          ultimoRiegoMl={ultimoRiego?.volumenMl || undefined}
-          ultimoRiegoCuando={cuandoRiego}
-        />
-
-        <PrediccionCard />
-        <HistorialCard />
+          <PrediccionCard />
+          <HistorialCard />
+        </Columnas>
       </ScrollView>
     </View>
   );
@@ -177,7 +186,6 @@ export default function Inicio() {
 const crearEstilos = (tema: (typeof colores)[keyof typeof colores]) =>
   StyleSheet.create({
     pantalla: { flex: 1, backgroundColor: tema.surface },
-    contenido: { padding: 16, paddingBottom: 32, gap: 12 },
     mensaje: { padding: 16 },
     titulo: { fontSize: 16, fontWeight: '600', color: tema.onSurface, marginTop: 4 },
     aviso: { fontSize: 12, color: tema.onSurfaceVariant },

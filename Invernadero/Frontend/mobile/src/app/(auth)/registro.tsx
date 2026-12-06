@@ -1,5 +1,6 @@
 import { CampoContrasena } from '@/components/auth/CampoContrasena';
 import { Boton } from '@/components/ui/Botones';
+import { ANCHO_MAX_FORMULARIO, estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, Redirect, router } from 'expo-router';
@@ -53,6 +54,7 @@ function Campo({ etiqueta, error, colorPlaceholder, ...props }: CampoProps) {
 
 export default function Registro() {
   const tema = useTema();
+  const bordes = useBordesSeguros();
   const { usuario, registrar } = useSesion();
 
   const [nombre, setNombre] = useState('');
@@ -98,9 +100,9 @@ export default function Registro() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface">
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface" style={bordes}>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+        contentContainerStyle={{ ...estiloCentrado(ANCHO_MAX_FORMULARIO), flexGrow: 1, justifyContent: 'center' }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { AppState, Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ESPACIO_FINAL_PESTANAS, estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import { enviarOEncolar, estaSinRed } from '../../../services/offline';
 import { useSesion } from '../../../store/useSesionStore';
 import type { NotificacionApp, TipoNotificacion } from '../../../types';
@@ -20,7 +20,7 @@ const INTERVALO_ALERTAS_MS = 15_000;
 
 export default function Notificaciones() {
   const tema = useTema();
-  const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
 
   const ICONO_TIPO: Record<
     TipoNotificacion,
@@ -132,13 +132,13 @@ export default function Notificaciones() {
   const denegado = permiso === 'denied';
 
   return (
-    <View className="flex-1 bg-surface">
+    <View className="flex-1 bg-surface" style={bordes}>
       {/* Encabezado (respeta el área segura: esta pantalla no usa el header de las pestañas) */}
       <View
-        className="flex-row items-center justify-between px-gutter-mobile"
-        style={{ paddingTop: insets.top, height: 64 + insets.top }}
+        className="flex-row items-center justify-between gap-2 px-gutter-mobile"
+        style={{ height: 64 }}
       >
-        <View className="flex-row items-center gap-2">
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
           <Pressable
             onPress={volver}
             accessibilityRole="button"
@@ -152,7 +152,7 @@ export default function Notificaciones() {
             />
           </Pressable>
 
-          <View>
+          <View className="min-w-0 flex-1">
             <Text className="text-headline-sm font-bold text-on-surface">
               Notificaciones
             </Text>
@@ -173,7 +173,8 @@ export default function Notificaciones() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 24 }}
+        // Centrado con ancho máximo; al final, espacio para el botón del micrófono
+        contentContainerStyle={{ ...estiloCentrado(), paddingBottom: ESPACIO_FINAL_PESTANAS }}
         showsVerticalScrollIndicator={false}
       >
         {/* Estado de permisos */}

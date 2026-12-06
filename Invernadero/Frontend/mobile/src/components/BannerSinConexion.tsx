@@ -35,7 +35,15 @@ export function ConBannerSinConexion({ activo, children }: { activo: boolean; ch
 
   return (
     <View style={{ flex: 1 }}>
-      {visible && <BannerSinConexion sinRed={sinRed} pendientes={pendientes} margenSuperior={insets.top} />}
+      {visible && (
+        <BannerSinConexion
+          sinRed={sinRed}
+          pendientes={pendientes}
+          margenSuperior={insets.top}
+          margenIzquierdo={insets.left}
+          margenDerecho={insets.right}
+        />
+      )}
       <SafeAreaInsetsContext.Provider value={insetsPantallas}>{children}</SafeAreaInsetsContext.Provider>
     </View>
   );
@@ -45,10 +53,15 @@ export function BannerSinConexion({
   sinRed,
   pendientes,
   margenSuperior = 0,
+  margenIzquierdo = 0,
+  margenDerecho = 0,
 }: {
   sinRed: boolean;
   pendientes: number;
   margenSuperior?: number;
+  /** Notch a los lados en horizontal. */
+  margenIzquierdo?: number;
+  margenDerecho?: number;
 }) {
   const tema = useTema();
   const qc = useQueryClient();
@@ -67,8 +80,13 @@ export function BannerSinConexion({
     <View
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      className="flex-row items-center gap-2 px-gutter-mobile pb-2"
-      style={{ paddingTop: margenSuperior + 8, backgroundColor: sinRed ? tema.tertiaryContainer : tema.secondaryContainer }}
+      className="flex-row items-center gap-2 pb-2"
+      style={{
+        paddingTop: margenSuperior + 8,
+        paddingLeft: margenIzquierdo + 12,
+        paddingRight: margenDerecho + 12,
+        backgroundColor: sinRed ? tema.tertiaryContainer : tema.secondaryContainer,
+      }}
     >
       <MaterialIcons
         name={sinRed ? 'cloud-off' : 'cloud-upload'}

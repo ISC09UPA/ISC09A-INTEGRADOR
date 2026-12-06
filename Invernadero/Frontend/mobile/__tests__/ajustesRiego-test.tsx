@@ -9,6 +9,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 jest.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+// La pantalla respeta la zona segura (notch a los lados en horizontal)
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 const mockEstado = jest.fn();
 jest.mock('@/hooks/useTelemetria', () => ({

@@ -1,6 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { useState } from 'react';
+import { ORIENTACIONES } from '@/hooks/useAcomodo';
 import { useTema } from '@/hooks/useTema';
 
 export interface Opcion<T extends string> {
@@ -55,6 +56,7 @@ export function Select<T extends string>({
         transparent
         animationType="fade"
         onRequestClose={() => setAbierto(false)}
+        supportedOrientations={ORIENTACIONES}
       >
         <Pressable
           className="flex-1 items-center justify-center bg-black/50 px-6"

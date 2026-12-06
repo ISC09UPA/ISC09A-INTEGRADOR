@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ANCHO_MAX_FORMULARIO, estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import { useSesion } from '../../store/useSesionStore';
 import { hapticoError, hapticoExito } from '../../utils/haptico';
 
@@ -13,6 +14,7 @@ import { hapticoError, hapticoExito } from '../../utils/haptico';
 export default function CambiarContrasena() {
   const tema = useTema();
   const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
   const cambiar = useSesion((s) => s.cambiarContrasena);
 
   const [actual, setActual] = useState('');
@@ -47,8 +49,12 @@ export default function CambiarContrasena() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface">
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 24 }}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      className="flex-1 bg-surface"
+      style={bordes}
+    >
+      <ScrollView contentContainerStyle={{ ...estiloCentrado(ANCHO_MAX_FORMULARIO), paddingBottom: insets.bottom + 24 }}>
         <View className="flex-row items-center gap-2 px-2 pt-2">
           <Pressable
             onPress={() => router.back()}

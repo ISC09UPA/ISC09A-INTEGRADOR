@@ -1,4 +1,5 @@
 import { Boton } from '@/components/ui/Botones';
+import { ANCHO_MAX_FORMULARIO, estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, Redirect, useLocalSearchParams } from 'expo-router';
@@ -26,6 +27,7 @@ const DIGITOS = 6;
  */
 export default function VerificarCorreo() {
   const tema = useTema();
+  const bordes = useBordesSeguros();
   const { usuario, verificarCorreo } = useSesion();
   const params = useLocalSearchParams<{ email?: string; espera?: string }>();
   const email = typeof params.email === 'string' ? params.email : '';
@@ -113,9 +115,9 @@ export default function VerificarCorreo() {
   const textoEspera = `${minutos}:${String(segundos % 60).padStart(2, '0')}`;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface">
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface" style={bordes}>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+        contentContainerStyle={{ ...estiloCentrado(ANCHO_MAX_FORMULARIO), flexGrow: 1, justifyContent: 'center' }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

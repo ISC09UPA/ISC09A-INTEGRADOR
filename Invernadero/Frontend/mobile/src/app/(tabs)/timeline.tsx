@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { ErrorConReintento, Vacio } from '@/components/ui/Estados';
 import { Select, type Opcion } from '@/components/ui/Select';
+import { estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -36,6 +37,7 @@ const MS_DIA = 86_400_000;
 
 export default function Timeline() {
   const tema = useTema();
+  const acomodo = useAcomodo();
 
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todo');
   const [filtroRango, setFiltroRango] = useState<FiltroRango>('semana');
@@ -226,12 +228,16 @@ export default function Timeline() {
             />
           )}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
-          contentContainerStyle={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16 }}
+          // Centrado con ancho máximo y fuera del notch en horizontal (la separación la pone ItemSeparatorComponent)
+          contentContainerStyle={estiloContenido(acomodo, { arriba: 0, abajo: 16, separacion: 0 })}
         />
       </View>
 
       {/* Pie: acciones secundarias */}
-      <View className="flex-row items-center justify-end border-t border-surface-container-high bg-surface px-4 py-2">
+      <View
+        className="flex-row items-center justify-end border-t border-surface-container-high bg-surface py-2"
+        style={{ paddingLeft: acomodo.margenIzquierdo, paddingRight: acomodo.margenDerecho }}
+      >
         <Pressable
           onPress={() => {
             hapticoToque();

@@ -38,7 +38,8 @@ export function Boton({
     <Pressable
       onPress={onPress}
       disabled={!activo}
-      className={`h-12 flex-row items-center justify-center gap-2 rounded-xl px-4 min-h-[48px] ${activo ? 'active:opacity-90' : 'opacity-50'} ${className}`}
+      // Alto mínimo (no fijo): si el texto no cabe en una línea crece, y los botones de la misma fila se estiran igual
+      className={`flex-row items-center justify-center gap-2 rounded-xl px-4 py-2 min-h-[48px] ${activo ? 'active:opacity-90' : 'opacity-50'} ${className}`}
       style={{ backgroundColor: fondos[variante] }}
       {...resto}
     >
@@ -50,7 +51,7 @@ export function Boton({
       )}
 
       <Text
-        className="text-[14px] leading-5 font-semibold"
+        className="shrink text-center text-[14px] leading-5 font-semibold"
         style={{ color: textos[variante] }}
       >
         {texto}

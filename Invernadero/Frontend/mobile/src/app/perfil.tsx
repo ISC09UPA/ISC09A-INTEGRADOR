@@ -6,7 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import { useSesion } from '../../store/useSesionStore';
 import { relativo } from '../../utils/formato';
 import { hapticoToque } from '../../utils/haptico';
@@ -19,7 +19,7 @@ export default function Perfil() {
   const dispositivo = useDispositivo();
   const recibirAlertas = useRecibirAlertas();
   const cambiarAlertas = useCambiarRecibirAlertas();
-  const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
   const [cerrar, setCerrar] = useState(false);
 
   const online = dispositivo.data?.online ?? false;
@@ -30,11 +30,11 @@ export default function Perfil() {
   }
 
   return (
-    <View className="flex-1 bg-surface">
-      {/* Encabezado: respeta el área segura */}
+    <View className="flex-1 bg-surface" style={bordes}>
+      {/* Encabezado: respeta el área segura (arriba y el notch a los lados) */}
       <View
         className="flex-row items-center px-gutter-mobile"
-        style={{ paddingTop: insets.top, height: 64 + insets.top }}
+        style={{ height: 64 }}
       >
         <Pressable
           onPress={volver}
@@ -47,7 +47,7 @@ export default function Perfil() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ ...estiloCentrado(720), paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
       >
         {/* Tarjeta usuario grande */}
@@ -143,7 +143,7 @@ export default function Perfil() {
               accessibilityRole="button"
               accessibilityLabel="Cambiar contraseña"
             >
-              <View className="flex-row items-center gap-2">
+              <View className="min-w-0 flex-1 flex-row items-center gap-2">
                 <View className="h-9 w-9 items-center justify-center rounded-xl bg-secondary-container">
                   <MaterialIcons name="lock-reset" size={20} color={tema.onSecondaryContainer} />
                 </View>
@@ -159,7 +159,7 @@ export default function Perfil() {
               accessibilityRole="button"
               accessibilityLabel="Abrir notificaciones"
             >
-              <View className="flex-row items-center gap-2">
+              <View className="min-w-0 flex-1 flex-row items-center gap-2">
                 <View className="h-9 w-9 items-center justify-center rounded-xl bg-secondary-container">
                   <MaterialIcons
                     name="notifications"
