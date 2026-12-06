@@ -4,13 +4,15 @@ import os
 import config
 
 # Ajustes que la app cambia en caliente y que deben sobrevivir a un reinicio: humedad mínima (riego adaptativo),
-# temperaturas del ventilador y lux de la lámpara. Se guardan junto al programa en ajustes.json (no se sube a git).
+# temperaturas del ventilador, lux de la lámpara, modo automático y paro de emergencia.
+# Se guardan junto al programa en ajustes.json (no se sube a git).
 # Los rangos son los mismos que valida la API (Application/DTOs/ComandoDtos.cs).
 RUTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ajustes.json")
 
 UMBRAL_MIN = 5
 UMBRAL_MAX = 90
 MARGEN_OBJETIVO = 10  # el objetivo siempre queda al menos 10 puntos arriba del mínimo
+OBJETIVO_MAX = 90     # humedad objetivo (dejar de regar) máxima que se acepta desde la app
 _OBJETIVO_BASE = config.HUMEDAD_OBJETIVO  # el de config.py
 
 # Ventilador (°C): enciende en "encender" y apaga en "apagar", al menos 1 °C abajo (histéresis)
@@ -33,9 +35,11 @@ def _leer():
         return {}
 
 
-def _guardar(cambios):
+def _guardar(cambios, quitar=()):
     datos = _leer()
     datos.update(cambios)
+    for clave in quitar:
+        datos.pop(clave, None)
     temporal = RUTA + ".tmp"
     with open(temporal, "w", encoding="utf-8") as archivo:
         json.dump(datos, archivo)
@@ -47,8 +51,14 @@ def cargar():
     datos = _leer()
     if "humedadMinima" in datos:
         try:
-            _validar_umbral(float(datos["humedadMinima"]))
-            _aplicar_umbral(float(datos["humedadMinima"]))
+            minima = float(datos["humedadMinima"])
+            _validar_umbral(minima)
+            # El objetivo guardado (riego por especie) manda; sin él, el de siempre
+            objetivo = datos.get("humedadObjetivo")
+            if objetivo is not None:
+                objetivo = float(objetivo)
+                _validar_objetivo(minima, objetivo)
+            _aplicar_umbral(minima, objetivo)
             print(f">> Umbral guardado: riega abajo de {config.HUMEDAD_MINIMA:.0f} % "
                   f"hasta {config.HUMEDAD_OBJETIVO:.0f} %")
         except (TypeError, ValueError) as e:
@@ -74,18 +84,37 @@ def _validar_umbral(valor):
         raise ValueError(f"la humedad mínima debe estar entre {UMBRAL_MIN} y {UMBRAL_MAX} %")
 
 
-# Cambia la humedad mínima y la guarda; devuelve (minima, objetivo)
-def cambiar_umbral(valor):
+def _validar_objetivo(minima, objetivo):
+    if objetivo > OBJETIVO_MAX:
+        raise ValueError(f"la humedad objetivo debe ser como máximo {OBJETIVO_MAX} %")
+    if objetivo < minima + MARGEN_OBJETIVO:
+        raise ValueError(f"la humedad objetivo debe estar al menos {MARGEN_OBJETIVO} puntos arriba de la mínima")
+
+
+# Cambia la humedad mínima (y el objetivo, si viene) y la guarda; devuelve (minima, objetivo).
+# Sin objetivo queda como antes: max(HUMEDAD_OBJETIVO de config.py, mínima + 10), y se olvida el objetivo guardado.
+def cambiar_umbral(valor, objetivo=None):
     valor = float(valor)
     _validar_umbral(valor)
-    _aplicar_umbral(valor)
-    _guardar({"humedadMinima": config.HUMEDAD_MINIMA})
+    if objetivo is not None:
+        objetivo = float(objetivo)
+        _validar_objetivo(valor, objetivo)
+    _aplicar_umbral(valor, objetivo)
+    if objetivo is None:
+        _guardar({"humedadMinima": config.HUMEDAD_MINIMA}, quitar=("humedadObjetivo",))
+    else:
+        _guardar({"humedadMinima": config.HUMEDAD_MINIMA, "humedadObjetivo": config.HUMEDAD_OBJETIVO})
     return config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO
 
 
-def _aplicar_umbral(valor):
+# Con objetivo (riego por especie, p. ej. Burrito 15 % → 30 %) se usa ese; antes quedaba en max(60, mínima + 10)
+# y con un umbral de 15 seguía regando hasta 60 %.
+def _aplicar_umbral(valor, objetivo=None):
     config.HUMEDAD_MINIMA = round(valor, 1)
-    config.HUMEDAD_OBJETIVO = max(_OBJETIVO_BASE, config.HUMEDAD_MINIMA + MARGEN_OBJETIVO)
+    if objetivo is None:
+        config.HUMEDAD_OBJETIVO = max(_OBJETIVO_BASE, config.HUMEDAD_MINIMA + MARGEN_OBJETIVO)
+    else:
+        config.HUMEDAD_OBJETIVO = round(objetivo, 1)
 
 
 def validar_ventilador(encender, apagar):
@@ -124,6 +153,22 @@ def cambiar_lampara(encender, apagar):
     config.LUZ_LAMPARA_ON, config.LUZ_LAMPARA_OFF = encender, apagar
     _guardar({"lamparaEncenderLux": encender, "lamparaApagarLux": apagar})
     return encender, apagar
+
+
+# Modo guardado: (riego automático, paro de emergencia). Sin archivo o con valores raros: (True, False).
+# Si hay paro, el riego automático siempre queda apagado.
+def modo():
+    datos = _leer()
+    automatico, paro = datos.get("riegoAutomatico", True), datos.get("paroEmergencia", False)
+    if not isinstance(automatico, bool) or not isinstance(paro, bool):
+        print("!! Modo guardado inválido; se arranca en automático y sin paro")
+        return True, False
+    return automatico and not paro, paro
+
+
+# Guarda el modo para que sobreviva a un reinicio
+def guardar_modo(automatico, paro):
+    _guardar({"riegoAutomatico": bool(automatico), "paroEmergencia": bool(paro)})
 
 
 # Lo que se reporta en el comando "estado"

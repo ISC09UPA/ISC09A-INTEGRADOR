@@ -20,6 +20,9 @@ import {
 } from 'expo-audio';
 
 import { usePermisos } from '@/hooks/usePermisos';
+import { useRefrescarEstado } from '@/hooks/useTelemetria';
+import { useQueryClient } from '@tanstack/react-query';
+import { MENSAJE_SIN_RED, estaSinRed } from '../../services/offline/conexion';
 import { MENSAJE_SIN_PERMISO } from '../../utils/permisos';
 import { servicioReconocimiento, type SesionReconocimiento } from './reconocimiento';
 import { servicioEnvio, type ResultadoVoz } from './envio';
@@ -194,6 +197,11 @@ export function VozProvider({ children }: { children: ReactNode }) {
       avisar(`${MENSAJE_SIN_PERMISO} para usar los comandos por voz.`);
       return false;
     }
+    // Las órdenes por voz no se encolan: sin red ni se graba
+    if (estaSinRed()) {
+      avisar(MENSAJE_SIN_RED);
+      return false;
+    }
     if (actual === 'review') {
       avisar('Confirma o elimina la grabación actual antes de grabar otra.');
       return false;
@@ -310,11 +318,18 @@ export function VozProvider({ children }: { children: ReactNode }) {
   const cancelarGrabacion = useCallback(() => cerrar('cancelar'), [cerrar]);
 
   // ── Revisión / envío ──────────────────────────────────────────────────
+  const qc = useQueryClient();
+  const refrescarEstado = useRefrescarEstado();
+
   const confirmarYEnviar = useCallback(async () => {
     const conservada = grabacionRef.current;
     if (estadoRef.current !== 'review' || !conservada || enviandoRef.current) return;
     if (!puedeControlarRef.current) {
       avisar(`${MENSAJE_SIN_PERMISO} para usar los comandos por voz.`);
+      return;
+    }
+    if (estaSinRed()) {
+      avisar(MENSAJE_SIN_RED);
       return;
     }
 
@@ -331,13 +346,16 @@ export function VozProvider({ children }: { children: ReactNode }) {
       setGrabacion(conTexto);
       setResultado(respuesta);
       cambiarEstado('sent');
+      // Igual que los botones: el estado nuevo se pide a los 2 y 5 s; el conteo de riegos también si fue regar
+      if (respuesta.ejecutado) refrescarEstado();
+      if (respuesta.accion === 'regar') void qc.invalidateQueries({ queryKey: ['riegosManualesHoy'] });
     } catch (error) {
       avisar(error instanceof Error ? error.message : 'No se pudo enviar la grabación.');
     } finally {
       enviandoRef.current = false;
       setEnviando(false);
     }
-  }, [avisar, cambiarEstado]);
+  }, [avisar, cambiarEstado, qc, refrescarEstado]);
 
   const eliminarGrabacion = useCallback(() => {
     if (estadoRef.current !== 'review' || enviandoRef.current) return;

@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { ErrorConReintento, Vacio } from '@/components/ui/Estados';
 import { Select, type Opcion } from '@/components/ui/Select';
+import { estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
 import { useTema } from '@/hooks/useTema';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { timelineService } from '../../../services';
+import { sinRepetidos, type CursorTimeline } from '../../../services/timelineService';
 import { hapticoToque } from '../../../utils/haptico';
 
 type FiltroTipo = 'todo' | 'riego' | 'alerta' | 'ia';
@@ -36,6 +38,7 @@ const MS_DIA = 86_400_000;
 
 export default function Timeline() {
   const tema = useTema();
+  const acomodo = useAcomodo();
 
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todo');
   const [filtroRango, setFiltroRango] = useState<FiltroRango>('semana');
@@ -47,12 +50,14 @@ export default function Timeline() {
 
   const eventos = useInfiniteQuery({
     queryKey: ['eventos', filtroTipo],
-    queryFn: ({ pageParam }) => timelineService.listarEventos({ tipo: filtroTipo, pagina: pageParam }),
-    initialPageParam: 0,
-    getNextPageParam: (ultima) => ultima.siguientePagina ?? undefined,
+    // Por cursor (antes de la fecha + id del último cargado): un evento nuevo no recorre las páginas ya cargadas
+    queryFn: ({ pageParam }) => timelineService.listarEventos({ tipo: filtroTipo, antesDe: pageParam }),
+    initialPageParam: null as CursorTimeline | null,
+    getNextPageParam: (ultima) => ultima.siguiente ?? undefined,
   });
 
-  const todas = eventos.data?.pages.flatMap((p) => p.eventos) ?? [];
+  // Por si acaso, sin repetidos por id (se queda el primero): FlatList truena con dos keys iguales
+  const todas = sinRepetidos(eventos.data?.pages.flatMap((p) => p.eventos) ?? []);
   const total = eventos.data?.pages[0]?.totalFiltrado ?? 0;
 
   // El rango se aplica en la pantalla, sobre los eventos ya cargados.
@@ -226,12 +231,16 @@ export default function Timeline() {
             />
           )}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
-          contentContainerStyle={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16 }}
+          // Centrado con ancho máximo y fuera del notch en horizontal (la separación la pone ItemSeparatorComponent)
+          contentContainerStyle={estiloContenido(acomodo, { arriba: 0, abajo: 16, separacion: 0 })}
         />
       </View>
 
       {/* Pie: acciones secundarias */}
-      <View className="flex-row items-center justify-end border-t border-surface-container-high bg-surface px-4 py-2">
+      <View
+        className="flex-row items-center justify-end border-t border-surface-container-high bg-surface py-2"
+        style={{ paddingLeft: acomodo.margenIzquierdo, paddingRight: acomodo.margenDerecho }}
+      >
         <Pressable
           onPress={() => {
             hapticoToque();

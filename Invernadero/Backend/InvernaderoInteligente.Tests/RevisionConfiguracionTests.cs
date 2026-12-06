@@ -23,6 +23,7 @@ public class RevisionConfiguracionTests
         ["CustomVision:Especies:PublishedName"] = "n1",
         ["CustomVision:Estado:ProjectId"] = "p2",
         ["CustomVision:Estado:PublishedName"] = "n2",
+        ["Fotos:BlobUrl"] = "https://cuenta.blob.core.windows.net",
         ["AzureSpeech:Key"] = "k",
         ["AzureSpeech:Region"] = "southcentralus",
         ["AzureMaps:Key"] = "k",
@@ -94,7 +95,30 @@ public class RevisionConfiguracionTests
         var valores = Completa();
         valores["AzureMl:ScoringUri"] = "http://ml.example.com/score";
 
-        Assert.False(Servicio(Revisar(valores), "Predicción (Azure ML)").Configurado);
+        Assert.False(Servicio(Revisar(valores), Prediccion).Configurado);
+    }
+
+    private const string Prediccion = "Predicción (endpoint de Azure ML, opcional)";
+
+    [Fact]
+    public void AzureMl_SinEndpoint_NoFaltaNada_PorqueCorreElModeloLocal()
+    {
+        var valores = Completa();
+        valores.Remove("AzureMl:ScoringUri");
+        valores.Remove("AzureMl:Key");
+
+        var prediccion = Servicio(Revisar(valores), Prediccion);
+        Assert.True(prediccion.Configurado);
+        Assert.Empty(prediccion.Faltantes);
+    }
+
+    [Fact]
+    public void AzureMl_AMedias_PideLaOtraVariable()
+    {
+        var valores = Completa();
+        valores.Remove("AzureMl:Key");
+
+        Assert.Contains(Servicio(Revisar(valores), Prediccion).Faltantes, f => f.Contains("AzureMl__Key"));
     }
 
     [Fact]

@@ -4,4 +4,8 @@ adafruit-circuitpython-ads1x15
 smbus2
 python-dotenv
 azure-iot-device
-opencv-python-headless
+# Versiones mínimas sin vulnerabilidades conocidas (pip-audit, dic 2026). urllib3 y requests llegan con
+# azure-iot-device. Piden Python >= 3.10 (Raspberry Pi OS Bookworm trae 3.11).
+python-dotenv>=1.2.2; python_version >= "3.10"
+requests>=2.33.0; python_version >= "3.10"
+urllib3>=2.8.0; python_version >= "3.10"

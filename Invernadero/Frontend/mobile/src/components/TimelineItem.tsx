@@ -82,9 +82,9 @@ export function TimelineItem({
           className="min-w-0 flex-1 rounded-xl p-3.5 shadow-sm"
           style={{ backgroundColor: tema.surfaceContainerLowest }}
         >
-          <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center justify-between gap-2">
             <Text
-              className="text-label-sm font-semibold uppercase"
+              className="shrink text-label-sm font-semibold uppercase"
               style={{
                 color: evento.tipo === 'alerta' ? tema.error : tema.onSurfaceVariant,
               }}
@@ -133,10 +133,12 @@ export function TimelineItem({
           </Text>
 
           {imagen && (
-            <View className="mt-2 h-24 overflow-hidden rounded-lg">
+            // Proporción de la webcam (16:9) con ancho máximo: en horizontal no se vuelve una tira recortada
+            <View className="mt-2 w-full overflow-hidden rounded-lg" style={{ aspectRatio: 16 / 9, maxWidth: 320 }}>
               <Image
                 source={{ uri: imagen }}
                 style={{ width: '100%', height: '100%' }}
+                contentFit="cover"
               />
 
               <View className="absolute bottom-1.5 right-2 flex-row items-center gap-1 rounded-full bg-black/70 px-2 py-0.5">

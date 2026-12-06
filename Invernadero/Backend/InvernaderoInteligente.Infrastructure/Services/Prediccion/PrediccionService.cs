@@ -7,11 +7,15 @@ using InvernaderoInteligente.Application.Exceptions;
 using InvernaderoInteligente.Application.Interfaces;
 using InvernaderoInteligente.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using InvernaderoInteligente.Infrastructure.Services.Prediccion;
 using Microsoft.Extensions.Logging;
 
 namespace InvernaderoInteligente.Infrastructure.Services;
 
-/// <summary>App settings AzureMl__ScoringUri y AzureMl__Key (endpoint invernadero-prediccion).</summary>
+/// <summary>
+/// App settings AzureMl__ScoringUri y AzureMl__Key (endpoint invernadero-prediccion). Opcionales: sin ellos la
+/// predicción corre dentro de la API con el modelo ONNX.
+/// </summary>
 public sealed class AzureMlOpciones
 {
     public string? ScoringUri { get; set; }
@@ -19,29 +23,72 @@ public sealed class AzureMlOpciones
 }
 
 /// <summary>
-/// Arma la petición modo "historial" de Invernadero/ML/score.py con lo que hay en la base
-/// (lecturas promediadas por hora de los últimos 10 días + riegos) y las mediciones que manda
-/// la app, y llama al endpoint en línea de Azure ML.
+/// Arma el historial de Invernadero/ML/score.py (modo "historial") con lo que hay en la base (lecturas promediadas
+/// por hora de los últimos 10 días + riegos) y las mediciones que manda la app, y predice:
+/// con el endpoint de Azure ML si AzureMl__ScoringUri y AzureMl__Key están configurados; si no, o si el endpoint
+/// no responde, con el mismo modelo en ONNX dentro de la API. La respuesta dice cuál se usó (Motor).
 /// </summary>
-public sealed class AzureMlPrediccionService(
+public sealed class PrediccionService(
     HttpClient http,
     AzureMlOpciones opciones,
+    ModeloPrediccionLocal local,
     InvernaderoDbContext db,
-    ILogger<AzureMlPrediccionService> logger) : IPrediccionService
+    ILogger<PrediccionService> logger) : IPrediccionService
 {
     private const int DiasDeHistorial = 10;
     private const int DiasRealesMinimos = 8;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public bool Configurado =>
+    public bool EndpointConfigurado =>
         !string.IsNullOrWhiteSpace(opciones.ScoringUri) && !string.IsNullOrWhiteSpace(opciones.Key);
+
+    public bool Configurado => EndpointConfigurado || local.Disponible;
 
     public async Task<PrediccionDto> PredecirAsync(SolicitarPrediccionDto dto, CancellationToken ct = default)
     {
         if (!Configurado)
             throw new ServicioIaNoDisponibleException(
-                "El modelo de Azure ML no está configurado en el servidor (faltan AzureMl__ScoringUri y AzureMl__Key).");
+                "La predicción no está disponible: no hay endpoint de Azure ML ni modelo local en el servidor.");
 
+        var (historial, fuente, diasReales) = await ArmarHistorialAsync(dto, ct);
+
+        PrediccionDto prediccion;
+        if (EndpointConfigurado)
+        {
+            try
+            {
+                prediccion = await PredecirConEndpointAsync(historial, ct);
+                prediccion.Motor = "endpoint";
+            }
+            catch (ServicioIaNoDisponibleException ex) when (local.Disponible)
+            {
+                // Endpoint borrado, apagado o caído: el mismo modelo corre aquí
+                logger.LogWarning("Azure ML no respondió ({Motivo}); se usa el modelo local", ex.Message);
+                prediccion = PredecirLocal(historial);
+            }
+        }
+        else
+        {
+            prediccion = PredecirLocal(historial);
+        }
+
+        prediccion.HorasDeDatos = historial.Lecturas.Select(l => l.FechaHora).Distinct().Count();
+        prediccion.RiegosUsados = historial.Riegos.Count;
+        prediccion.Fuente = fuente;
+        prediccion.DiasReales = diasReales;
+        return prediccion;
+    }
+
+    private PrediccionDto PredecirLocal(DatosDemoPrediccion.Historial historial)
+    {
+        var prediccion = local.Predecir(historial);
+        prediccion.Motor = "local";
+        return prediccion;
+    }
+
+    private async Task<(DatosDemoPrediccion.Historial Historial, string Fuente, int DiasReales)> ArmarHistorialAsync(
+        SolicitarPrediccionDto dto, CancellationToken ct)
+    {
         var ahora = DateTime.UtcNow;
         var desde = ahora.AddDays(-DiasDeHistorial);
 
@@ -108,6 +155,12 @@ public sealed class AzureMlPrediccionService(
             (lecturas, riegos, mediciones, fuente) = (demo.Lecturas, demo.Riegos, demo.Mediciones, "demostracion");
         }
 
+        return (new DatosDemoPrediccion.Historial(lecturas, riegos, mediciones.OrderBy(m => m.Fecha).ToList()), fuente, diasReales);
+    }
+
+    private async Task<PrediccionDto> PredecirConEndpointAsync(DatosDemoPrediccion.Historial historial, CancellationToken ct)
+    {
+        var (lecturas, riegos, mediciones) = (historial.Lecturas, historial.Riegos, historial.Mediciones);
         var peticion = new
         {
             modo = "historial",
@@ -141,9 +194,11 @@ public sealed class AzureMlPrediccionService(
         {
             respuesta = await http.SendAsync(solicitud, ct);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException ||
+                                   (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
-            logger.LogError(ex, "No se pudo conectar con Azure ML");
+            // Sin conexión o tiempo agotado (no cuando la app canceló la petición)
+            logger.LogWarning(ex, "No se pudo conectar con Azure ML");
             throw new ServicioIaNoDisponibleException("No se pudo conectar con el modelo de Azure ML. Intenta de nuevo.");
         }
 
@@ -157,7 +212,16 @@ public sealed class AzureMlPrediccionService(
                     $"El modelo de Azure ML respondió {(int)respuesta.StatusCode}. ¿Está publicado el endpoint?");
             }
 
-            using var documento = JsonDocument.Parse(cuerpo);
+            JsonDocument documento;
+            try
+            {
+                documento = JsonDocument.Parse(cuerpo);
+            }
+            catch (JsonException)
+            {
+                throw new ServicioIaNoDisponibleException("Azure ML devolvió una respuesta que no es JSON.");
+            }
+            using var _ = documento;
             var raiz = documento.RootElement;
             // Algunos servidores de scoring devuelven el JSON como texto: se lee una segunda vez
             using var interno = raiz.ValueKind == JsonValueKind.String ? JsonDocument.Parse(raiz.GetString()!) : null;
@@ -169,13 +233,8 @@ public sealed class AzureMlPrediccionService(
                     $"El modelo no pudo predecir con los datos actuales: {error.GetString()}. " +
                     "Necesita ~8 días de lecturas y al menos 2 mediciones de la planta.");
 
-            var prediccion = raiz.Deserialize<PrediccionDto>(Json)
+            return raiz.Deserialize<PrediccionDto>(Json)
                 ?? throw new ServicioIaNoDisponibleException("Azure ML devolvió una respuesta vacía.");
-            prediccion.HorasDeDatos = lecturas.Select(l => l.FechaHora).Distinct().Count();
-            prediccion.RiegosUsados = riegos.Count;
-            prediccion.Fuente = fuente;
-            prediccion.DiasReales = diasReales;
-            return prediccion;
         }
     }
 }

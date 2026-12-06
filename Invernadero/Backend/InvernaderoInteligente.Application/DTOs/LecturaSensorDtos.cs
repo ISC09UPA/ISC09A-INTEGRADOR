@@ -66,7 +66,10 @@ public class LecturasOpciones
 /// <summary>Filtros opcionales del GET.</summary>
 public class FiltroExportacionLecturasDto
 {
+    [MaxLength(50)]
     public string? SensorId { get; set; }
+
+    [MaxLength(30)]
     public string? Tipo { get; set; }
 
     [Range(1, int.MaxValue)]

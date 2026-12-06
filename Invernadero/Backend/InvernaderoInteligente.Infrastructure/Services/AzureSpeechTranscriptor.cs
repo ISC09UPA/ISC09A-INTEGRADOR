@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace InvernaderoInteligente.Infrastructure.Services;
 
-/// <summary>App settings AzureSpeech__Key y AzureSpeech__Region (opcional AzureSpeech__Locale).</summary>
+/// <summary>App settings AzureSpeech__Key y AzureSpeech__Region (opcional AzureSpeech__Locales).</summary>
 public sealed class AzureSpeechOpciones
 {
     public string? Key { get; set; }
@@ -14,7 +14,18 @@ public sealed class AzureSpeechOpciones
 
     /// <summary>Opcional: endpoint propio (https://recurso.cognitiveservices.azure.com). Si no, se usa la región.</summary>
     public string? Endpoint { get; set; }
-    public string Locale { get; set; } = "es-MX";
+
+    /// <summary>
+    /// Idiomas que Azure puede detectar, separados por coma (AzureSpeech__Locales = "es-MX,en-US").
+    /// Con más de uno, Azure detecta cuál se habló y lo devuelve en cada frase.
+    /// </summary>
+    public string Locales { get; set; } = "es-MX,en-US";
+
+    public string[] ListaLocales()
+    {
+        var lista = (Locales ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return lista.Length > 0 ? lista : ["es-MX", "en-US"];
+    }
 }
 
 /// <summary>
@@ -32,7 +43,7 @@ public sealed class AzureSpeechTranscriptor(
         !string.IsNullOrWhiteSpace(opciones.Key) &&
         (!string.IsNullOrWhiteSpace(opciones.Region) || !string.IsNullOrWhiteSpace(opciones.Endpoint));
 
-    public async Task<string> TranscribirAsync(Stream audio, string nombreArchivo, string contentType, CancellationToken ct = default)
+    public async Task<TranscripcionVoz> TranscribirAsync(Stream audio, string nombreArchivo, string contentType, CancellationToken ct = default)
     {
         if (!Configurado)
             throw new ServicioIaNoDisponibleException(
@@ -57,7 +68,7 @@ public sealed class AzureSpeechTranscriptor(
 
         var definicion = new StringContent(JsonSerializer.Serialize(new
         {
-            locales = new[] { opciones.Locale },
+            locales = opciones.ListaLocales(),
             profanityFilterMode = "Masked"
         }));
         definicion.Headers.ContentType = null;
@@ -97,16 +108,41 @@ public sealed class AzureSpeechTranscriptor(
                 };
             }
 
-            using var documento = JsonDocument.Parse(cuerpo);
-            if (documento.RootElement.TryGetProperty("combinedPhrases", out var frases))
-            {
-                foreach (var frase in frases.EnumerateArray())
-                {
-                    if (frase.TryGetProperty("text", out var texto) && !string.IsNullOrWhiteSpace(texto.GetString()))
-                        return texto.GetString()!.Trim();
-                }
-            }
-            return string.Empty;
+            return LeerRespuesta(cuerpo, opciones.ListaLocales());
         }
+    }
+
+    /// <summary>
+    /// Texto de combinedPhrases y el idioma de phrases[].locale (el que más duró, si hay varios).
+    /// Con un solo idioma configurado, ese es el idioma aunque Azure no lo diga.
+    /// </summary>
+    public static TranscripcionVoz LeerRespuesta(string cuerpo, IReadOnlyList<string> locales)
+    {
+        using var documento = JsonDocument.Parse(cuerpo);
+        var raiz = documento.RootElement;
+
+        var texto = string.Empty;
+        if (raiz.TryGetProperty("combinedPhrases", out var combinadas) && combinadas.ValueKind == JsonValueKind.Array)
+        {
+            texto = combinadas.EnumerateArray()
+                .Select(f => f.TryGetProperty("text", out var t) ? t.GetString() : null)
+                .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))?.Trim() ?? string.Empty;
+        }
+
+        string? locale = null;
+        if (raiz.TryGetProperty("phrases", out var frases) && frases.ValueKind == JsonValueKind.Array)
+        {
+            locale = frases.EnumerateArray()
+                .Where(f => f.TryGetProperty("locale", out var l) && !string.IsNullOrWhiteSpace(l.GetString()))
+                .GroupBy(f => f.GetProperty("locale").GetString()!)
+                .OrderByDescending(g => g.Sum(f =>
+                    f.TryGetProperty("durationMilliseconds", out var d) && d.TryGetInt64(out var ms) ? ms : 1))
+                .Select(g => g.Key)
+                .FirstOrDefault();
+        }
+        if (locale is null && locales.Count == 1)
+            locale = locales[0];
+
+        return new TranscripcionVoz(texto, locale);
     }
 }

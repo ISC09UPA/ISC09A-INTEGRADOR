@@ -98,16 +98,18 @@ public sealed class FotosCamaraTests(ApiPruebas api) : IClassFixture<ApiPruebas>
     }
 
     [Fact]
-    public async Task SoloSeConservanLasUltimas24()
+    public async Task LaImagenVaAlAlmacen_EnLaBaseSoloSusDatos()
     {
         var inv = NuevoInvernadero();
-        var cliente = api.CreateClient();
-        for (var i = 0; i < FotoCamaraService.FotosConservadas + 3; i++)
-            Assert.Equal(HttpStatusCode.Created, (await cliente.PostAsync("/api/Fotos", Formulario(Jpeg, inv))).StatusCode);
+        var subida = await (await api.CreateClient().PostAsync("/api/Fotos", Formulario(Png, inv)))
+            .Content.ReadFromJsonAsync<FotoCamaraDto>();
 
         using var scope = api.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<InvernaderoDbContext>();
-        Assert.Equal(FotoCamaraService.FotosConservadas, await db.FotosCamara.CountAsync(f => f.InvernaderoId == inv));
+        var fila = await db.FotosCamara.SingleAsync(f => f.Id == subida!.Id);
+        Assert.Matches(@"^camara/\d{4}/\d{2}/\d{8}T\d{6}-[0-9a-f]{32}\.png$", fila.BlobNombre);
+        Assert.Equal(Png.Length, fila.Bytes);
+        Assert.Equal(Png, await File.ReadAllBytesAsync(Path.Combine(api.CarpetaFotos, fila.BlobNombre)));
     }
 
     [Fact]

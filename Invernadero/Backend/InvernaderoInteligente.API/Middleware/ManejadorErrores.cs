@@ -1,3 +1,4 @@
+using InvernaderoInteligente.Application.Seguridad;
 using InvernaderoInteligente.Application.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -25,22 +26,29 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             CorreoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Correo no disponible"),
             ServicioIaNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Servicio de IA no disponible"),
             DispositivoNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Raspberry no disponible"),
+            AlmacenFotosNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Almacenamiento de fotos no disponible"),
             ComandoSinPermisoException => (StatusCodes.Status403Forbidden, "Sin permiso"),
             LimiteRiegosException => (StatusCodes.Status429TooManyRequests, "Límite de riegos manuales"),
+            LimiteFotosException => (StatusCodes.Status429TooManyRequests, "Límite de fotos"),
+            LimiteRiegosDiaException => (StatusCodes.Status409Conflict, "Límite de riegos manuales del día"),
             ParoEmergenciaActivoException => (StatusCodes.Status409Conflict, "Paro de emergencia activo"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
+            // Kestrel: cuerpo de más de 1 MB (413) u otra petición mal formada; antes salía como 500
+            BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } =>
+                (StatusCodes.Status413PayloadTooLarge, "Solicitud demasiado grande"),
+            BadHttpRequestException mala => (mala.StatusCode, "Solicitud no válida"),
             _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
         };
 
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError(ex, "Error no controlado en {Metodo} {Ruta}", http.Request.Method, http.Request.Path);
         else
-            logger.LogInformation("{Titulo} en {Ruta}: {Detalle}", titulo, http.Request.Path, ex.Message);
+            logger.LogInformation("{Titulo} en {Ruta}: {Detalle}", titulo, http.Request.Path, Privacidad.Limpiar(ex.Message));
 
         http.Response.StatusCode = status;
         if (ex is EsperaReenvioException espera)
             http.Response.Headers.RetryAfter = espera.Segundos.ToString();
-        if (ex is LimiteRiegosException limite)
+        if (ex is LimiteComandoException limite)
             http.Response.Headers.RetryAfter = limite.Segundos.ToString();
 
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
@@ -72,8 +80,8 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         }
         if (ex is ComandoRechazadoException rechazado)
             problema.Extensions["codigo"] = rechazado.Codigo;
-        if (ex is LimiteRiegosException limiteRiegos)
-            problema.Extensions["esperaSegundos"] = limiteRiegos.Segundos;
+        if (ex is LimiteComandoException limiteComando)
+            problema.Extensions["esperaSegundos"] = limiteComando.Segundos;
         return problema;
     }
 }

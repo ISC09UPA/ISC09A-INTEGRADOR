@@ -3,11 +3,11 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Text, View } from 'react-native';
-import { backendApiEnabled } from '../../services/backendApi';
+import { backendApiEnabled, conSesion } from '../../services/backendApi';
 import { ultimaFoto } from '../../services/camaraService';
 import { relativo } from '../../utils/formato';
 
-/** La Raspberry toma una foto cada INTERVALO_FOTO_S (1 h); revisar cada 5 min basta. */
+/** La Raspberry toma una foto cada INTERVALO_FOTO_S (2 h, de día) o con "Tomar foto"; revisar cada 5 min basta. */
 const INTERVALO_FOTO_MS = 5 * 60_000;
 
 /**
@@ -33,15 +33,16 @@ function FotoReal({ online }: { online: boolean }) {
       <Aviso
         online={online}
         titulo="La cámara todavía no ha mandado fotos"
-        detalle="La Raspberry sube una foto cada hora cuando tiene configurada la API."
+        detalle="La Raspberry sube una foto cada 2 horas de día (8:00 a 20:00), o al tocar «Tomar foto»."
       />
     );
   }
 
   return (
-    <View className="relative h-64 w-full overflow-hidden rounded-2xl">
+    // 16:9 como la webcam (1280x720): la foto se ve completa y sin deformarse en vertical y horizontal
+    <View className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: 16 / 9 }}>
       <Image
-        source={foto.data.fuente}
+        source={conSesion(foto.data.fuente)}
         style={{ width: '100%', height: '100%' }}
         contentFit="cover"
         accessibilityLabel="Última foto de la cámara del invernadero"

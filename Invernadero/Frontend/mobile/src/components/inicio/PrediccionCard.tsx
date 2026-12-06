@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { MENSAJE_SIN_RED, useSinRed } from '../../../services/offline/conexion';
 import { proximoRelativo } from '../../../utils/formato';
 
 /** Predicción del modelo de Azure ML: próximo riego, agua en 24 h, crecimiento y umbral. */
@@ -16,6 +17,7 @@ export function PrediccionCard() {
   const consulta = usePrediccion();
   const dispositivo = useDispositivo();
   const aplicar = useAplicarUmbral();
+  const sinRed = useSinRed();
   // El umbral es un ajuste: solo admin (la API responde 403 a operador y visitante)
   const { puedeAjustar } = usePermisos();
   const [confirmar, setConfirmar] = useState(false);
@@ -31,7 +33,7 @@ export function PrediccionCard() {
     <Card className="gap-2">
       <View className="flex-row items-center gap-2">
         <MaterialCommunityIcons name="brain" size={20} color={tema.primary} />
-        <Text className="text-title-sm text-on-surface" style={{ fontWeight: '600' }}>
+        <Text className="flex-1 text-title-sm text-on-surface" style={{ fontWeight: '600' }}>
           Predicción (Azure ML)
         </Text>
       </View>
@@ -87,16 +89,19 @@ export function PrediccionCard() {
               </Text>
               {puedeAjustar ? (
                 <Boton
-                  texto="Aplicar a la Raspberry"
+                  texto={aplicar.isPending ? 'Aplicando…' : 'Aplicar a la Raspberry'}
                   variante="secundario"
                   onPress={() => setConfirmar(true)}
                   cargando={aplicar.isPending}
-                  deshabilitado={umbralActual != null && Math.round(umbralActual) === umbral}
+                  deshabilitado={sinRed || (umbralActual != null && Math.round(umbralActual) === umbral)}
                 />
               ) : (
                 <Text className="text-[11px] text-on-surface-variant">
                   Solo un administrador puede aplicar el umbral a la Raspberry.
                 </Text>
+              )}
+              {puedeAjustar && sinRed && (
+                <Text className="text-[11px] text-on-surface-variant">{MENSAJE_SIN_RED}.</Text>
               )}
               {mensaje && <Text className="text-[11px] text-primary">{mensaje}</Text>}
               {aplicar.error && (
@@ -141,9 +146,10 @@ export function PrediccionCard() {
 
 function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
-    <View className="flex-row items-center justify-between">
-      <Text className="text-body-sm text-on-surface-variant">{etiqueta}</Text>
-      <Text className="text-body-md text-on-surface" style={{ fontWeight: '600' }}>
+    // La etiqueta y el valor se ajustan en varias líneas en vez de encimarse (columna angosta, letra grande)
+    <View className="flex-row items-center justify-between gap-3">
+      <Text className="shrink text-body-sm text-on-surface-variant">{etiqueta}</Text>
+      <Text className="shrink text-right text-body-md text-on-surface" style={{ fontWeight: '600' }}>
         {valor}
       </Text>
     </View>

@@ -137,11 +137,28 @@ public sealed class ApiKeyFunctionTests : IDisposable
         invernaderoId = 1, fechaHora = DateTime.UtcNow
     };
 
+    private static MultipartFormDataContent Foto()
+    {
+        var jpeg = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+        jpeg.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        return new MultipartFormDataContent { { jpeg, "foto", "foto.jpg" }, { new StringContent("1"), "invernaderoId" } };
+    }
+
     [Fact]
     public async Task SinLlave_401()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _cliente.PostAsJsonAsync("/api/Lecturas", Lectura())).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _cliente.PostAsJsonAsync("/api/Riegos", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _cliente.PostAsync("/api/Fotos", Foto())).StatusCode);
+    }
+
+    [Fact]
+    public async Task FotoDeLaRaspberry_ConLlave_SeGuarda()
+    {
+        using var peticion = new HttpRequestMessage(HttpMethod.Post, "/api/Fotos") { Content = Foto() };
+        peticion.Headers.Add("X-Api-Key", Llave);
+
+        Assert.Equal(HttpStatusCode.Created, (await _cliente.SendAsync(peticion)).StatusCode);
     }
 
     [Fact]

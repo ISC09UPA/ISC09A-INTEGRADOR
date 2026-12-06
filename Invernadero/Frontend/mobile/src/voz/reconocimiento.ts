@@ -1,6 +1,6 @@
 /**
  * Reconocimiento de voz: el texto lo genera Azure Speech en el servidor (fast transcription,
- * es-MX) cuando se envía la grabación (POST /api/speech/receive). Mientras se graba no hay
+ * es-MX o en-US) cuando se envía la grabación (POST /api/speech/receive). Mientras se graba no hay
  * texto en vivo; la transcripción llega junto con el resultado de la orden.
  */
 

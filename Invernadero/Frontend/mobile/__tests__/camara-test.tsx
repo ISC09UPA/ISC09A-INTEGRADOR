@@ -16,6 +16,7 @@ jest.mock('../services/backendApi', () => {
     backendApiEnabled: true,
     urlBaseApi: 'https://api.prueba',
     encabezadoSesion: () => ({ Authorization: 'Bearer token-de-prueba' }),
+    conSesion: (f: object) => ({ ...f, headers: { Authorization: 'Bearer token-de-prueba' } }),
     solicitarApi: (path: string) => mockSolicitarApi(path),
     BackendApiError,
   };
@@ -39,7 +40,7 @@ describe('ultimaFoto', () => {
     mockSolicitarApi.mockReset();
   });
 
-  it('arma la URL de la imagen con su Id y la sesión', async () => {
+  it('arma la URL de la imagen con su Id, sin el token (los datos se guardan en el teléfono)', async () => {
     mockSolicitarApi.mockResolvedValue(foto);
 
     const resultado = await ultimaFoto();
@@ -47,7 +48,6 @@ describe('ultimaFoto', () => {
     expect(mockSolicitarApi.mock.calls[0][0]).toMatch(/^\/api\/Fotos\/ultima\?invernaderoId=\d+$/);
     expect(resultado?.fuente).toEqual({
       uri: 'https://api.prueba/api/Fotos/42/imagen',
-      headers: { Authorization: 'Bearer token-de-prueba' },
       cacheKey: 'foto-camara-42',
     });
   });

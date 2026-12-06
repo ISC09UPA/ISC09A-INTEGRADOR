@@ -29,3 +29,6 @@ appsettings.*.local.json
 
 # macOS
 .DS_Store
+
+# Fotos de desarrollo local (sin Blob)
+fotos-locales/

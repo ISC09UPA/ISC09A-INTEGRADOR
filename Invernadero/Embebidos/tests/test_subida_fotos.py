@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config  # noqa: E402
 from comunicacion import subida_fotos  # noqa: E402
+from almacenamiento.db_local import BaseLocal  # noqa: E402
 
 JPEG = b"\xff\xd8\xff\xe0" + b"foto-de-prueba"
 
@@ -82,6 +83,64 @@ class SubidaFotosTest(unittest.TestCase):
 
     def test_archivo_que_no_existe_no_lanza(self):
         self.assertFalse(subida_fotos.subir_foto("/no/existe.jpg"))
+
+
+class ReintentoFotosTest(SubidaFotosTest):
+    """Fotos que no se subieron por falta de internet (enviado = 0): se suben solas al haber conexión."""
+
+    def setUp(self):
+        super().setUp()
+        carpeta = tempfile.mkdtemp()
+        self.db = BaseLocal(os.path.join(carpeta, "local.db"))
+        self.addCleanup(self.db.cerrar)
+        self.fotos = []
+        for i in range(3):
+            ruta = os.path.join(carpeta, f"foto{i}.jpg")
+            with open(ruta, "wb") as f:
+                f.write(JPEG)
+            self.db.guardar_foto(ruta)
+            self.fotos.append(ruta)
+
+    def enviados(self):
+        return [f["ruta"] for f in self.db.ultimas("fotos", 10) if f["enviado"]]
+
+    def test_sube_las_pendientes_en_orden_con_su_fecha_y_las_marca(self):
+        self.assertEqual(3, subida_fotos.reintentar_pendientes(self.db, edad_min_s=0))
+
+        self.assertEqual(3, len(ApiFalsa.recibidas))
+        self.assertIn(b"foto0.jpg", ApiFalsa.recibidas[0]["cuerpo"])
+        self.assertIn(b'name="fechaHora"', ApiFalsa.recibidas[0]["cuerpo"])
+        self.assertEqual(sorted(self.fotos), sorted(self.enviados()))
+
+    def test_cada_foto_se_sube_una_sola_vez(self):
+        subida_fotos.reintentar_pendientes(self.db, edad_min_s=0)
+        subida_fotos.reintentar_pendientes(self.db, edad_min_s=0)
+
+        self.assertEqual(3, len(ApiFalsa.recibidas))
+
+    def test_sin_internet_no_marca_nada_y_se_detiene(self):
+        with mock.patch.object(config, "TELEMETRIA_API_URL", "http://127.0.0.1:1"):
+            self.assertEqual(0, subida_fotos.reintentar_pendientes(self.db, edad_min_s=0))
+        self.assertEqual([], self.enviados())
+
+    def test_api_caida_no_marca_nada(self):
+        ApiFalsa.status = 503
+        subida_fotos.reintentar_pendientes(self.db, edad_min_s=0)
+
+        self.assertEqual(1, len(ApiFalsa.recibidas))  # se detiene a la primera
+        self.assertEqual([], self.enviados())
+
+    def test_foto_rechazada_o_borrada_no_se_reintenta_siempre(self):
+        os.unlink(self.fotos[0])
+        ApiFalsa.status = 400
+        subida_fotos.reintentar_pendientes(self.db, edad_min_s=0)
+
+        self.assertEqual(sorted(self.fotos), sorted(self.enviados()))
+
+    def test_no_toma_las_recien_tomadas(self):
+        # la recién tomada puede estar subiéndose en su propio hilo
+        self.assertEqual(0, subida_fotos.reintentar_pendientes(self.db))
+        self.assertEqual([], ApiFalsa.recibidas)
 
 
 class MultipartTest(unittest.TestCase):

@@ -8,18 +8,19 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvernaderoInteligente.API.Controllers;
 
 /// <summary>
-/// Predicción de próximo riego, agua en 24 h, crecimiento a 7 días y umbral sugerido
-/// (modelo invernadero-prediccion publicado en Azure ML, carpeta Invernadero/ML).
+/// Predicción de próximo riego, agua en 24 h, crecimiento a 7 días y umbral sugerido (modelo invernadero-prediccion,
+/// carpeta Invernadero/ML): con el endpoint de Azure ML si está configurado, si no con el mismo modelo en ONNX.
 /// </summary>
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
 public class PrediccionesController(IPrediccionService service) : ControllerBase
 {
-    /// <summary>¿El servidor tiene configurado el endpoint de Azure ML?</summary>
+    /// <summary>¿Se puede predecir? motor: "endpoint" si hay endpoint de Azure ML, si no "local".</summary>
     [AllowAnonymous]
     [HttpGet("estado")]
-    public ActionResult<object> Estado() => Ok(new { configurado = service.Configurado });
+    public ActionResult<object> Estado() =>
+        Ok(new { configurado = service.Configurado, motor = service.EndpointConfigurado ? "endpoint" : "local" });
 
     /// <summary>
     /// La app manda las mediciones de la planta (altura y hojas); la API agrega las lecturas

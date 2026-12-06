@@ -1,6 +1,8 @@
 import { CampoContrasena } from '@/components/auth/CampoContrasena';
 
 import { Confirmar } from '@/components/Confirmar';
+import { Columnas } from '@/components/ui/Columnas';
+import { ORIENTACIONES, estiloContenido, useAcomodo, useBordesSeguros } from '@/hooks/useAcomodo';
 import { Skeleton, Vacio } from '@/components/ui/Estados';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -107,6 +109,7 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
   const [rol, setRol] = useState<Rol>('operador');
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const bordes = useBordesSeguros();
 
   const guardar = async () => {
     if (!nombre.trim() || !email.trim()) {
@@ -138,70 +141,75 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
   };
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 items-center justify-center bg-black/50 px-4">
-        <View className="w-full max-w-[340px] rounded-2xl bg-surface-container-lowest p-4">
-          <Text className="text-title-md text-on-surface">Añadir usuario</Text>
-          <Text className="text-label-sm text-on-surface-variant">
-            Visitante solo ve; operador también controla el invernadero; admin además gestiona usuarios.
-          </Text>
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} supportedOrientations={ORIENTACIONES}>
+      <View className="flex-1 bg-black/50" style={bordes}>
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View className="w-full max-w-[340px] rounded-2xl bg-surface-container-lowest p-4">
+            <Text className="text-title-md text-on-surface">Añadir usuario</Text>
+            <Text className="text-label-sm text-on-surface-variant">
+              Visitante solo ve; operador también controla el invernadero; admin además gestiona usuarios.
+            </Text>
 
-          <TextInput
-            value={nombre}
-            onChangeText={(t) => setNombre(t)}
-            placeholder="Nombre completo"
-            className="mt-3 rounded-xl border border-outline-variant px-3 py-3 text-body-md text-on-surface"
-            accessibilityLabel="Nombre del usuario"
-          />
+            <TextInput
+              value={nombre}
+              onChangeText={(t) => setNombre(t)}
+              placeholder="Nombre completo"
+              className="mt-3 rounded-xl border border-outline-variant px-3 py-3 text-body-md text-on-surface"
+              accessibilityLabel="Nombre del usuario"
+            />
 
-          <TextInput
-            value={email}
-            onChangeText={(t) => setEmail(t)}
-            placeholder="correo@ejemplo.com"
-            autoCapitalize="none"
-            keyboardType="email-address"
-            className="mt-2 rounded-xl border border-outline-variant px-3 py-3 text-body-md text-on-surface"
-            accessibilityLabel="Correo del usuario"
-          />
+            <TextInput
+              value={email}
+              onChangeText={(t) => setEmail(t)}
+              placeholder="correo@ejemplo.com"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              className="mt-2 rounded-xl border border-outline-variant px-3 py-3 text-body-md text-on-surface"
+              accessibilityLabel="Correo del usuario"
+            />
 
-          <CampoContrasena
-            valor={contrasena}
-            onCambiar={setContrasena}
-            placeholder="Contraseña inicial (mín. 8 caracteres)"
-            autoComplete="new-password"
-            maxLength={128}
-            variante="borde"
-            className="mt-2"
-            accessibilityLabel="Contraseña inicial del usuario"
-          />
+            <CampoContrasena
+              valor={contrasena}
+              onCambiar={setContrasena}
+              placeholder="Contraseña inicial (mín. 8 caracteres)"
+              autoComplete="new-password"
+              maxLength={128}
+              variante="borde"
+              className="mt-2"
+              accessibilityLabel="Contraseña inicial del usuario"
+            />
 
-          <View className="mt-3">
-            <SelectorRol valor={rol} onCambiar={setRol} />
+            <View className="mt-3">
+              <SelectorRol valor={rol} onCambiar={setRol} />
+            </View>
+
+            {error && <Text className="mt-2 text-body-sm text-error">{error}</Text>}
+
+            <View className="mt-4 flex-row gap-2">
+              <Pressable
+                onPress={onClose}
+                className="min-h-[48px] flex-1 items-center justify-center rounded-xl bg-surface-container"
+                accessibilityRole="button"
+              >
+                <Text className="text-label-lg font-semibold text-on-surface">Cancelar</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => void guardar()}
+                disabled={ocupado}
+                className={`min-h-[48px] flex-1 items-center justify-center rounded-xl bg-primary ${ocupado ? 'opacity-50' : ''}`}
+                accessibilityRole="button"
+              >
+                <Text className="text-label-lg font-semibold text-on-primary">
+                  {ocupado ? 'Guardando…' : 'Guardar'}
+                </Text>
+              </Pressable>
+            </View>
           </View>
-
-          {error && <Text className="mt-2 text-body-sm text-error">{error}</Text>}
-
-          <View className="mt-4 flex-row gap-2">
-            <Pressable
-              onPress={onClose}
-              className="min-h-[48px] flex-1 items-center justify-center rounded-xl bg-surface-container"
-              accessibilityRole="button"
-            >
-              <Text className="text-label-lg font-semibold text-on-surface">Cancelar</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => void guardar()}
-              disabled={ocupado}
-              className={`min-h-[48px] flex-1 items-center justify-center rounded-xl bg-primary ${ocupado ? 'opacity-50' : ''}`}
-              accessibilityRole="button"
-            >
-              <Text className="text-label-lg font-semibold text-on-primary">
-                {ocupado ? 'Guardando…' : 'Guardar'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -210,6 +218,8 @@ function ModalCrear({ visible, onClose, onGuardar }: Props) {
 export default function AdminUsuarios() {
   const tema = useTema();
   const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
+  const acomodo = useAcomodo(false);
 
   const { usuario } = useSesion();
   const esAdmin = rolEsAdmin(usuario?.rol);
@@ -248,7 +258,7 @@ export default function AdminUsuarios() {
     return (
       <View
         className="flex-1 bg-surface"
-        style={{ paddingTop: insets.top }}
+        style={bordes}
       >
         <View className="flex-row items-center px-2 pt-2">
           <Pressable
@@ -277,7 +287,7 @@ export default function AdminUsuarios() {
     return (
       <View
         className="flex-1 bg-surface p-4"
-        style={{ paddingTop: insets.top }}
+        style={bordes}
       >
         <Skeleton alto={64} />
         <View style={{ height: 8 }} />
@@ -292,7 +302,7 @@ export default function AdminUsuarios() {
     return (
       <View
         className="flex-1 bg-surface p-4"
-        style={{ paddingTop: insets.top }}
+        style={bordes}
       >
         <Vacio
           titulo="No se pudieron cargar los usuarios"
@@ -307,15 +317,16 @@ export default function AdminUsuarios() {
   return (
     <View
       className="flex-1 bg-surface"
-      style={{ paddingTop: insets.top }}
+      style={bordes}
     >
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={estiloContenido(acomodo, { arriba: 8, abajo: insets.bottom + 24 })}
         showsVerticalScrollIndicator={false}
       >
-        <View className="flex-row items-center justify-between px-gutter-mobile pb-3">
-          <View>
-            <Text className="text-headline-lg text-on-surface">
+        {/* El título se ajusta en varias líneas y deja lugar al botón (antes lo empujaba fuera de la pantalla) */}
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1">
+            <Text className="text-headline-md text-on-surface">
               Gestión de Usuarios
             </Text>
             <Text className="text-body-sm text-on-surface-variant">
@@ -328,7 +339,7 @@ export default function AdminUsuarios() {
               hapticoToque();
               setCrearVisible(true);
             }}
-            className="flex-row items-center gap-1.5 rounded-xl bg-primary px-3 py-2.5 min-h-[44px]"
+            className="shrink-0 flex-row items-center gap-1.5 rounded-xl bg-primary px-3 py-2.5 min-h-[44px]"
             accessibilityRole="button"
             accessibilityLabel="Añadir usuario"
           >
@@ -340,12 +351,13 @@ export default function AdminUsuarios() {
         </View>
 
         {cambiarRol.error && (
-          <Text className="px-gutter-mobile text-body-sm text-error">
+          <Text className="text-body-sm text-error">
             No se pudo cambiar el rol: {cambiarRol.error.message}
           </Text>
         )}
 
-        <View className="gap-2 p-space-md">
+        {/* En horizontal o tablet: dos columnas */}
+        <Columnas separacion={8}>
           {usuarios.data.map((u) => {
             const esYo = u.id === usuario?.id;
 
@@ -354,17 +366,17 @@ export default function AdminUsuarios() {
                 key={u.id}
                 className="rounded-xl bg-surface-container-lowest p-space-md shadow-sm"
               >
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-2">
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <View className="min-w-0 flex-1 flex-row items-center gap-2" style={{ minWidth: 180 }}>
                     <View className="h-10 w-10 items-center justify-center rounded-full bg-primary">
                       <Text className="text-[13px] font-semibold text-on-primary">
                         {u.nombre.slice(0, 2).toUpperCase()}
                       </Text>
                     </View>
 
-                    <View className="flex-col">
+                    <View className="min-w-0 flex-1 flex-col">
                       <View className="flex-row items-center gap-1">
-                        <Text className="text-title-sm text-on-surface">
+                        <Text className="shrink text-title-sm text-on-surface">
                           {u.nombre}
                         </Text>
                         {esYo && (
@@ -390,7 +402,7 @@ export default function AdminUsuarios() {
                     No puedes cambiar tu propio rol ni eliminar tu cuenta: pídeselo a otro administrador.
                   </Text>
                 ) : (
-                  <View className="flex-row items-center justify-between gap-2 pt-3">
+                  <View className="flex-row items-stretch gap-2 pt-3">
                     <View className="flex-1">
                       <SelectorRol
                         valor={u.rol}
@@ -405,7 +417,7 @@ export default function AdminUsuarios() {
                         hapticoToque();
                         setAEliminar(u);
                       }}
-                      className="items-center justify-center rounded-lg bg-error-container px-3 py-2 min-h-[36px]"
+                      className="min-h-[44px] w-14 items-center justify-center rounded-xl bg-error-container py-2"
                       accessibilityRole="button"
                       accessibilityLabel={`Eliminar usuario ${u.nombre}`}
                     >
@@ -420,7 +432,7 @@ export default function AdminUsuarios() {
               </View>
             );
           })}
-        </View>
+        </Columnas>
       </ScrollView>
 
       <ModalCrear

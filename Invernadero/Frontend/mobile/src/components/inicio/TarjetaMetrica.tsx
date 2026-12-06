@@ -10,7 +10,7 @@ interface Props {
   fondoIcono: string;
   etiqueta: string;
   valor: string;
-  /** Texto a la derecha del valor (p. ej. "Óptimo (45-65%)"). */
+  /** Debajo del valor, en varias líneas si no cabe (p. ej. "Óptimo para Lavanda: 20% - 40%"). */
   detalle?: string;
   /** Debajo del valor, p. ej. "última hace 2 días" cuando la lectura ya no es actual. */
   nota?: string;
@@ -48,7 +48,8 @@ export function TarjetaMetrica({
             />
           </View>
 
-          <View>
+          {/* flex: 1 + minWidth 0: los textos largos se ajustan en vez de salirse de la tarjeta */}
+          <View style={s.textos}>
             <Text style={[s.sub, { color: tema.onSurfaceVariant }]}>
               {etiqueta}
             </Text>
@@ -62,14 +63,14 @@ export function TarjetaMetrica({
                 {nota}
               </Text>
             )}
+
+            {detalle && (
+              <Text style={[s.detalle, { color: tema.primary }]}>
+                {detalle}
+              </Text>
+            )}
           </View>
         </View>
-
-        {detalle && (
-          <Text style={[s.detalle, { color: tema.primary }]}>
-            {detalle}
-          </Text>
-        )}
       </View>
 
       {children}
@@ -86,13 +87,14 @@ const s = StyleSheet.create({
   encabezado: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
   fila: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
+  textos: { flex: 1, minWidth: 0 },
   icono: {
     width: 40,
     height: 40,
@@ -102,5 +104,5 @@ const s = StyleSheet.create({
   },
   sub: { fontSize: 12 },
   valor: { fontSize: 22, fontWeight: '700' },
-  detalle: { fontSize: 12, fontWeight: '600' },
+  detalle: { fontSize: 12, fontWeight: '600', marginTop: 2 },
 });

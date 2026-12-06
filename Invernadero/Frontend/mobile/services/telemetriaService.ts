@@ -1,5 +1,6 @@
 import type { Riego, EstadoDispositivo } from '../types';
 import { BackendApiError, backendApiEnabled, descargarCsvApi, solicitarApi } from './backendApi';
+import { MENSAJE_SIN_RED, estaSinRed } from './offline/conexion';
 import {
   construirEstadoDispositivo,
   EstadoRaspberry,
@@ -44,6 +45,7 @@ interface RespuestaComando {
 /**
  * Manda un comando a la Raspberry: app -> API -> IoT Hub (método directo) -> Raspberry.
  * Si la Raspberry no está conectada, la API responde 503 y aquí se lanza el error con el mensaje.
+ * Sin red del teléfono no se manda ni se encola: la Raspberry sigue en automático.
  */
 async function comandoRaspberry(
   accion:
@@ -56,9 +58,11 @@ async function comandoRaspberry(
     | 'estado'
     | 'umbral'
     | 'ventilador_umbral'
-    | 'lampara_umbral',
+    | 'lampara_umbral'
+    | 'tomar_foto',
   extra: Record<string, unknown> = {},
 ): Promise<RespuestaComando> {
+  if (estaSinRed()) throw new Error(MENSAJE_SIN_RED);
   const resultado = await solicitarApi<RespuestaComando>('/api/Comandos', {
     method: 'POST',
     body: JSON.stringify({ accion, ...extra }),
@@ -101,36 +105,52 @@ export async function ultimoRiego(_plantaId?: string): Promise<Riego | null> {
   return riegos[0] ? mapearRiegoApi(riegos[0]) : null;
 }
 
-export async function alternarBomba(activa: boolean): Promise<EstadoDispositivo> {
+/*
+ * Los comandos devuelven el mensaje de la Raspberry, no el estado: la Raspberry aplica el cambio en su siguiente
+ * vuelta, así que un "estado" pedido en seguida todavía sería el viejo (y gastaría cuota de IoT Hub). La app vuelve
+ * a pedir el estado a los 2 y 5 s (useRefrescarEstado).
+ */
+export async function alternarBomba(activa: boolean): Promise<string> {
   exigirApi();
-  await comandoRaspberry(activa ? 'regar' : 'detener_riego');
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry(activa ? 'regar' : 'detener_riego'), activa ? 'Riego iniciado' : 'Riego detenido');
 }
 
 /** true enciende, false apaga, null regresa el ventilador a automático (por temperatura). */
-export async function alternarVentilador(activa: boolean | null): Promise<EstadoDispositivo> {
+export async function alternarVentilador(activa: boolean | null): Promise<string> {
   exigirApi();
-  await comandoRaspberry('ventilador', { encender: activa });
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('ventilador', { encender: activa }), 'Ventilador actualizado');
 }
 
 /** true enciende, false apaga, null regresa la lámpara a automático (por luz; apagada si no hay sensor). */
-export async function alternarLampara(activa: boolean | null): Promise<EstadoDispositivo> {
+export async function alternarLampara(activa: boolean | null): Promise<string> {
   exigirApi();
-  await comandoRaspberry('lampara', { encender: activa });
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('lampara', { encender: activa }), 'Lámpara actualizada');
 }
 
-export async function establecerModoAuto(modo: boolean): Promise<EstadoDispositivo> {
+export async function establecerModoAuto(modo: boolean): Promise<string> {
   exigirApi();
-  await comandoRaspberry('modo_auto', { activo: modo });
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('modo_auto', { activo: modo }), modo ? 'Riego automático activado' : 'Riego automático pausado');
 }
 
-export async function paradaEmergencia(): Promise<EstadoDispositivo> {
+export async function paradaEmergencia(): Promise<string> {
   exigirApi();
-  await comandoRaspberry('paro_emergencia');
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('paro_emergencia'), 'Paro de emergencia');
+}
+
+function mensaje(resultado: RespuestaComando, porDefecto: string): string {
+  return resultado.respuesta?.mensaje ?? porDefecto;
+}
+
+/** Riegos manuales de hoy (día de México): máximo, hechos y cuántos quedan (GET /api/Comandos/riegos-manuales-hoy). */
+export interface RiegosManualesHoy {
+  maximo: number;
+  hechos: number;
+  quedan: number;
+}
+
+export async function riegosManualesHoy(): Promise<RiegosManualesHoy> {
+  exigirApi();
+  return solicitarApi<RiegosManualesHoy>('/api/Comandos/riegos-manuales-hoy');
 }
 
 /**
@@ -141,6 +161,40 @@ export async function aplicarUmbral(humedadMinima: number): Promise<string> {
   exigirApi();
   const resultado = await comandoRaspberry('umbral', { humedadMinima: Math.round(humedadMinima) });
   return resultado.respuesta?.mensaje ?? `Umbral aplicado: ${Math.round(humedadMinima)} %`;
+}
+
+/** Riego sugerido para la especie que detectó la cámara (GET /api/Comandos/riego-sugerido; null = sin sugerencia). */
+export interface RiegoSugerido {
+  especie: string;
+  humedadIdealBaja: number;
+  humedadIdealAlta: number;
+  humedadMinima: number;
+  humedadObjetivo: number;
+}
+
+export async function riegoSugerido(): Promise<RiegoSugerido | null> {
+  exigirApi();
+  return (await solicitarApi<RiegoSugerido | undefined>('/api/Comandos/riego-sugerido')) ?? null;
+}
+
+/**
+ * Aplica el riego de la especie: humedad mínima y objetivo. Operador y admin (el operador solo puede mandar
+ * exactamente el sugerido; la API lo revisa). Devuelve el mensaje de la Raspberry.
+ */
+export async function aplicarRiegoEspecie(humedadMinima: number, humedadObjetivo: number): Promise<string> {
+  exigirApi();
+  const resultado = await comandoRaspberry('umbral', { humedadMinima, humedadObjetivo });
+  return resultado.respuesta?.mensaje ?? `Riego ajustado: ${humedadMinima} % → ${humedadObjetivo} %`;
+}
+
+/**
+ * La Raspberry toma una foto al momento con la webcam y la sube (operador y admin; máximo 1 por minuto).
+ * La foto tarda unos segundos en llegar a la API. Devuelve el mensaje de la Raspberry.
+ */
+export async function tomarFoto(): Promise<string> {
+  exigirApi();
+  const resultado = await comandoRaspberry('tomar_foto');
+  return resultado.respuesta?.mensaje ?? 'Foto tomada; aparecerá en unos segundos.';
 }
 
 /** Medición manual de la planta (POST/GET /api/Mediciones). */
@@ -171,16 +225,20 @@ export async function listarMediciones(): Promise<Medicion[]> {
   return solicitarApi<Medicion[]>(`/api/Mediciones?invernaderoId=${INVERNADERO_ID}&limite=60`);
 }
 
-export async function registrarMedicion(datos: {
+export interface DatosMedicion {
   fecha: string;
   alturaCm: number;
   hojas: number;
   observaciones?: string;
-}): Promise<Medicion> {
+}
+
+/** llave: Idempotency-Key de la cola sin conexión (la API no la guarda dos veces). */
+export async function registrarMedicion(datos: DatosMedicion, llave?: string): Promise<Medicion> {
   exigirApi();
   return solicitarApi<Medicion>('/api/Mediciones', {
     method: 'POST',
     body: JSON.stringify({ invernaderoId: INVERNADERO_ID, ...datos }),
+    headers: llave ? { 'Idempotency-Key': llave } : undefined,
   });
 }
 
@@ -270,6 +328,8 @@ export interface PrediccionApi {
   riegosUsados: number;
   fuente?: 'real' | 'demostracion';
   diasReales?: number;
+  /** Qué corrió el modelo: el endpoint de Azure ML o el mismo modelo en ONNX dentro de la API. */
+  motor?: 'endpoint' | 'local';
 }
 
 export type ResultadoPrediccion =
@@ -306,6 +366,8 @@ export async function prediccion(): Promise<ResultadoPrediccion> {
 /** Límites del riego manual (iguales a la API y a Embebidos/config.py). */
 export const RIEGO_MANUAL_ML_MIN = 20;
 export const RIEGO_MANUAL_ML_MAX = 600;
+/** Lo que manda el botón "Regar 180 mL" de Cámara (dentro de MIN/MAX). */
+export const RIEGO_MANUAL_ML_DEFECTO = 180;
 
 /**
  * Riego manual desde la app (SCRUM-58/59): manda "regar" con los mL a la Raspberry por la API.

@@ -1,5 +1,6 @@
 import { archivoParaSubir } from '../../services/archivoLocal';
 import { BackendApiError, solicitarApi } from '../../services/backendApi';
+import { MENSAJE_SIN_RED, estaSinRed } from '../../services/offline/conexion';
 
 export interface GrabacionParaEnviar {
   /** URI local del archivo de audio (AAC en Android, WAV en iOS). */
@@ -36,6 +37,8 @@ export const envioBackend: ServicioEnvio = {
     if (!grabacion.uri) {
       throw new Error('No se encontró el archivo de audio de la grabación.');
     }
+    // La voz manda órdenes a la Raspberry: sin red no se encola
+    if (estaSinRed()) throw new Error(MENSAJE_SIN_RED);
 
     // .aac en Android (audio/aac) y .wav en iOS (audio/wav): name y type salen del File
     const audio = archivoParaSubir(grabacion.uri, 'El archivo de audio ya no está disponible. Vuelve a grabar.');
@@ -63,12 +66,12 @@ export const envioBackend: ServicioEnvio = {
 
 /**
  * La API entendió la orden pero no la mandó a la Raspberry: sin permiso (403), paro de emergencia (409)
- * o límite de riegos manuales (429). Se muestra como resultado con el motivo, no como error de envío.
+ * o límite de riegos manuales o de fotos (429). Se muestra como resultado con el motivo, no como error de envío.
  */
 export function resultadoDeRechazo(e: unknown): ResultadoVoz | null {
   if (!(e instanceof BackendApiError) || !e.datos) return null;
   const codigo = e.datos.codigo;
-  if (codigo !== 'sin_permiso' && codigo !== 'paro_emergencia' && codigo !== 'limite_riegos') return null;
+  if (!['sin_permiso', 'paro_emergencia', 'limite_riegos', 'limite_riegos_dia', 'limite_fotos'].includes(String(codigo))) return null;
   return {
     texto: typeof e.datos.texto === 'string' ? e.datos.texto : '',
     accion: typeof e.datos.accion === 'string' ? e.datos.accion : null,

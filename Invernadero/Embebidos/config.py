@@ -26,6 +26,8 @@ HUMEDAD_V_SECO = 3.29    # horquilla resistiva al aire (medido 2026-11-06)
 HUMEDAD_V_MOJADO = 1.5   # PROVISIONAL: medir la horquilla en agua con verificar.py
 NIVEL_V_VACIO = 0.0      # HW-038 fuera del agua
 NIVEL_V_LLENO = 1.25     # HW-038 sumergido (~1.0-1.25 V)
+# Si los voltajes de nivel siguen en el valor de ejemplo, se avisa al arrancar y "estado" manda nivelCalibrado: false
+NIVEL_V_EJEMPLO = (0.0, 3.3)
 
 # Riego (ajustar al calibrar con la planta elegida)
 HUMEDAD_MINIMA = 35      # % para empezar a regar
@@ -34,7 +36,9 @@ NIVEL_MINIMO = 10        # % de depósito para considerar "sin agua"
 TIEMPO_MAX_BOMBA_S = 10       # duración de cada pulso de la bomba
 ESPERA_ENTRE_PULSOS_S = 30    # pausa entre pulsos para que el agua llegue al sensor
 MAX_PULSOS_RIEGO = 6          # pulsos máximos por sesión de riego automático
-ESPERA_ENTRE_RIEGOS_S = 300   # descanso entre sesiones de riego
+# Descanso entre sesiones de riego automático: 6 h para suculentas (los Burritos, Sedum morganianum, se pudren si
+# el sustrato no se seca entre riegos). Para plantas de sustrato húmedo (lechuga, helecho) bajar a unos minutos.
+ESPERA_ENTRE_RIEGOS_S = 21600
 
 # Riego manual por volumen desde la app ("Regar 180 mL"): la bomba se apaga cuando el
 # caudalímetro cuenta esos mL, o al llegar al tiempo máximo (por si el caudalímetro falla).
@@ -54,11 +58,21 @@ LUZ_LAMPARA_OFF = 5000.0  # lux
 
 # Cámara
 CARPETA_FOTOS = "fotos"
-FOTO_RESOLUCION = (1920, 1080)
-INTERVALO_FOTO_S = 3600
+CAMARA_INDICE = 0           # webcam USB: /dev/video0 (ver con ls /dev/video*)
+FOTO_RESOLUCION = (1280, 720)
+CUADROS_DESCARTADOS = 5     # la webcam sale oscura los primeros cuadros
+INTERVALO_FOTO_S = 7200     # foto automática cada 2 h...
+FOTO_HORA_INICIO = 8        # ...solo de día (hora local de la Pi): de las 8:00
+FOTO_HORA_FIN = 20          # hasta antes de las 20:00
+REINTENTO_FOTOS_S = 300  # cada cuánto se reintentan, con internet, las fotos que no se subieron
 
 # Base de datos local
 RUTA_DB_LOCAL = os.getenv("RUTA_DB_LOCAL", "riego.db")
+
+# Limpieza (al arrancar y luego cada LIMPIEZA_CADA_S). Solo borra lo que ya se mandó a la nube.
+LIMPIEZA_CADA_S = 24 * 3600   # una vez al día; None = no limpiar
+LIMPIEZA_FOTOS_DIAS = 7       # fotos locales ya subidas
+LIMPIEZA_DATOS_DIAS = 30      # lecturas y riegos ya enviados
 
 # Nube (Azure IoT Hub). La cadena de conexión NO va aquí: va en .env como
 # IOTHUB_DEVICE_CONNECTION_STRING (ver .env.example)

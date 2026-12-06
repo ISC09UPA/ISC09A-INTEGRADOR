@@ -26,6 +26,15 @@
     </Content>
   </ItemGroup>
 
+  <!-- Modelo de predicción en ONNX (ML/exportar_onnx.py): la API predice sin el endpoint de Azure ML -->
+  <ItemGroup>
+    <Content Include="..\..\ML\modelos\onnx\*.onnx;..\..\ML\modelos\onnx\modelo.json">
+      <Link>ModeloPrediccion\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\InvernaderoInteligente.Application\InvernaderoInteligente.Application.csproj" />
     <ProjectReference Include="..\InvernaderoInteligente.Infrastructure\InvernaderoInteligente.Infrastructure.csproj" />

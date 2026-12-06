@@ -36,7 +36,7 @@ export function HistorialCard() {
 
   return (
     <Card className="gap-2">
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-2">
         <Text className="text-title-sm text-on-surface" style={{ fontWeight: '600' }}>
           Historial {DIAS} días
         </Text>
@@ -45,7 +45,7 @@ export function HistorialCard() {
         </Text>
       </View>
 
-      <View className="flex-row gap-1">
+      <View className="flex-row flex-wrap gap-1">
         {SERIES.map((s) => {
           const activa = s.clave === serie;
           return (

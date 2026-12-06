@@ -25,7 +25,7 @@ Raspberry (Juan) ─MQTT─▶ IoT Hub ─ruta─▶ Service Bus (cola "telemetr
 | Rol | Puede |
 |---|---|
 | `visitante` (lo crea el registro público) | Ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar plantas con foto; ver viveros; comando `estado`. |
-| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara` y `paro_emergencia` (botón y voz) y registrar mediciones. |
+| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara`, `paro_emergencia` y `tomar_foto` (botón y voz; máximo 1 foto por minuto, 429 `limite_fotos`) y registrar mediciones. |
 | `admin` | Todo + `umbral`, `modo_auto` (incluido reanudar después de un paro), `ventilador_umbral` (`encenderC`, `apagarC`: 15–45 / 10–44 °C, apagar ≥ 1 °C abajo), `lampara_umbral` (`encenderLux`, `apagarLux`: 0–20000 / 10–50000 lx, apagar ≥ 50 lx arriba), `/api/Usuarios`, `/api/Bitacora` y `/api/Salud`. |
 
 - `[Authorize]` sin política exige sesión con uno de los tres roles. Un comando que no esté en ninguna lista
@@ -40,6 +40,22 @@ Raspberry (Juan) ─MQTT─▶ IoT Hub ─ruta─▶ Service Bus (cola "telemetr
 - **Límite de riegos manuales:** `Comandos__MaxRiegosManualesPorHora` (6 por defecto), contando botón y voz de
   todos los usuarios. Al pasarlo: `429` con `Retry-After`, `codigo: "limite_riegos"` y `esperaSegundos`.
   Los riegos que la Raspberry no ejecutó no cuentan.
+- **Límite de riegos manuales por día:** `Riego__MaxManualesPorDia` (2 por defecto), por día de
+  America/Mexico_City, todos los roles, botón y voz juntos (se revisa antes que el de la hora). Al llegar:
+  `409` con `codigo: "limite_riegos_dia"` y "Ya se regó 2 veces hoy. El siguiente riego manual se puede mañana."
+  (por voz en inglés: "Already watered 2 times today. The next manual watering can be done tomorrow."). El riego
+  automático de la Raspberry no cuenta. `GET /api/Comandos/riegos-manuales-hoy` (cualquier rol) →
+  `{ maximo, hechos, quedan }` para el botón "Regar 180 mL · quedan N".
+- **Riego según la especie:** `umbral` acepta `humedadObjetivo` opcional (al menos 10 puntos arriba de
+  `humedadMinima`, máximo 90); la Raspberry lo usa y lo guarda en `ajustes.json`. Sin él queda como antes
+  (máx(60, mínima + 10)). `GET /api/Comandos/riego-sugerido` (cualquier rol) → `{ especie, humedadIdealBaja,
+  humedadIdealAlta, humedadMinima, humedadObjetivo }` si los últimos 2 diagnósticos de la cámara de la Raspberry
+  (`origen: "camara"`) dan la misma especie con confianza ≥ 70 %; si no, `204`. Mínima = límite bajo de la ficha
+  + 5 y objetivo = límite alto (Burrito 10–30 % → 15 % → 30 %). Nunca se aplica solo: lo confirma una persona en
+  Inicio ("Ajustar riego").
+- **Estado de riego:** `estado` incluye `riegoEnCurso` (true también en la pausa entre pulsos). La app pregunta
+  el estado cada 3 s mientras `bomba` o `riegoEnCurso` sea true; si no, cada 60 s. Después de cada comando lo
+  vuelve a pedir a los 2 y 5 s.
 - **Bitácora:** tabla `BitacoraComandos`. Se guarda cada comando (menos `estado`) con usuario, rol, origen
   (`app`/`voz`), parámetros y resultado: `ok`, `rechazado_rpi`, `sin_permiso`, `limite`, `paro` o
   `no_disponible`. `GET /api/Bitacora?pagina=1&tamano=50` (máximo 100, filtros `accion` y `resultado`), solo admin.

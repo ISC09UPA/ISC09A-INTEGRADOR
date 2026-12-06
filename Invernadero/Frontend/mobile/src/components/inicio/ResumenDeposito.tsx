@@ -100,6 +100,7 @@ const s = StyleSheet.create({
   fila: { flexDirection: 'row', gap: 8 },
   tarjeta: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 16,
     padding: 16,
     gap: 8,

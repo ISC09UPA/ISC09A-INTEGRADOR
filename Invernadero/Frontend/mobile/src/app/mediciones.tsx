@@ -18,7 +18,9 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import { hapticoExito } from '../../utils/haptico';
+import { MENSAJE_EN_COLA } from '../../services/offline';
 import { MENSAJE_SIN_PERMISO } from '../../utils/permisos';
 
 const FECHA_REGEXP = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,6 +44,7 @@ interface Errores {
 export default function Mediciones() {
   const tema = useTema();
   const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
   const mediciones = useMediciones();
   const registrar = useRegistrarMedicion();
   const { puedeControlar } = usePermisos();
@@ -68,9 +71,9 @@ export default function Mediciones() {
     if (Object.keys(nuevos).length > 0) return;
 
     try {
-      await registrar.mutateAsync({ fecha, alturaCm, hojas: numHojas });
+      const resultado = await registrar.mutateAsync({ fecha, alturaCm, hojas: numHojas });
       hapticoExito();
-      setGuardada(`Medición del ${fecha} guardada.`);
+      setGuardada(resultado.estado === 'en_cola' ? MENSAJE_EN_COLA.medicion : `Medición del ${fecha} guardada.`);
       setAltura('');
       setHojas('');
     } catch {
@@ -84,7 +87,7 @@ export default function Mediciones() {
     <KeyboardAvoidingView
       className="flex-1 bg-surface"
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ paddingTop: insets.top }}
+      style={bordes}
     >
       <View className="h-16 flex-row items-center gap-2 px-gutter-mobile pt-2">
         <Pressable
@@ -101,7 +104,7 @@ export default function Mediciones() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 + insets.bottom, gap: 12 }}
+        contentContainerStyle={{ ...estiloCentrado(640), padding: 16, paddingBottom: 32 + insets.bottom, gap: 12 }}
         keyboardShouldPersistTaps="handled"
       >
         <Card className="gap-3">
@@ -172,9 +175,9 @@ export default function Mediciones() {
           <Text className="text-body-sm text-on-surface-variant">Todavía no hay mediciones.</Text>
         )}
         {lista.map((m) => (
-          <Card key={m.id} className="flex-row items-center justify-between">
-            <Text className="text-body-md text-on-surface">{m.fecha}</Text>
-            <Text className="text-body-md text-on-surface" style={{ fontWeight: '600' }}>
+          <Card key={m.id} className="flex-row items-center justify-between gap-3">
+            <Text className="shrink text-body-md text-on-surface">{m.fecha}</Text>
+            <Text className="shrink text-right text-body-md text-on-surface" style={{ fontWeight: '600' }}>
               {m.alturaCm} cm · {m.hojas} hojas
             </Text>
           </Card>

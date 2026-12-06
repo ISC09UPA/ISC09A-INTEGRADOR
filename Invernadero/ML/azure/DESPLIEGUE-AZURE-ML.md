@@ -3,9 +3,20 @@
 Workspace: **`ml-invernadero`** · Grupo de recursos: **`rg-invernadero`** · Suscripción: Azure for Students
 
 > **Cuándo hacer esto:** un endpoint administrado **cobra por hora mientras exista**, aunque nadie
-> lo llame. Conviene publicarlo uno o dos días antes de la demo y **borrarlo al terminar**
-> (último comando de esta página). Mientras no esté publicado, la API puede usar el modelo con
-> `predecir.py`, o la app puede mostrar la última predicción guardada en la base de datos.
+> lo llame. **No hace falta para que la app prediga**: sin endpoint la API corre el mismo modelo
+> en ONNX (`"motor": "local"`, ver `../README.md`). Publícalo solo si quieres mostrarlo en Azure,
+> y bórralo al terminar.
+
+## Atajo: los scripts
+
+```bash
+cd Invernadero/ML/azure
+./desplegar-endpoint.sh --api   # registra si falta, publica en Standard_DS1_v2 (la VM más barata),
+                                # prueba y pone AzureMl__ScoringUri/AzureMl__Key en la API sin mostrar la llave
+./borrar-endpoint.sh --api      # lo borra y quita esos app settings (la API vuelve al modelo local)
+```
+
+Otra VM: `INSTANCIA=Standard_F2s_v2 ./desplegar-endpoint.sh`. Los pasos a mano siguen abajo.
 
 ## 0. Antes de empezar
 
@@ -67,31 +78,20 @@ az ml online-endpoint invoke \
   --request-file azure/ejemplo-peticion.json
 ```
 
-Obtener la URL y la llave para la API:
-
-```bash
-az ml online-endpoint show -n invernadero-prediccion --query scoring_uri -o tsv
-az ml online-endpoint get-credentials -n invernadero-prediccion --query primaryKey -o tsv
-```
-
 ## 5. Conectarlo con la API de Telemetría
 
-La llave **no va al repositorio ni a la app**: se configuran como app settings del App Service
-`api-invernadero-kevin`, igual que el resto de los secretos.
+La llave **no va al repositorio, a la app ni a la terminal**: `./desplegar-endpoint.sh --api` la lee
+y la guarda directo como app setting de `api-invernadero-kevin` (`AzureMl__ScoringUri` y
+`AzureMl__Key`).
 
-| App setting | Valor |
-|---|---|
-| `AzureMl__ScoringUri` | lo que devolvió `--query scoring_uri` |
-| `AzureMl__Key` | lo que devolvió `get-credentials` |
-
-La API llama al endpoint con `Authorization: Bearer <llave>` y `Content-Type: application/json`,
-manda el cuerpo del modo `historial` (lecturas, riegos y mediciones que ya tiene en la base) y
-guarda la respuesta. Ese es el `PrediccionesController` que falta en el backend.
+La API llama al endpoint con `Authorization: Bearer <llave>` y el cuerpo del modo `historial`
+(lecturas, riegos y mediciones de la base). Si el endpoint no responde (borrado, apagado, 5xx,
+llave vieja), usa el modelo local y la respuesta dice `"motor": "local"`.
 
 ## 6. Borrar el endpoint después de la demo
 
 ```bash
-az ml online-endpoint delete --name invernadero-prediccion --yes
+./borrar-endpoint.sh --api
 ```
 
 El modelo registrado no cuesta nada, así que ese se puede dejar.

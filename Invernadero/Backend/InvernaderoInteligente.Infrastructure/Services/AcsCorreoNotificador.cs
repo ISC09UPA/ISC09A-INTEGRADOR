@@ -1,4 +1,3 @@
-using System.Net;
 using Azure;
 using Azure.Communication.Email;
 using InvernaderoInteligente.Application.Interfaces;
@@ -7,8 +6,10 @@ using InvernaderoInteligente.Domain.Entities;
 namespace InvernaderoInteligente.Infrastructure.Services;
 
 /// <summary>
-/// App settings AcsEmail__ConnectionString y AcsEmail__Remitente (obligatorios) y AcsEmail__Destinatarios
-/// (opcional, separados por coma: se suman a los usuarios que tienen activadas las alertas).
+/// App settings AcsEmail__ConnectionString y el remitente: AcsEmail__Remitente (dirección completa) o, para usar un
+/// dominio propio después, AcsEmail__Dominio (+ AcsEmail__UsuarioRemitente, DoNotReply por defecto), que tiene
+/// prioridad. AcsEmail__Destinatarios (opcional, separados por coma) se suma a los usuarios con las alertas activadas.
+/// El nombre visible ("RiegoSmart IA") no va en el código: es el "display name" del remitente en el dominio de ACS.
 /// </summary>
 public sealed class AcsEmailOpciones
 {
@@ -17,8 +18,19 @@ public sealed class AcsEmailOpciones
     /// <summary>DoNotReply@xxxx.azurecomm.net (dominio administrado por Azure conectado al recurso).</summary>
     public string? Remitente { get; set; }
 
+    /// <summary>Dominio propio verificado en ACS (ej. riegosmart.mx). Si está, el remitente es UsuarioRemitente@Dominio.</summary>
+    public string? Dominio { get; set; }
+
+    public string UsuarioRemitente { get; set; } = "DoNotReply";
+
     /// <summary>Correos extra fijos (opcional).</summary>
     public string? Destinatarios { get; set; }
+
+    /// <summary>La dirección con la que sale el correo, o null si no está configurada.</summary>
+    public string? DireccionRemitente =>
+        !string.IsNullOrWhiteSpace(Dominio) ? $"{UsuarioRemitente.Trim()}@{Dominio.Trim().TrimStart('@')}"
+        : string.IsNullOrWhiteSpace(Remitente) ? null
+        : Remitente.Trim();
 
     public IReadOnlyList<string> ListaDestinatarios =>
         (Destinatarios ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -26,7 +38,7 @@ public sealed class AcsEmailOpciones
 
 /// <summary>
 /// Correo con Azure Communication Services Email: alertas (un solo correo, destinatarios en BCC)
-/// y códigos de verificación del registro.
+/// y códigos de verificación del registro. Los textos están en PlantillasCorreo.
 /// </summary>
 public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificadorCorreo, INotificadorCodigoVerificacion
 {
@@ -37,8 +49,7 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
     private readonly Lazy<EmailClient> _cliente = new(() => new EmailClient(opciones.ConnectionString));
 
     public bool Configurado =>
-        !string.IsNullOrWhiteSpace(opciones.ConnectionString) &&
-        !string.IsNullOrWhiteSpace(opciones.Remitente);
+        !string.IsNullOrWhiteSpace(opciones.ConnectionString) && opciones.DireccionRemitente is not null;
 
     /// <summary>Correos de los usuarios + los fijos de la configuración, sin vacíos ni duplicados (sin importar mayúsculas).</summary>
     public static IReadOnlyList<string> CombinarDestinatarios(IEnumerable<string> correosUsuarios, IEnumerable<string> correosFijos) =>
@@ -47,6 +58,13 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
             .Select(c => c.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+    /// <summary>Asunto, texto plano y HTML juntos (ACS manda las dos versiones).</summary>
+    public static EmailContent Contenido(CorreoArmado correo) => new(correo.Asunto)
+    {
+        PlainText = correo.Texto,
+        Html = correo.Html
+    };
 
     public async Task<int> EnviarAsync(Alerta alerta, IEnumerable<string> correosUsuarios, CancellationToken ct = default)
     {
@@ -57,29 +75,12 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
         if (destinatarios.Count == 0)
             return 0;
 
-        var titulo = WebUtility.HtmlEncode(alerta.Titulo);
-        var mensaje = WebUtility.HtmlEncode(alerta.Mensaje);
-        var fecha = alerta.FechaHora.ToString("dd/MM/yyyy HH:mm") + " UTC";
-        var color = alerta.Nivel == "critica" ? "#b3261e" : alerta.Nivel == "advertencia" ? "#c77700" : "#2e7d32";
-        var html = $"""
-            <div style="font-family:Arial,sans-serif;max-width:520px">
-              <h2 style="color:{color};margin:0 0 8px">{titulo}</h2>
-              <p style="font-size:15px;color:#222">{mensaje}</p>
-              <p style="font-size:12px;color:#666">{fecha} · Invernadero inteligente (RiegoSmart IA)</p>
-            </div>
-            """;
-
-        var contenido = new EmailContent($"[Invernadero] {alerta.Titulo}")
-        {
-            Html = html,
-            PlainText = $"{alerta.Titulo}\n\n{alerta.Mensaje}\n\n{fecha}"
-        };
-
+        var contenido = Contenido(PlantillasCorreo.Alerta(alerta));
         foreach (var grupo in destinatarios.Chunk(MaxDestinatariosPorCorreo))
         {
             // Todos en BCC: ningún usuario ve el correo de los demás
             var bcc = grupo.Select(d => new EmailAddress(d)).ToList();
-            var correo = new EmailMessage(opciones.Remitente, new EmailRecipients(to: [], cc: [], bcc: bcc), contenido);
+            var correo = new EmailMessage(opciones.DireccionRemitente, new EmailRecipients(to: [], cc: [], bcc: bcc), contenido);
 
             // Started: no se espera a que el correo se entregue, solo a que ACS lo acepte
             await _cliente.Value.SendAsync(WaitUntil.Started, correo, ct);
@@ -87,53 +88,18 @@ public sealed class AcsCorreoNotificador(AcsEmailOpciones opciones) : INotificad
         return destinatarios.Count;
     }
 
-    public Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
+    public Task EnviarCodigoRecuperacionAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default) =>
+        EnviarCodigoAsync(email, PlantillasCorreo.CodigoRecuperacion(nombre, codigo, (int)vigencia.TotalMinutes), ct);
+
+    public Task EnviarCodigoAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default) =>
+        EnviarCodigoAsync(email, PlantillasCorreo.CodigoVerificacion(nombre, codigo, (int)vigencia.TotalMinutes), ct);
+
+    private async Task EnviarCodigoAsync(string email, CorreoArmado armado, CancellationToken ct)
     {
         if (!Configurado)
-            throw new InvalidOperationException("Falta AcsEmail__ConnectionString o AcsEmail__Remitente para mandar el código.");
-
-        var minutos = (int)vigencia.TotalMinutes;
-        var saludo = WebUtility.HtmlEncode(nombre);
-        var html = $"""
-            <div style="font-family:Arial,sans-serif;max-width:520px">
-              <h2 style="color:#2e7d32;margin:0 0 8px">Restablece tu contraseña</h2>
-              <p style="font-size:15px;color:#222">Hola {saludo}, este es tu código para poner una contraseña nueva en RiegoSmart IA:</p>
-              <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1b5e20;margin:16px 0">{codigo}</p>
-              <p style="font-size:13px;color:#555">Vence en {minutos} minutos. Si no lo pediste, ignora este correo: tu contraseña no cambia.</p>
-            </div>
-            """;
-        var contenido = new EmailContent($"Tu código para restablecer la contraseña: {codigo}")
-        {
-            Html = html,
-            PlainText = $"Hola {nombre}, tu código para restablecer la contraseña de RiegoSmart IA es {codigo}. " +
-                        $"Vence en {minutos} minutos.\nSi no lo pediste, ignora este correo: tu contraseña no cambia."
-        };
-        return _cliente.Value.SendAsync(WaitUntil.Started, new EmailMessage(opciones.Remitente, email, contenido), ct);
-    }
-
-    public async Task EnviarCodigoAsync(string email, string nombre, string codigo, TimeSpan vigencia, CancellationToken ct = default)
-    {
-        if (!Configurado)
-            throw new InvalidOperationException("Falta AcsEmail__ConnectionString o AcsEmail__Remitente para mandar el código.");
-
-        var minutos = (int)vigencia.TotalMinutes;
-        var saludo = WebUtility.HtmlEncode(nombre);
-        var html = $"""
-            <div style="font-family:Arial,sans-serif;max-width:520px">
-              <h2 style="color:#2e7d32;margin:0 0 8px">Verifica tu correo</h2>
-              <p style="font-size:15px;color:#222">Hola {saludo}, este es tu código para activar tu cuenta de RiegoSmart IA:</p>
-              <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1b5e20;margin:16px 0">{codigo}</p>
-              <p style="font-size:13px;color:#555">Vence en {minutos} minutos. Si no creaste una cuenta, ignora este correo.</p>
-            </div>
-            """;
-        var contenido = new EmailContent($"Tu código de verificación: {codigo}")
-        {
-            Html = html,
-            PlainText = $"Hola {nombre}, tu código de verificación de RiegoSmart IA es {codigo}. Vence en {minutos} minutos.\nSi no creaste una cuenta, ignora este correo."
-        };
-        var correo = new EmailMessage(opciones.Remitente, email, contenido);
+            throw new InvalidOperationException("Falta AcsEmail__ConnectionString o el remitente (AcsEmail__Remitente o AcsEmail__Dominio) para mandar el código.");
 
         // Started: ACS aceptó el correo (la entrega tarda unos segundos)
-        await _cliente.Value.SendAsync(WaitUntil.Started, correo, ct);
+        await _cliente.Value.SendAsync(WaitUntil.Started, new EmailMessage(opciones.DireccionRemitente, email, Contenido(armado)), ct);
     }
 }

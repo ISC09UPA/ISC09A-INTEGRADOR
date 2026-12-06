@@ -18,7 +18,10 @@ public class FotosController(IFotoCamaraService fotos) : ControllerBase
     public const long MaxImagenBytes = 2 * 1024 * 1024;
     private const long MaxSolicitudBytes = MaxImagenBytes + 64 * 1024;
 
-    /// <summary>La Raspberry sube una foto (campo "foto", JPG o PNG). Protegido por API key.</summary>
+    /// <summary>
+    /// La Raspberry sube una foto (campo "foto", JPG o PNG). Protegido por API key. La imagen se guarda en Blob
+    /// y se analiza con Custom Vision (Diagnostico con origen "camara"); si el análisis falla, la foto queda igual.
+    /// </summary>
     [HttpPost]
     [AllowAnonymous]
     [Consumes("multipart/form-data")]
@@ -80,9 +83,5 @@ public class FotosController(IFotoCamaraService fotos) : ControllerBase
     }
 
     /// <summary>"image/jpeg" o "image/png" según los primeros bytes; null si no es ninguna.</summary>
-    public static string? TipoImagen(ReadOnlySpan<byte> datos) =>
-        datos.Length >= 3 && datos[0] == 0xFF && datos[1] == 0xD8 && datos[2] == 0xFF ? "image/jpeg"
-        : datos.Length >= 8 && datos[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })
-            ? "image/png"
-            : null;
+    public static string? TipoImagen(ReadOnlySpan<byte> datos) => NombresFoto.TipoImagen(datos);
 }

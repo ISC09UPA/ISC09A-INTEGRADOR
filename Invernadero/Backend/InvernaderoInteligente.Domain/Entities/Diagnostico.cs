@@ -42,4 +42,8 @@ public class Diagnostico
     /// <summary>"app" (foto del celular) o "camara" (cámara de la Raspberry).</summary>
     [Required, MaxLength(20)]
     public string Origen { get; set; } = "app";
+
+    /// <summary>Foto analizada en Blob Storage (null si no se pudo guardar o ya se borró por antigüedad).</summary>
+    [MaxLength(200)]
+    public string? FotoBlob { get; set; }
 }

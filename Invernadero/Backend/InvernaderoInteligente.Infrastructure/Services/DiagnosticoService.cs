@@ -4,6 +4,7 @@ using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Exceptions;
 using InvernaderoInteligente.Application.Interfaces;
 using InvernaderoInteligente.Domain.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace InvernaderoInteligente.Infrastructure.Services;
 
@@ -17,7 +18,10 @@ public sealed class DiagnosticoService(
     IDiagnosticoDao dao,
     ILecturaDao lecturas,
     TimeProvider tiempo,
-    LecturasOpciones opciones) : IDiagnosticoService
+    LecturasOpciones opciones,
+    IAlmacenFotos almacen,
+    IAlertaService alertas,
+    ILogger<DiagnosticoService> logger) : IDiagnosticoService
 {
     /// <summary>Mismo valor que HUMEDAD_MINIMA en Embebidos/config.py.</summary>
     public const double HumedadMinima = 35;
@@ -30,24 +34,70 @@ public sealed class DiagnosticoService(
         CrearDiagnosticoDto dto,
         CancellationToken ct = default)
     {
-        if (!clasificador.EspeciesConfigurado && !clasificador.EstadoConfigurado)
+        if (!CustomVisionConfigurado)
             throw new ServicioIaNoDisponibleException(
                 "Custom Vision no está configurado en el servidor (faltan los ajustes CustomVision__*).");
 
+        var diagnostico = await ClasificarAsync(imagen, dto.InvernaderoId, dto.Origen, ct);
+        // La foto del teléfono también se guarda; si Blob falla, el diagnóstico se guarda sin foto
+        diagnostico.FotoBlob = await GuardarFotoAsync(imagen, dto.Origen, ct);
+        await dao.AgregarAsync(diagnostico, ct);
+        return Mapear(diagnostico);
+    }
+
+    public async Task<DiagnosticoDto?> AnalizarCamaraAsync(
+        byte[] imagen, int? invernaderoId, string fotoBlob, CancellationToken ct = default)
+    {
+        if (!CustomVisionConfigurado)
+            return null;
+        var diagnostico = await ClasificarAsync(imagen, invernaderoId, "camara", ct);
+        diagnostico.FotoBlob = fotoBlob;
+        await dao.AgregarAsync(diagnostico, ct);
+        // Solo la cámara avisa (push y correo); las fotos del teléfono no generan alertas
+        await alertas.EvaluarDiagnosticoCamaraAsync(diagnostico, ct);
+        return Mapear(diagnostico);
+    }
+
+    public async Task<ArchivoFoto?> ObtenerImagenAsync(int id, CancellationToken ct = default) =>
+        await dao.ObtenerPorIdAsync(id, ct) is { FotoBlob: { } nombre } ? await almacen.LeerAsync(nombre, ct) : null;
+
+    private bool CustomVisionConfigurado => clasificador.EspeciesConfigurado || clasificador.EstadoConfigurado;
+
+    private async Task<string?> GuardarFotoAsync(byte[] imagen, string origen, CancellationToken ct)
+    {
+        var tipo = NombresFoto.TipoImagen(imagen);
+        if (tipo is null)
+            return null; // BMP/GIF: se analizan pero no se guardan
+        var nombre = NombresFoto.Nuevo(origen == "camara" ? NombresFoto.Camara : NombresFoto.App,
+            tiempo.GetUtcNow().UtcDateTime, tipo);
+        try
+        {
+            await almacen.GuardarAsync(nombre, imagen, tipo, ct);
+            return nombre;
+        }
+        catch (AlmacenFotosNoDisponibleException ex)
+        {
+            logger.LogWarning(ex, "El diagnóstico se guarda sin foto: no se pudo subir a Blob");
+            return null;
+        }
+    }
+
+    private async Task<Diagnostico> ClasificarAsync(byte[] imagen, int? invernaderoId, string origen, CancellationToken ct)
+    {
         var especie = await clasificador.ClasificarEspecieAsync(imagen, ct);
         var estado = await clasificador.ClasificarEstadoAsync(imagen, ct);
         var ahora = tiempo.GetUtcNow().UtcDateTime;
         // Solo humedad reciente (Lecturas__MinutosVigencia): una de hace días no dice nada de la planta hoy
-        var ultima = await lecturas.ObtenerUltimaAsync("humedad_suelo", dto.InvernaderoId, ct);
+        var ultima = await lecturas.ObtenerUltimaAsync("humedad_suelo", invernaderoId, ct);
         var humedad = ultima is not null && ahora - DateTime.SpecifyKind(ultima.FechaHora, DateTimeKind.Utc) <= opciones.Vigencia
             ? ultima.Valor
             : (double?)null;
 
         var (nivel, recomendacion) = Fusionar(estado, humedad);
 
-        var diagnostico = new Diagnostico
+        return new Diagnostico
         {
-            InvernaderoId = dto.InvernaderoId,
+            InvernaderoId = invernaderoId,
             FechaHora = ahora,
             Especie = especie?.Etiqueta,
             ProbabilidadEspecie = especie?.Probabilidad,
@@ -56,11 +106,8 @@ public sealed class DiagnosticoService(
             HumedadSuelo = humedad,
             Nivel = nivel,
             Recomendacion = recomendacion,
-            Origen = dto.Origen
+            Origen = origen
         };
-
-        await dao.AgregarAsync(diagnostico, ct);
-        return Mapear(diagnostico);
     }
 
     public async Task<IReadOnlyList<DiagnosticoDto>> ObtenerAsync(
@@ -104,6 +151,10 @@ public sealed class DiagnosticoService(
         };
     }
 
+    /// <summary>La IA dice "sana" con certeza suficiente (cierra el episodio de enfermedad).</summary>
+    public static bool EsSana(string? estado, double? probabilidad) =>
+        estado is not null && probabilidad >= ConfianzaMinima && Normalizar(estado) == "sana";
+
     private static string Normalizar(string texto)
     {
         var descompuesto = texto.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
@@ -126,6 +177,7 @@ public sealed class DiagnosticoService(
         HumedadSuelo = d.HumedadSuelo,
         Nivel = d.Nivel,
         Recomendacion = d.Recomendacion,
-        Origen = d.Origen
+        Origen = d.Origen,
+        TieneFoto = d.FotoBlob is not null
     };
 }

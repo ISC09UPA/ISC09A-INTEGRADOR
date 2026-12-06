@@ -1,5 +1,7 @@
 import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
+import { Columnas } from '@/components/ui/Columnas';
+import { ESPACIO_FINAL_PESTANAS, estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
 import { useAplicarAjuste, useDispositivo, type AjusteRiego } from '@/hooks/useTelemetria';
 import { usePermisos } from '@/hooks/usePermisos';
 import { useTema } from '@/hooks/useTema';
@@ -15,11 +17,9 @@ import {
   validarVentilador,
 } from '../../../utils/ajustesRiego';
 import { hapticoError, hapticoExito } from '../../../utils/haptico';
+import { MENSAJE_SIN_RED, useSinRed } from '../../../services/offline/conexion';
 import { MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
 import { SIN_DATO } from '../../../utils/valoresSensor';
-
-/** Barra de pestañas + lo que sobresale el botón del micrófono. */
-const ESPACIO_INFERIOR = 140;
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -32,13 +32,16 @@ export default function Ajustes() {
   const dispositivo = useDispositivo();
   const { puedeAjustar } = usePermisos();
   const d = dispositivo.data;
-  const conectada = d?.respondeComandos === true;
+  // Sin red del teléfono los ajustes guardados se ven, pero no se cambian (las órdenes no se encolan)
+  const sinRed = useSinRed();
+  const conectada = !sinRed && d?.respondeComandos === true;
   const editable = puedeAjustar && conectada;
+  const acomodo = useAcomodo();
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: tema.surface }}
-      contentContainerStyle={{ padding: 16, paddingBottom: ESPACIO_INFERIOR, gap: 12 }}
+      contentContainerStyle={estiloContenido(acomodo, { abajo: ESPACIO_FINAL_PESTANAS })}
       refreshControl={
         <RefreshControl refreshing={dispositivo.isRefetching} onRefresh={() => void dispositivo.refetch()} tintColor={tema.primary} />
       }
@@ -53,59 +56,63 @@ export default function Ajustes() {
       {!puedeAjustar && (
         <Aviso texto={`Solo un administrador puede cambiar estos ajustes. ${MENSAJE_SIN_PERMISO}.`} />
       )}
-      {dispositivo.isSuccess && !conectada && (
+      {sinRed && <Aviso texto={`${MENSAJE_SIN_RED}.`} />}
+      {!sinRed && dispositivo.isSuccess && !conectada && (
         <Aviso texto="La Raspberry no contestó: no se pueden leer ni cambiar los ajustes hasta que se conecte." />
       )}
       {dispositivo.isError && <Aviso texto={dispositivo.error.message} />}
 
-      <ModoAutomatico activo={d?.modoAuto ?? null} editable={editable} paro={d?.paroEmergencia === true} />
+      {/* En horizontal o tablet: dos columnas */}
+      <Columnas>
+        <ModoAutomatico activo={d?.modoAuto ?? null} editable={editable} paro={d?.paroEmergencia === true} />
 
-      <Seccion
-        // Se reinicia el formulario cuando la Raspberry reporta otro valor
-        key={`h-${d?.humedadMinima}`}
-        icono="water-percent"
-        titulo="Humedad mínima del suelo"
-        descripcion={
-          d?.humedadObjetivo != null
-            ? `Riega cuando baja de este valor, hasta ${Math.round(d.humedadObjetivo)} %.`
-            : 'Riega cuando la humedad baja de este valor.'
-        }
-        editable={editable}
-        campos={[{ etiqueta: 'Mínima', unidad: '%', inicial: d?.humedadMinima }]}
-        ayuda={`${RANGOS.humedadMinima.min} a ${RANGOS.humedadMinima.max} %`}
-        validar={([h]) => validarHumedad(h)}
-        ajuste={([h]) => ({ tipo: 'umbral', humedadMinima: Math.round(h) })}
-      />
+        <Seccion
+          // Se reinicia el formulario cuando la Raspberry reporta otro valor
+          key={`h-${d?.humedadMinima}`}
+          icono="water-percent"
+          titulo="Humedad mínima del suelo"
+          descripcion={
+            d?.humedadObjetivo != null
+              ? `Riega cuando baja de este valor, hasta ${Math.round(d.humedadObjetivo)} %.`
+              : 'Riega cuando la humedad baja de este valor.'
+          }
+          editable={editable}
+          campos={[{ etiqueta: 'Mínima', unidad: '%', inicial: d?.humedadMinima }]}
+          ayuda={`${RANGOS.humedadMinima.min} a ${RANGOS.humedadMinima.max} %`}
+          validar={([h]) => validarHumedad(h)}
+          ajuste={([h]) => ({ tipo: 'umbral', humedadMinima: Math.round(h) })}
+        />
 
-      <Seccion
-        key={`v-${d?.ventiladorEncenderC}-${d?.ventiladorApagarC}`}
-        icono="fan"
-        titulo="Ventilador automático"
-        descripcion="Enciende con calor y apaga cuando baja la temperatura."
-        editable={editable}
-        campos={[
-          { etiqueta: 'Encender a', unidad: '°C', inicial: d?.ventiladorEncenderC },
-          { etiqueta: 'Apagar a', unidad: '°C', inicial: d?.ventiladorApagarC },
-        ]}
-        ayuda={`Encender ${RANGOS.ventiladorEncender.min}–${RANGOS.ventiladorEncender.max} °C; apagar al menos ${RANGOS.ventiladorMargen} °C abajo`}
-        validar={([on, off]) => validarVentilador(on, off)}
-        ajuste={([on, off]) => ({ tipo: 'ventilador', encenderC: on, apagarC: off })}
-      />
+        <Seccion
+          key={`v-${d?.ventiladorEncenderC}-${d?.ventiladorApagarC}`}
+          icono="fan"
+          titulo="Ventilador automático"
+          descripcion="Enciende con calor y apaga cuando baja la temperatura."
+          editable={editable}
+          campos={[
+            { etiqueta: 'Encender a', unidad: '°C', inicial: d?.ventiladorEncenderC },
+            { etiqueta: 'Apagar a', unidad: '°C', inicial: d?.ventiladorApagarC },
+          ]}
+          ayuda={`Encender ${RANGOS.ventiladorEncender.min}–${RANGOS.ventiladorEncender.max} °C; apagar al menos ${RANGOS.ventiladorMargen} °C abajo`}
+          validar={([on, off]) => validarVentilador(on, off)}
+          ajuste={([on, off]) => ({ tipo: 'ventilador', encenderC: on, apagarC: off })}
+        />
 
-      <Seccion
-        key={`l-${d?.lamparaEncenderLux}-${d?.lamparaApagarLux}`}
-        icono="lightbulb-on-outline"
-        titulo="Lámpara automática"
-        descripcion="Enciende con poca luz y apaga cuando ya hay suficiente (sensor BH1750)."
-        editable={editable}
-        campos={[
-          { etiqueta: 'Encender abajo de', unidad: 'lx', inicial: d?.lamparaEncenderLux },
-          { etiqueta: 'Apagar arriba de', unidad: 'lx', inicial: d?.lamparaApagarLux },
-        ]}
-        ayuda={`Una habitación iluminada tiene ~300 lx. Apagar al menos ${RANGOS.lamparaMargen} lx arriba de encender`}
-        validar={([on, off]) => validarLampara(on, off)}
-        ajuste={([on, off]) => ({ tipo: 'lampara', encenderLux: Math.round(on), apagarLux: Math.round(off) })}
-      />
+        <Seccion
+          key={`l-${d?.lamparaEncenderLux}-${d?.lamparaApagarLux}`}
+          icono="lightbulb-on-outline"
+          titulo="Lámpara automática"
+          descripcion="Enciende con poca luz y apaga cuando ya hay suficiente (sensor BH1750)."
+          editable={editable}
+          campos={[
+            { etiqueta: 'Encender abajo de', unidad: 'lx', inicial: d?.lamparaEncenderLux },
+            { etiqueta: 'Apagar arriba de', unidad: 'lx', inicial: d?.lamparaApagarLux },
+          ]}
+          ayuda={`Una habitación iluminada tiene ~300 lx. Apagar al menos ${RANGOS.lamparaMargen} lx arriba de encender`}
+          validar={([on, off]) => validarLampara(on, off)}
+          ajuste={([on, off]) => ({ tipo: 'lampara', encenderLux: Math.round(on), apagarLux: Math.round(off) })}
+        />
+      </Columnas>
     </ScrollView>
   );
 }
@@ -152,6 +159,7 @@ function ModoAutomatico({ activo, editable, paro }: { activo: boolean | null; ed
           accessibilityLabel="Riego automático"
         />
       </View>
+      {aplicar.isPending && <Text className="text-body-sm text-on-surface-variant">Aplicando…</Text>}
       {paro && (
         <Text className="text-body-sm text-error">
           Hay un paro de emergencia: activar el riego automático también lo quita.
@@ -228,7 +236,7 @@ function Seccion({
 
       <View className="flex-row gap-2">
         {campos.map((c, i) => (
-          <View key={c.etiqueta} className="flex-1">
+          <View key={c.etiqueta} className="min-w-0 flex-1">
             <Text className="mb-1 text-label-md text-on-surface-variant">
               {c.etiqueta} ({c.unidad})
             </Text>
@@ -256,7 +264,7 @@ function Seccion({
       {mensaje && <Text className="text-body-sm text-primary">{mensaje}</Text>}
       {editable && (
         <Boton
-          texto="Guardar en la Raspberry"
+          texto={aplicar.isPending ? 'Aplicando…' : 'Guardar en la Raspberry'}
           variante="secundario"
           onPress={guardar}
           cargando={aplicar.isPending}

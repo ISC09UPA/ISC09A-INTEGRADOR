@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import type { EscaneoPlanta, EstadoSaludEscaneo } from '../types';
 import { archivoParaSubir } from './archivoLocal';
-import { BackendApiError, backendApiEnabled, solicitarApi } from './backendApi';
+import { BackendApiError, backendApiEnabled, solicitarApi, urlBaseApi } from './backendApi';
 import { buscarFichaEspecie } from './catalogoEspecies';
 
 // Identificación de plantas con foto y su historial: todo sale de la API (Custom Vision + Azure SQL).
@@ -25,6 +25,19 @@ export interface DiagnosticoApi {
   recomendacion: string;
   /** "app" (foto del teléfono) o "camara"/"rpi" (cámara de la Raspberry). */
   origen: string;
+  /** Hay foto guardada (Blob) y se pide con GET /api/Diagnosticos/{id}/imagen. */
+  tieneFoto?: boolean;
+}
+
+/**
+ * La foto de un diagnóstico se pide con la sesión (nunca hay URL pública); su Id no cambia, así que va en caché.
+ * El token no va aquí (estos datos se guardan en el teléfono): se agrega con conSesion al mostrarla.
+ */
+export function fuenteFotoDiagnostico(id: number): NonNullable<EscaneoPlanta['fotoApi']> {
+  return {
+    uri: `${urlBaseApi}/api/Diagnosticos/${id}/imagen`,
+    cacheKey: `foto-diagnostico-${id}`,
+  };
 }
 
 const SALUD_POR_NIVEL: Record<string, EstadoSaludEscaneo> = {
@@ -51,6 +64,7 @@ export function aEscaneo(d: DiagnosticoApi, imagenUrl?: string): EscaneoPlanta {
     salud: SALUD_POR_NIVEL[d.nivel] ?? 'observar',
     descripcionSalud: `${d.estado ? `${d.estado} · ` : ''}${d.recomendacion}${humedad}`,
     imagenUrl,
+    fotoApi: d.tieneFoto && urlBaseApi ? fuenteFotoDiagnostico(d.id) : undefined,
     origen: d.origen === 'app' ? 'app' : 'raspberry',
     condicionesOptimas: ficha?.condicionesOptimas,
     perfilAgronomico: ficha?.perfilAgronomico ?? '',
@@ -72,12 +86,16 @@ async function formularioFoto(uri: string): Promise<FormData> {
   return datos;
 }
 
-/** Diagnóstico real con Custom Vision a través de la API (queda guardado en el historial de la API). */
-export async function identificarPlanta(uriImagenLocal: string): Promise<EscaneoPlanta> {
+/**
+ * Diagnóstico real con Custom Vision a través de la API (queda guardado en el historial de la API).
+ * llave: Idempotency-Key de la cola sin conexión (la misma foto no se analiza dos veces).
+ */
+export async function identificarPlanta(uriImagenLocal: string, llave?: string): Promise<EscaneoPlanta> {
   exigirApi();
   const d = await solicitarApi<DiagnosticoApi>('/api/Diagnosticos', {
     method: 'POST',
     body: await formularioFoto(uriImagenLocal),
+    headers: llave ? { 'Idempotency-Key': llave } : undefined,
   });
   return aEscaneo(d, uriImagenLocal);
 }

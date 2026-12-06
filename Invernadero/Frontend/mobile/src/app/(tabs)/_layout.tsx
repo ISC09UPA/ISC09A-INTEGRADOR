@@ -9,6 +9,7 @@ import { BotonMicrofono } from '@/components/voz/BotonMicrofono';
 import { useDispositivo } from '@/hooks/useTelemetria';
 import { useTema } from '@/hooks/useTema';
 import { VozProvider } from '@/voz/VozProvider';
+import { useSinRed } from '../../../services/offline/conexion';
 
 type NombreIcono = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -20,7 +21,7 @@ const TITULOS: Record<string, string> = {
   inicio: 'Inicio',
   timeline: 'Timeline',
   voz: 'Voz',
-  camara: 'C├ímara',
+  camara: 'Cámara',
   ajustes: 'Ajustes',
 };
 
@@ -30,20 +31,24 @@ function HeaderPersonalizado() {
   const dispositivo = useDispositivo();
   const tema = useTema();
 
-  const online = dispositivo.data?.online ?? false;
+  const sinRed = useSinRed();
+  const online = !sinRed && (dispositivo.data?.online ?? false);
   const pantalla = pathname.split('/').filter(Boolean).pop() ?? 'inicio';
   const tituloPantalla = TITULOS[pantalla] ?? 'RiegoSmart IA';
 
   return (
     <View
-      className="flex-row items-center justify-between px-gutter-mobile"
+      className="flex-row items-center justify-between gap-2"
       style={{
         paddingTop: insets.top,
+        // En horizontal el notch queda a un lado
+        paddingLeft: insets.left + 12,
+        paddingRight: insets.right + 12,
         height: 64 + insets.top,
         backgroundColor: tema.surface,
       }}
     >
-      <View className="flex-row items-center gap-space-xs">
+      <View className="min-w-0 flex-1 flex-row items-center gap-space-xs">
         <Pressable
           onPress={() => router.push('/opciones')}
           accessibilityRole="button"
@@ -54,8 +59,9 @@ function HeaderPersonalizado() {
           <MaterialIcons name="settings" size={22} color={tema.primary} />
         </Pressable>
 
-        <View className="flex flex-col">
+        <View className="min-w-0 flex-1 flex-col">
           <Text
+            numberOfLines={1}
             className="text-title-sm"
             style={{ fontWeight: '600', color: tema.onSurface }}
           >
@@ -63,6 +69,7 @@ function HeaderPersonalizado() {
           </Text>
 
           <Text
+            numberOfLines={1}
             className="text-label-sm"
             style={{ fontWeight: '500', color: tema.onSurfaceVariant }}
           >
@@ -71,7 +78,7 @@ function HeaderPersonalizado() {
         </View>
       </View>
 
-      <View className="flex-row items-center gap-space-sm">
+      <View className="shrink-0 flex-row items-center gap-space-sm">
         <StatusPill online={online} />
       </View>
     </View>
@@ -122,7 +129,7 @@ export default function LayoutPestanas() {
           }}
         />
 
-        {/* Voz: el bot├│n de micr├│fono global ocupa el centro de la barra. */}
+        {/* Voz: el botón de micrófono global ocupa el centro de la barra. */}
         <Tabs.Screen
           name="voz"
           options={{

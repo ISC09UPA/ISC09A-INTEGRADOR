@@ -25,6 +25,7 @@ public class MedicionesController(IMedicionService service) : ControllerBase
     /// <summary>Registra una medición (una por día: si ya existe ese día, se reemplaza).</summary>
     [HttpPost]
     [Authorize(Policy = Politicas.Operador)]
+    [Idempotente] // la cola sin conexión de la app
     [ProducesResponseType(typeof(MedicionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<MedicionDto>> Post(CrearMedicionDto dto, CancellationToken ct) =>

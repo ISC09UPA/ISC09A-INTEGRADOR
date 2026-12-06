@@ -6,6 +6,9 @@ Uso (desde Invernadero/Embebidos, con el mismo .env que la Raspberry):
     pip install azure-iot-device python-dotenv
     python3 simular_rpi.py            # manda lecturas cada 30 s y responde comandos
     python3 simular_rpi.py --una-vez  # manda 1 lectura + 1 riego y termina
+    python3 simular_rpi.py --foto planta.jpg  # sube la foto a POST /api/Fotos como la Raspberry
+                                              # (necesita TELEMETRIA_API_URL y TELEMETRIA_API_KEY, no IoT Hub)
+    python3 simular_rpi.py --foto-camara planta.jpg  # el comando tomar_foto "toma" esa foto y la sube
 
 Después revisar: GET https://api-invernadero-kevin.azurewebsites.net/api/Lecturas?limite=10
 IMPORTANTE: no correrlo al mismo tiempo que la Raspberry real (usan el mismo dispositivo).
@@ -26,8 +29,8 @@ import ajustes  # mismas validaciones que la Raspberry (el simulador no guarda a
 load_dotenv()
 DISPOSITIVO = "rpi-invernadero-01"
 estado = {"humedadSuelo": 42.0, "temperatura": 24.0, "humedadAire": 60.0, "luz": 800.0,
-          "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "ventilador": False,
-          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True,
+          "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "riegoEnCurso": False, "ventilador": False,
+          "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True, "nivelCalibrado": True,
           "humedadMinima": 35.0, "humedadObjetivo": 60.0, "ventiladorEncenderC": 30.0, "ventiladorApagarC": 28.0,
           "lamparaEncenderLux": 2000.0, "lamparaApagarLux": 5000.0}
 ML_POR_SEGUNDO = 1100 / 60  # bomba de ~1.1 L/min
@@ -72,7 +75,16 @@ def mensaje_riego(origen="manual", segundos=8):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--una-vez", action="store_true")
+    parser.add_argument("--foto", metavar="RUTA", help="sube la foto a POST /api/Fotos (como la Raspberry) y termina")
+    parser.add_argument("--foto-camara", metavar="RUTA",
+                        help="foto que \"toma\" el comando tomar_foto (sin ella el simulador contesta que no hay cámara)")
     args = parser.parse_args()
+
+    if args.foto:
+        from comunicacion import subida_fotos  # el mismo código que usa la Raspberry
+        if not subida_fotos.configurado():
+            raise SystemExit("Faltan TELEMETRIA_API_URL y TELEMETRIA_API_KEY en el archivo .env")
+        raise SystemExit(0 if subida_fotos.subir_foto(args.foto, ahora_utc()) else 1)
 
     cadena = os.getenv("IOTHUB_DEVICE_CONNECTION_STRING", "").strip()
     if not cadena or "<llave>" in cadena:
@@ -117,9 +129,15 @@ def main():
             respuesta["mensaje"] = "Paro de emergencia (simulado)"
         elif solicitud.name == "umbral":
             try:
-                ajustes._validar_umbral(float(datos.get("humedadMinima")))
-                estado["humedadMinima"] = float(datos["humedadMinima"])
-                estado["humedadObjetivo"] = max(60.0, estado["humedadMinima"] + ajustes.MARGEN_OBJETIVO)
+                minima = float(datos.get("humedadMinima"))
+                ajustes._validar_umbral(minima)
+                objetivo = datos.get("humedadObjetivo")  # opcional: riego por especie
+                if objetivo is not None:
+                    objetivo = float(objetivo)
+                    ajustes._validar_objetivo(minima, objetivo)
+                estado["humedadMinima"] = minima
+                estado["humedadObjetivo"] = (objetivo if objetivo is not None
+                                             else max(60.0, minima + ajustes.MARGEN_OBJETIVO))
                 respuesta["mensaje"] = f"Riego automático abajo de {estado['humedadMinima']:.0f} % (simulado)"
             except (TypeError, ValueError) as e:
                 status, respuesta = 400, {"ok": False, "mensaje": f"Umbral inválido: {e}"}
@@ -137,6 +155,13 @@ def main():
                 respuesta["mensaje"] = f"Lámpara automática: enciende abajo de {on:g} lx y apaga arriba de {off:g} lx (simulado)"
             except (TypeError, ValueError) as e:
                 status, respuesta = 400, {"ok": False, "mensaje": f"Ajuste de la lámpara inválido: {e}"}
+        elif solicitud.name == "tomar_foto":
+            if not args.foto_camara:
+                status, respuesta = 503, {"ok": False, "mensaje": "El simulador no tiene cámara (usa --foto-camara planta.jpg)"}
+            else:
+                from comunicacion import subida_fotos
+                subida_fotos.subir_en_segundo_plano(args.foto_camara, ahora_utc())
+                respuesta["mensaje"] = "Foto tomada (simulada); aparecerá en la app en unos segundos"
         elif solicitud.name == "estado":
             respuesta.update(estado, fechaHora=ahora_utc())
         else:

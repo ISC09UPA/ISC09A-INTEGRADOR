@@ -27,6 +27,13 @@ public sealed class BitacoraComandosService(InvernaderoDbContext db) : IBitacora
             .Select(b => b.FechaHora)
             .ToListAsync(ct);
 
+    public async Task<DateTime?> UltimoOkDesdeAsync(string accion, DateTime desde, CancellationToken ct = default) =>
+        await db.BitacoraComandos.AsNoTracking()
+            .Where(b => b.Accion == accion && b.Resultado == ResultadosComando.Ok && b.FechaHora >= desde)
+            .OrderByDescending(b => b.FechaHora)
+            .Select(b => (DateTime?)b.FechaHora)
+            .FirstOrDefaultAsync(ct);
+
     public async Task<bool> ParoActivoAsync(CancellationToken ct = default)
     {
         var ultimo = await db.BitacoraComandos.AsNoTracking()

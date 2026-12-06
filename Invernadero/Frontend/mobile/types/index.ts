@@ -38,6 +38,8 @@ export interface EstadoDispositivo {
   ultimaSync: string;
   /** null = desconocido (la Raspberry no contestó el comando "estado"). */
   bomba: boolean | null;
+  /** Hay un riego en curso (también entre pulsos, con la bomba apagada). null = desconocido. */
+  riegoEnCurso?: boolean | null;
   ventilador: boolean | null;
   /** Lámpara (relé 3). null = desconocido. */
   leds: boolean | null;
@@ -100,8 +102,10 @@ export interface EscaneoPlanta {
   confianzaPct: number;
   salud: EstadoSaludEscaneo;
   descripcionSalud: string;
-  /** Foto local recién tomada; el historial de la API todavía no trae la foto (Bloque 9). */
+  /** Foto local recién tomada (al identificar). */
   imagenUrl?: string;
+  /** Foto guardada en la API (GET /api/Diagnosticos/{id}/imagen, con la sesión): teléfono o cámara de la Raspberry. */
+  fotoApi?: { uri: string; cacheKey: string };
   /** Quién tomó la foto: el teléfono o la cámara de la Raspberry. */
   origen?: 'app' | 'raspberry';
   /** Sin datos de la especie se omite (la pantalla oculta la sección). */

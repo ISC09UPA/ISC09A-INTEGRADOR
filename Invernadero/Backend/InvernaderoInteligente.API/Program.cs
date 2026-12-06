@@ -1,3 +1,4 @@
+using InvernaderoInteligente.Application.Seguridad;
 using InvernaderoInteligente.API.Servicios;
 using InvernaderoInteligente.API.Middleware;
 using InvernaderoInteligente.API.Salud;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using InvernaderoInteligente.Application.DTOs;
 using InvernaderoInteligente.Application.Interfaces;
 using InvernaderoInteligente.Infrastructure.Services;
+using InvernaderoInteligente.Infrastructure.Services.Prediccion;
 using InvernaderoInteligente.Infrastructure;
 using InvernaderoInteligente.Infrastructure.Data;
 using System.Security.Cryptography;
@@ -15,6 +17,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Swagger/OpenAPI: solo en desarrollo (ver más abajo, app.Environment.IsDevelopment()).
 var connectionString = builder.Configuration.GetConnectionString("Invernadero");
 var corsOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -41,6 +45,14 @@ builder.Services.AddHealthChecks()
     .AddCheck<BaseDatosHealthCheck>("baseDatos")
     .AddCheck<TelemetriaHealthCheck>("telemetria");
 
+// Cuerpo máximo por defecto 1 MB (JSON); voz (15 MB), diagnóstico (4 MB) y foto de la Pi (2 MB) lo suben con [RequestSizeLimit]
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.Limits.MaxRequestBodySize = LimitesPeticion.CuerpoMaximoBytes;
+    o.AddServerHeader = false; // no anunciar "Server: Kestrel"
+});
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+    o.MultipartBodyLengthLimit = LimitesPeticion.CuerpoMaximoBytes);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options =>
@@ -63,10 +75,14 @@ var customVision = builder.Configuration.GetSection("CustomVision").Get<CustomVi
 builder.Services.AddSingleton(customVision);
 builder.Services.AddHttpClient<IClasificadorImagenes, CustomVisionClasificador>(c => c.Timeout = TimeSpan.FromSeconds(30));
 
-// Azure ML (endpoint invernadero-prediccion): app settings AzureMl__ScoringUri y AzureMl__Key.
+// Predicción: endpoint de Azure ML si hay AzureMl__ScoringUri y AzureMl__Key (opcionales); si no, o si el endpoint
+// falla, el mismo modelo en ONNX dentro de la API (ModeloPrediccion/, generado por Invernadero/ML/exportar_onnx.py).
 builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMl").Get<AzureMlOpciones>()
     ?? new AzureMlOpciones());
-builder.Services.AddHttpClient<IPrediccionService, AzureMlPrediccionService>(c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddSingleton(sp => new ModeloPrediccionLocal(
+    sp.GetRequiredService<ILogger<ModeloPrediccionLocal>>(),
+    builder.Configuration["Prediccion:CarpetaModelo"]));
+builder.Services.AddHttpClient<IPrediccionService, PrediccionService>(c => c.Timeout = TimeSpan.FromSeconds(30));
 
 // Comandos a la Raspberry por IoT Hub (métodos directos): app setting IoTHub__Key
 // (llave de la directiva "service"); HostName y DeviceId ya tienen el valor del contrato.
@@ -80,6 +96,9 @@ builder.Services.AddTransient<IComandosDispositivo>(sp => new ComandosConCache(
     sp.GetRequiredService<CacheEstadoDispositivo>()));
 // Permisos por comando, paro de emergencia, límite de riegos manuales (Comandos__MaxRiegosManualesPorHora) y bitácora
 builder.Services.AddSingleton(builder.Configuration.GetSection("Comandos").Get<ComandosOpciones>() ?? new ComandosOpciones());
+// App setting Riego__MaxManualesPorDia (2): riegos manuales por día de México, todos los roles, botón y voz
+builder.Services.AddSingleton(builder.Configuration.GetSection("Riego").Get<RiegoOpciones>() ?? new RiegoOpciones());
+builder.Services.AddScoped<SugerenciaRiego>();
 builder.Services.AddScoped<EjecutorComandos>();
 
 // Azure Speech (comandos por voz): app settings AzureSpeech__Key y AzureSpeech__Region.
@@ -93,6 +112,20 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("AzureMaps").Get<
     ?? new AzureMapsOpciones());
 builder.Services.AddHttpClient<IViverosService, AzureMapsViveros>(c => c.Timeout = TimeSpan.FromSeconds(20));
 
+// Fotos (cámara de la Raspberry y teléfono): Azure Blob Storage, contenedor privado, con la identidad administrada
+// de la API (sin llaves). App settings Fotos__BlobUrl, Fotos__Contenedor (fotos) y Fotos__DiasRetencion (30).
+// En desarrollo sin Fotos__BlobUrl se guardan en una carpeta local (Fotos__CarpetaLocal).
+var fotos = builder.Configuration.GetSection("Fotos").Get<FotosOpciones>() ?? new FotosOpciones();
+builder.Services.AddSingleton(fotos);
+if (fotos.BlobConfigurado)
+    builder.Services.AddSingleton<IAlmacenFotos, BlobAlmacenFotos>();
+else if (builder.Environment.IsDevelopment())
+    builder.Services.AddSingleton<IAlmacenFotos>(new CarpetaAlmacenFotos(
+        fotos.CarpetaLocal ?? Path.Combine(builder.Environment.ContentRootPath, "fotos-locales")));
+else
+    builder.Services.AddSingleton<IAlmacenFotos, SinAlmacenFotos>();
+builder.Services.AddHostedService<LimpiezaFotosWorker>();
+
 // Una lectura de más de Lecturas__MinutosVigencia (5) no se muestra como actual ni se usa en el diagnóstico
 builder.Services.AddSingleton(builder.Configuration.GetSection("Lecturas").Get<LecturasOpciones>() ?? new LecturasOpciones());
 builder.Services.AddInfrastructure(
@@ -100,7 +133,8 @@ builder.Services.AddInfrastructure(
     usarSqlServer);
 
 // Alertas: reglas al guardar lecturas/riegos, push (Expo) y correo (Azure Communication Services).
-// App settings AcsEmail__ConnectionString y AcsEmail__Remitente; opcionales AcsEmail__Destinatarios (correos extra) y Alertas__*.
+// App settings AcsEmail__ConnectionString y AcsEmail__Remitente (o AcsEmail__Dominio para un dominio propio);
+// opcionales AcsEmail__UsuarioRemitente, AcsEmail__Destinatarios (correos extra) y Alertas__*.
 // El correo llega a los usuarios activos con RecibirAlertas = true.
 builder.Services.AddSingleton(builder.Configuration.GetSection("Alertas").Get<AlertaOpciones>() ?? new AlertaOpciones());
 var acsEmail = builder.Configuration.GetSection("AcsEmail").Get<AcsEmailOpciones>() ?? new AcsEmailOpciones();
@@ -177,6 +211,7 @@ builder.Services.AgregarLimiteAuth(
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseMiddleware<CabecerasSeguridad>();
 app.UseCors("MobileWeb");
 app.UseMiddleware<ApiKeyMiddleware>();
 app.UseAuthentication();
@@ -205,6 +240,10 @@ using (var scope = app.Services.CreateScope())
 
     if (llaveJwtFaltante)
         app.Logger.LogWarning("Desarrollo sin Auth__JwtKey: se usa una llave temporal y las sesiones se pierden al reiniciar.");
+
+    // Nunca se escribe la contraseña: solo si es débil (menos de 12 caracteres o de las 1000 más usadas)
+    if (!string.IsNullOrWhiteSpace(auth.AdminPassword) && ContrasenasComunes.EsDebilParaAdmin(auth.AdminPassword))
+        app.Logger.LogWarning("Auth__AdminPassword es débil (menos de 12 caracteres o muy común): cámbiala en App Service.");
 
     // Admin inicial (solo si no existe una cuenta con ese correo)
     if (!string.IsNullOrWhiteSpace(auth.AdminPassword))
@@ -239,3 +278,9 @@ app.MapHealthChecks("/api/Salud", new HealthCheckOptions { ResponseWriter = Resp
 
 app.MapControllers();
 app.Run();
+
+/// <summary>Límites de tamaño de las peticiones.</summary>
+public static class LimitesPeticion
+{
+    public const long CuerpoMaximoBytes = 1024 * 1024;
+}

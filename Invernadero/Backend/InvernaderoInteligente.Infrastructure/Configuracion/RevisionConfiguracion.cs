@@ -65,9 +65,13 @@ public static class RevisionConfiguracion
                 else if (!EsBase64(llave))
                     f.Add($"{Variable("IoTHub:Key")} (no es Base64 válido)");
             }),
-            Servicio("Predicción (Azure ML)", "Próximo riego, crecimiento y umbral sugerido", Importancia.Opcional, f =>
+            // Sin AzureMl__* la predicción corre con el modelo local (ONNX): solo se revisa si se configuró a medias
+            Servicio("Predicción (endpoint de Azure ML, opcional)", "Próximo riego, crecimiento y umbral sugerido; sin endpoint se usa el modelo local", Importancia.Opcional, f =>
             {
                 var uri = leer("AzureMl:ScoringUri");
+                var llave = leer("AzureMl:Key");
+                if (string.IsNullOrWhiteSpace(uri) && string.IsNullOrWhiteSpace(llave))
+                    return;
                 if (string.IsNullOrWhiteSpace(uri))
                     f.Add(Variable("AzureMl:ScoringUri"));
                 else if (!EsUrlHttps(uri))
@@ -88,6 +92,14 @@ public static class RevisionConfiguracion
                     "CustomVision:Estado:ProjectId",
                     "CustomVision:Estado:PublishedName");
             }),
+            Servicio("Fotos (Blob Storage)", "Guardar las fotos de la cámara de la Raspberry y del teléfono", Importancia.Opcional, f =>
+            {
+                var url = leer("Fotos:BlobUrl");
+                if (string.IsNullOrWhiteSpace(url))
+                    f.Add(Variable("Fotos:BlobUrl"));
+                else if (!EsUrlHttps(url))
+                    f.Add($"{Variable("Fotos:BlobUrl")} (debe ser una URL https)");
+            }),
             Servicio("Voz (Azure Speech)", "Comandos por voz", Importancia.Opcional, f =>
             {
                 Requerida(leer, f, "AzureSpeech:Key");
@@ -97,7 +109,12 @@ public static class RevisionConfiguracion
             Servicio("Mapa de viveros (Azure Maps)", "Viveros cercanos y teselas del mapa", Importancia.Opcional, f =>
                 Requerida(leer, f, "AzureMaps:Key")),
             Servicio("Correo (ACS)", "Código de verificación del registro (sin esto nadie puede crear cuenta) y correos de alertas críticas", Importancia.Opcional, f =>
-                Requerida(leer, f, "AcsEmail:ConnectionString", "AcsEmail:Remitente")),
+            {
+                Requerida(leer, f, "AcsEmail:ConnectionString");
+                // Remitente completo, o el dominio propio (para después)
+                if (string.IsNullOrWhiteSpace(leer("AcsEmail:Remitente")) && string.IsNullOrWhiteSpace(leer("AcsEmail:Dominio")))
+                    f.Add($"{Variable("AcsEmail:Remitente")} (o {Variable("AcsEmail:Dominio")})");
+            }),
             Servicio("CORS", "Usar la app desde el navegador (no afecta a Android/iOS)", Importancia.Opcional, f =>
                 Requerida(leer, f, "Cors:AllowedOrigins"))
         ];

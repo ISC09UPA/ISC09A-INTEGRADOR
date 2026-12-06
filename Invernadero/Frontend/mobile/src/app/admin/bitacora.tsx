@@ -7,6 +7,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import type { EntradaBitacora } from '../../../services/bitacoraService';
 import { relativo } from '../../../utils/formato';
 
@@ -54,6 +55,7 @@ function Fila({ e }: { e: EntradaBitacora }) {
 export default function Bitacora() {
   const tema = useTema();
   const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
   const { esAdmin } = usePermisos();
 
   const consulta = useInfiniteQuery({
@@ -87,7 +89,7 @@ export default function Bitacora() {
 
   if (!esAdmin) {
     return (
-      <View className="flex-1 bg-surface" style={{ paddingTop: insets.top }}>
+      <View className="flex-1 bg-surface" style={bordes}>
         {encabezado}
         <Vacio titulo="Solo administradores" descripcion="La bitácora de comandos es solo para el rol admin." />
       </View>
@@ -95,7 +97,7 @@ export default function Bitacora() {
   }
 
   return (
-    <View className="flex-1 bg-surface" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-surface" style={bordes}>
       {encabezado}
       {consulta.isLoading ? (
         <View className="gap-2 p-space-md">
@@ -114,7 +116,7 @@ export default function Bitacora() {
           data={elementos}
           keyExtractor={(e) => String(e.id)}
           renderItem={({ item }) => <Fila e={item} />}
-          contentContainerStyle={{ gap: 8, padding: 16, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ ...estiloCentrado(720), gap: 8, padding: 16, paddingBottom: insets.bottom + 24 }}
           onRefresh={() => void consulta.refetch()}
           refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
           onEndReachedThreshold={0.4}

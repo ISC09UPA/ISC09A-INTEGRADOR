@@ -17,14 +17,31 @@ public sealed class ComandosOpciones
 }
 
 /// <summary>
+/// App setting Riego__MaxManualesPorDia (2 por defecto): riegos manuales por día de America/Mexico_City, de todos los
+/// usuarios y roles, botón y voz juntos. El riego automático de la Raspberry no cuenta.
+/// </summary>
+public sealed class RiegoOpciones
+{
+    public int MaxManualesPorDia { get; set; } = 2;
+}
+
+/// <param name="Maximo">Riegos manuales permitidos por día.</param>
+/// <param name="Hechos">Los que ya se hicieron hoy (hora de México).</param>
+/// <param name="Quedan">Los que faltan hoy.</param>
+public sealed record RiegosManualesHoyDto(int Maximo, int Hechos, int Quedan);
+
+/// <summary>
 /// Único camino para mandar un comando a la Raspberry (botón y voz): revisa el permiso del rol, el paro de
-/// emergencia y el límite de riegos manuales, lo manda y lo deja en la bitácora (también si se rechazó).
+/// emergencia y los límites (riegos manuales por hora, 1 foto por minuto), lo manda y lo deja en la bitácora
+/// (también si se rechazó).
 /// </summary>
 public sealed class EjecutorComandos(
     IComandosDispositivo comandos,
     IAuthorizationService autorizacion,
     IBitacoraComandos bitacora,
     ComandosOpciones opciones,
+    RiegoOpciones riego,
+    SugerenciaRiego sugerencia,
     TimeProvider tiempo,
     ILogger<EjecutorComandos> logger)
 {
@@ -38,7 +55,40 @@ public sealed class EjecutorComandos(
     /// <summary>El límite se revisa y se cuenta de uno en uno (si no, dos "regar" al mismo tiempo pasarían).</summary>
     private static readonly SemaphoreSlim CandadoRiego = new(1, 1);
 
+    /// <summary>tomar_foto: máximo una por minuto (botón y voz de todos los usuarios; la webcam es una sola).</summary>
+    public static readonly TimeSpan EsperaEntreFotos = TimeSpan.FromMinutes(1);
+    private static readonly SemaphoreSlim CandadoFoto = new(1, 1);
+
     private DateTime Ahora => tiempo.GetUtcNow().UtcDateTime;
+
+    /// <summary>El día del límite de riegos es el de México (sin horario de verano desde 2022).</summary>
+    public static readonly TimeZoneInfo ZonaMexico = TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City");
+
+    /// <summary>Medianoche de hoy en México, en UTC.</summary>
+    public static DateTime InicioDelDiaMexicoUtc(DateTime ahoraUtc)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ahoraUtc, DateTimeKind.Utc), ZonaMexico);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local.Date, DateTimeKind.Unspecified), ZonaMexico);
+    }
+
+    public static string MensajeLimiteDia(int maximo) =>
+        $"Ya se regó {maximo} {(maximo == 1 ? "vez" : "veces")} hoy. El siguiente riego manual se puede mañana.";
+
+    /// <summary>Riegos manuales de hoy (hora de México): para el botón "Regar · quedan N".</summary>
+    public async Task<RiegosManualesHoyDto> RiegosManualesHoyAsync(CancellationToken ct = default)
+    {
+        var maximo = Math.Max(1, riego.MaxManualesPorDia);
+        var hechos = (await bitacora.RiegosManualesDesdeAsync(InicioDelDiaMexicoUtc(Ahora), ct)).Count;
+        return new RiegosManualesHoyDto(maximo, hechos, Math.Max(0, maximo - hechos));
+    }
+
+    /// <summary>
+    /// "umbral" es de admin, pero un operador puede aplicar exactamente el riego sugerido para la especie que detectó
+    /// la cámara (tarjeta "Ajustar riego" de Inicio): la API lo comprueba con los últimos diagnósticos, no la app.
+    /// </summary>
+    private async Task<bool> UmbralDeEspecieAsync(ComandoDto comando, ClaimsPrincipal usuario, CancellationToken ct) =>
+        comando.Accion == "umbral" && usuario.IsInRole(Roles.Operador) &&
+        await sugerencia.EsElSugeridoAsync(comando, ct);
 
     public async Task<ResultadoComandoDto> EjecutarAsync(
         ComandoDto comando, ClaimsPrincipal usuario, string origen, CancellationToken ct = default)
@@ -46,7 +96,8 @@ public sealed class EjecutorComandos(
         // "estado" solo lee y la app lo pide cada pocos segundos: no va a la bitácora
         var registrar = !Politicas.ComandosDeLectura.Contains(comando.Accion);
 
-        if (!(await autorizacion.AuthorizeAsync(usuario, comando, Politicas.EnviarComando)).Succeeded)
+        if (!(await autorizacion.AuthorizeAsync(usuario, comando, Politicas.EnviarComando)).Succeeded &&
+            !await UmbralDeEspecieAsync(comando, usuario, ct))
         {
             var mensaje = MensajeSinPermiso(comando, usuario);
             await RegistrarAsync(comando, usuario, origen, ResultadosComando.SinPermiso, StatusCodes.Status403Forbidden, mensaje);
@@ -60,12 +111,23 @@ public sealed class EjecutorComandos(
             throw new ParoEmergenciaActivoException(MensajeParo);
         }
 
+        if (comando.Accion == "tomar_foto")
+            return await TomarFotoAsync(comando, usuario, origen, ct);
         if (comando.Accion != "regar")
             return await MandarAsync(comando, usuario, origen, registrar, ct);
 
         await CandadoRiego.WaitAsync(ct);
         try
         {
+            // Primero el del día (todos los roles): antes de mandar nada a la Raspberry
+            var hoy = await RiegosManualesHoyAsync(ct);
+            if (hoy.Quedan == 0)
+            {
+                var mensajeDia = MensajeLimiteDia(hoy.Maximo);
+                await RegistrarAsync(comando, usuario, origen, ResultadosComando.Limite, StatusCodes.Status409Conflict, mensajeDia);
+                throw new LimiteRiegosDiaException(mensajeDia, hoy.Maximo);
+            }
+
             var maximo = Math.Max(1, opciones.MaxRiegosManualesPorHora);
             var riegos = await bitacora.RiegosManualesDesdeAsync(Ahora - TimeSpan.FromHours(1), ct);
             if (riegos.Count >= maximo)
@@ -84,6 +146,27 @@ public sealed class EjecutorComandos(
         finally
         {
             CandadoRiego.Release();
+        }
+    }
+
+    private async Task<ResultadoComandoDto> TomarFotoAsync(
+        ComandoDto comando, ClaimsPrincipal usuario, string origen, CancellationToken ct)
+    {
+        await CandadoFoto.WaitAsync(ct);
+        try
+        {
+            if (await bitacora.UltimoOkDesdeAsync("tomar_foto", Ahora - EsperaEntreFotos, ct) is { } ultima)
+            {
+                var segundos = Math.Max(1, (int)Math.Ceiling((ultima + EsperaEntreFotos - Ahora).TotalSeconds));
+                var mensaje = $"Ya se tomó una foto hace menos de un minuto. Podrás tomar otra en {segundos} s.";
+                await RegistrarAsync(comando, usuario, origen, ResultadosComando.Limite, StatusCodes.Status429TooManyRequests, mensaje);
+                throw new LimiteFotosException(mensaje, segundos);
+            }
+            return await MandarAsync(comando, usuario, origen, registrar: true, ct);
+        }
+        finally
+        {
+            CandadoFoto.Release();
         }
     }
 
@@ -149,6 +232,8 @@ public sealed class EjecutorComandos(
             partes.Add($"activo={(activo ? "true" : "false")}");
         if (c.HumedadMinima is { } minima)
             partes.Add($"humedadMinima={minima.ToString(CultureInfo.InvariantCulture)}");
+        if (c.HumedadObjetivo is { } objetivo)
+            partes.Add($"humedadObjetivo={objetivo.ToString(CultureInfo.InvariantCulture)}");
         if (c.EncenderC is { } encenderC)
             partes.Add($"encenderC={encenderC.ToString(CultureInfo.InvariantCulture)}");
         if (c.ApagarC is { } apagarC)
