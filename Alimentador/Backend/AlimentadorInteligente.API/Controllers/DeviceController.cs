@@ -43,7 +43,8 @@ public class DeviceController(IDeviceService devices, IDeviceDao deviceDao, IDev
     public async Task<IActionResult> Recognize(CancellationToken ct)
     {
         var device = await deviceDao.GetByUserAsync(UserId) ?? throw AppException.BadRequest("Primero vincula tu alimentador.");
-        await commands.SendAsync(new DeviceCommandDto(device.Id, "IDENTIFICAR", null, Guid.NewGuid().ToString("N")), ct);
-        return Accepted(new { message = "Captura solicitada. Actualiza Reconocimiento para ver el resultado; no sirve comida." });
+        var commandId = Guid.NewGuid().ToString("N");
+        await commands.SendAsync(new DeviceCommandDto(device.Id, "IDENTIFICAR", null, commandId), ct);
+        return Accepted(new { comando_id = commandId, message = "Captura solicitada. Actualiza Reconocimiento para ver el resultado; no sirve comida." });
     }
 }

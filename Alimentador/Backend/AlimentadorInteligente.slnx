@@ -4,4 +4,5 @@
   <Project Path="AlimentadorInteligente.Domain/AlimentadorInteligente.Domain.csproj" />
   <Project Path="AlimentadorInteligente.Infrastructure/AlimentadorInteligente.Infrastructure.csproj" />
   <Project Path="AlimentadorInteligente.Checks/AlimentadorInteligente.Checks.csproj" />
+  <Project Path="../Database/AplicarEsquema/AplicarEsquema.csproj" />
 </Solution>

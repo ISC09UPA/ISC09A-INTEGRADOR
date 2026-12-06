@@ -68,6 +68,8 @@ El dispositivo registra los `comando_id` en SQLite antes de ejecutarlos, de modo
 
 ## Publicación
 
+La app web se sirve desde la misma URL HTTPS que la API. La pipeline compila Expo y copia el resultado a `wwwroot` del backend; publica ambos en un solo paquete. En la versión web la sesión se mantiene en memoria y se vuelve a iniciar sesión al recargar.
+
 La pipeline manual sigue en Azure DevOps. Para este backend integrado exige previamente `Jwt__Key`, `Device__Key`, `Device__Id`, `ConnectionStrings__DefaultConnection` y las dos conexiones de Service Bus en App Service. Si faltan, detiene la publicación antes de reemplazar la API anterior.
 
 Todavía se debe configurar y comprobar Azure SQL, la cola de eventos y sus accesos; publicar esta versión; probar login y las cinco funciones desde la app; y comprobar cámara, IR, báscula y dispensador en el montaje. El despliegue anterior de Azure y su prueba exitosa se conservan como evidencia de la versión anterior.

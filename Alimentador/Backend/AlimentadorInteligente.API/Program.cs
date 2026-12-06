@@ -88,6 +88,8 @@ var app = builder.Build();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.MapOpenApi();
 app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Alimentador Inteligente API v1"));
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -96,6 +98,9 @@ app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "up" }));
 app.MapGet("/api/health", () => Results.Ok(new { ok = true }));
 app.MapControllers();
+app.MapMethods("/api/{**path}", ["GET", "POST", "PUT", "DELETE", "PATCH"],
+    () => Results.NotFound(new { error = "Ruta de API no encontrada." }));
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

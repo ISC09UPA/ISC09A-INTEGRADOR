@@ -33,6 +33,22 @@ steps:
   displayName: Comprobar reglas y API con servicios simulados
 - script: python3 -m unittest discover -s Alimentador/Codigos_raps -p "test_*.py"
   displayName: Comprobar captura y comandos sin hardware
+- task: UseNode@1
+  inputs:
+    version: '24.x'
+- script: npm ci --no-audit --no-fund
+  workingDirectory: $(Build.SourcesDirectory)/Alimentador/Frontend/mobile
+  displayName: Preparar app
+- script: |
+    set -euo pipefail
+    npx tsc --noEmit
+    npx expo lint
+    npx expo export --platform web --output-dir "$(Build.SourcesDirectory)/Alimentador/Backend/AlimentadorInteligente.API/wwwroot" --max-workers 2
+  workingDirectory: $(Build.SourcesDirectory)/Alimentador/Frontend/mobile
+  displayName: Comprobar y empaquetar app en la API
+  env:
+    EXPO_PUBLIC_API_URL: https://${{ parameters.webAppName }}.azurewebsites.net
+    CI: '1'
 - task: DotNetCoreCLI@2
   inputs:
     command: publish
@@ -104,7 +120,11 @@ steps:
               raise SystemExit("La ruta protegida no respondió 401 sin clave")
       else:
           raise SystemExit("La ruta protegida permitió una solicitud sin clave")
-      print("Verificado: health 200 y ruta protegida 401 sin clave.")
+      for path in ('/', '/login'):
+          with urllib.request.urlopen(base + path, timeout=30) as response:
+              if response.status != 200 or 'text/html' not in response.headers.get('Content-Type', ''):
+                  raise SystemExit('La app web no quedó publicada correctamente')
+      print("Verificado: app web disponible, health 200 y ruta protegida 401 sin clave.")
       PYTHON
     displayName: Verificar API publicada sin usar secretos
     env:

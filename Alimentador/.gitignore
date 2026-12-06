@@ -10,3 +10,6 @@
 **/*.bicepparam
 !**/*.example.bicepparam
 **/TestResults/
+
+# La app web se genera en la pipeline, no se guarda compilada en Git.
+Backend/AlimentadorInteligente.API/wwwroot/
