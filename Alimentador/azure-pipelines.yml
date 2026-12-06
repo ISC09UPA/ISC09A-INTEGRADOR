@@ -19,6 +19,10 @@ parameters:
 pool:
   vmImage: ubuntu-latest
 steps:
+- bash: |
+    # Solo limpia archivos generados de la copia temporal del agente.
+    find "Alimentador/Backend" -type d \( -name obj -o -name bin -o -name .vs \) -prune -exec rm -rf -- {} +
+  displayName: Regenerar archivos de compilación en el agente
 - task: UseDotNet@2
   inputs:
     packageType: sdk

@@ -1,0 +1,88 @@
+# Pipeline manual: solo lee Alimentador desde GitHub; no requiere administrar el repo del grupo.
+trigger: none
+pr: none
+parameters:
+- name: deploy
+  type: boolean
+  default: true
+- name: azureServiceConnection
+  type: string
+  default: 'alimentador-azure'
+- name: webAppName
+  type: string
+  default: 'alimentador-api-hzrtgt3jmnf64'
+pool:
+  vmImage: ubuntu-latest
+steps:
+- checkout: none
+- bash: |
+    set -euo pipefail
+    destino="$(Agent.TempDirectory)/alimentador-$(Build.BuildId)"
+    git clone --depth 1 --filter=blob:none --sparse --single-branch --branch carlos/alimentador https://github.com/ISC09UPA/ISC09A-INTEGRADOR.git "$destino"
+    git -C "$destino" sparse-checkout set Alimentador
+    git -C "$destino" rev-parse HEAD
+    echo "##vso[task.setvariable variable=CodigoAlimentador]$destino"
+  displayName: Obtener solo Alimentador de la rama personal
+- bash: |
+    # Solo limpia archivos generados de la copia temporal del agente.
+    find "$(CodigoAlimentador)/Alimentador/Backend" -type d \( -name obj -o -name bin -o -name .vs \) -prune -exec rm -rf -- {} +
+  displayName: Regenerar archivos de compilación en el agente
+- task: UseDotNet@2
+  inputs:
+    packageType: sdk
+    version: '10.0.x'
+- script: dotnet build "$(CodigoAlimentador)/Alimentador/Backend/AlimentadorInteligente.slnx" -c Release
+  displayName: Compilar backend
+- script: dotnet run --project "$(CodigoAlimentador)/Alimentador/Backend/AlimentadorInteligente.Checks" -c Release
+  displayName: Comprobar reglas y API con servicios simulados
+- task: DotNetCoreCLI@2
+  inputs:
+    command: publish
+    publishWebProjects: false
+    projects: $(CodigoAlimentador)/Alimentador/Backend/AlimentadorInteligente.API/AlimentadorInteligente.API.csproj
+    arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)/api'
+    zipAfterPublish: true
+- task: PublishPipelineArtifact@1
+  inputs:
+    targetPath: $(Build.ArtifactStagingDirectory)
+    artifact: alimentador-api
+- ${{ if eq(parameters.deploy, true) }}:
+  - task: AzureWebApp@1
+    inputs:
+      azureSubscription: ${{ parameters.azureServiceConnection }}
+      appType: webAppLinux
+      appName: ${{ parameters.webAppName }}
+      package: $(Build.ArtifactStagingDirectory)/**/*.zip
+      runtimeStack: 'DOTNETCORE|10.0'
+      deploymentMethod: zipDeploy
+
+- ${{ if eq(parameters.deploy, true) }}:
+  - bash: |
+      python3 - <<'PYTHON'
+      import os
+      import time
+      import urllib.request
+      import urllib.error
+      base = os.environ["HEALTH_BASE"]
+      for attempt in range(12):
+          try:
+              with urllib.request.urlopen(base + "/health", timeout=30) as response:
+                  if response.status != 200:
+                      raise RuntimeError("Health no respondió 200")
+              break
+          except (urllib.error.URLError, TimeoutError, RuntimeError):
+              if attempt == 11:
+                  raise SystemExit("La API no quedó disponible después del despliegue")
+              time.sleep(10)
+      try:
+          urllib.request.urlopen(base + "/api/services", timeout=30)
+      except urllib.error.HTTPError as error:
+          if error.code != 401:
+              raise SystemExit("La ruta protegida no respondió 401 sin clave")
+      else:
+          raise SystemExit("La ruta protegida permitió una solicitud sin clave")
+      print("Verificado: health 200 y ruta protegida 401 sin clave.")
+      PYTHON
+    displayName: Verificar API publicada sin usar secretos
+    env:
+      HEALTH_BASE: https://${{ parameters.webAppName }}.azurewebsites.net
