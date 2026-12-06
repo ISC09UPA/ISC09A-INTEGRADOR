@@ -188,7 +188,9 @@ public class CorreosHtmlTests
     [InlineData(false)]
     public void CodigoYRecuperacion_EscapanElNombre(bool recuperacion)
     {
-        var html = Infrastructure.Services.AcsCorreoNotificador.HtmlCodigo(Malicioso, "123456", 15, recuperacion);
+        var html = (recuperacion
+            ? Infrastructure.Services.PlantillasCorreo.CodigoRecuperacion(Malicioso, "123456", 15)
+            : Infrastructure.Services.PlantillasCorreo.CodigoVerificacion(Malicioso, "123456", 15)).Html;
         Assert.DoesNotContain("<script>", html);
         Assert.DoesNotContain("<img", html);
         Assert.Contains("&lt;script&gt;", html);
@@ -198,8 +200,8 @@ public class CorreosHtmlTests
     [Fact]
     public void Alerta_EscapaTituloYMensaje()
     {
-        var html = Infrastructure.Services.AcsCorreoNotificador.HtmlAlerta(
-            new Domain.Entities.Alerta { Titulo = Malicioso, Mensaje = Malicioso, Nivel = "critica" });
+        var html = Infrastructure.Services.PlantillasCorreo.Alerta(
+            new Domain.Entities.Alerta { Titulo = Malicioso, Mensaje = Malicioso, Nivel = "critica" }).Html;
         Assert.DoesNotContain("<script>", html);
         Assert.DoesNotContain("<img", html);
     }
