@@ -13,6 +13,7 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { timelineService } from '../../../services';
+import { sinRepetidos, type CursorTimeline } from '../../../services/timelineService';
 import { hapticoToque } from '../../../utils/haptico';
 
 type FiltroTipo = 'todo' | 'riego' | 'alerta' | 'ia';
@@ -49,12 +50,14 @@ export default function Timeline() {
 
   const eventos = useInfiniteQuery({
     queryKey: ['eventos', filtroTipo],
-    queryFn: ({ pageParam }) => timelineService.listarEventos({ tipo: filtroTipo, pagina: pageParam }),
-    initialPageParam: 0,
-    getNextPageParam: (ultima) => ultima.siguientePagina ?? undefined,
+    // Por cursor (antes de la fecha + id del último cargado): un evento nuevo no recorre las páginas ya cargadas
+    queryFn: ({ pageParam }) => timelineService.listarEventos({ tipo: filtroTipo, antesDe: pageParam }),
+    initialPageParam: null as CursorTimeline | null,
+    getNextPageParam: (ultima) => ultima.siguiente ?? undefined,
   });
 
-  const todas = eventos.data?.pages.flatMap((p) => p.eventos) ?? [];
+  // Por si acaso, sin repetidos por id (se queda el primero): FlatList truena con dos keys iguales
+  const todas = sinRepetidos(eventos.data?.pages.flatMap((p) => p.eventos) ?? []);
   const total = eventos.data?.pages[0]?.totalFiltrado ?? 0;
 
   // El rango se aplica en la pantalla, sobre los eventos ya cargados.
