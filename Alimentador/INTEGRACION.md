@@ -15,6 +15,8 @@ La separación de 0.35 s busca alrededor de 1.05 s entre la primera y la cuarta 
 
 ## Configuración local
 
+Para las pruebas físicas usa la URL HTTPS publicada; no necesitas compilar ni dejar el backend corriendo en la laptop. Los pasos locales de abajo son para desarrollo. SQL admite las IP del backend en Azure y la sesión de preparación de Cloud Shell; ejecutar el backend desde otra red requiere configurar su acceso a SQL.
+
 Backend (requiere SDK .NET 10):
 
 ```sh
@@ -26,7 +28,7 @@ python3 run.py
 
 `preparar_env.py` crea las claves locales de sesión y dispositivo sin imprimirlas y no reemplaza un `.env` existente. SQL, Custom Vision, Blob, Service Bus, Maps y Email siguen requiriendo sus valores reales. No pegarlos en Git ni en el chat.
 
-Base de datos: ejecutar `Database/azure-sql-schema.sql` en la base Azure SQL del equipo. El script de Ricardo conserva los datos existentes y añade sus columnas y tablas; revisar el destino y hacer respaldo antes de aplicarlo a una base con datos reales. No se ejecutó contra una base durante esta integración.
+Base de datos: el esquema `Database/azure-sql-schema.sql` ya se aplicó a la base dedicada `alimentador` del servidor `alimentador-sql-hzrtgt3jmnf64`. La API tiene un usuario de lectura y escritura, sin permisos de administración. La conexión real está guardada en el `.env` privado y en App Service; no hace falta volver a crear la base para las pruebas.
 
 App:
 
@@ -62,7 +64,7 @@ La prueba física del dispensador también requiere calibrar la báscula con `--
 | `feed-commands` | Send (`ServiceBus__CommandsConnectionString`) | Listen (`SERVICEBUS_COMMANDS_CONNECTION_STRING`) |
 | `eventos-alimentador` | Listen (`ServiceBus__EventsConnectionString`) | Send (`SERVICEBUS_CONNECTION_STRING`) |
 
-Se reutiliza `feed-commands`, que ya existe. La cola de eventos y sus permisos deben configurarse en Azure. No usar una clave de administración del namespace en la Raspberry. `Device__Id` del backend y `DEVICE_ID` de la Raspberry deben coincidir.
+Se reutiliza `feed-commands` y ya está creada `eventos-alimentador`, ambas con los accesos limitados de la tabla. No usar una clave de administración del namespace en la Raspberry. `Device__Id` del backend y `DEVICE_ID` de la Raspberry deben coincidir.
 
 El dispositivo registra los `comando_id` en SQLite antes de ejecutarlos, de modo que una reentrega no repita el motor. Si se apaga después de reservar la orden, puede perderse su ejecución; se revisa el resultado y no se reintenta automáticamente. La confirmación de Service Bus no acredita que se haya servido comida.
 
@@ -72,7 +74,9 @@ La app web se sirve desde la misma URL HTTPS que la API. La pipeline compila Exp
 
 La pipeline manual sigue en Azure DevOps. Para este backend integrado exige previamente `Jwt__Key`, `Device__Key`, `Device__Id`, `ConnectionStrings__DefaultConnection` y las dos conexiones de Service Bus en App Service. Si faltan, detiene la publicación antes de reemplazar la API anterior.
 
-Todavía se debe configurar y comprobar Azure SQL, la cola de eventos y sus accesos; publicar esta versión; probar login y las cinco funciones desde la app; y comprobar cámara, IR, báscula y dispensador en el montaje. El despliegue anterior de Azure y su prueba exitosa se conservan como evidencia de la versión anterior.
+La app y esta API integrada ya están publicadas juntas. Se verificaron con servicios reales el registro/login en SQL, reconocimiento con cuatro imágenes artificiales, Blob privado, historial, Maps y el recorrido completo de comandos y eventos por Service Bus hasta SQL. La prueba usó `IDENTIFICAR` y `PRUEBA_SIN_DISPENSAR`; no se accionó hardware. El dispositivo quedó libre para vincularlo a tu cuenta desde la app.
+
+Los archivos privados `Backend/.env`, `Codigos_raps/.env` y `Frontend/mobile/.env` están configurados en esta laptop y excluidos de Git. `infra/.env.azure-admin` es el respaldo privado del administrador de SQL; no se copia a la Raspberry. Un clon nuevo no incluye estos archivos: copia de forma privada solo `Codigos_raps/.env` al dispositivo. Revisa `PRUEBAS-FISICAS.md` para empezar.
 
 ## Comprobaciones sin hardware
 
@@ -86,6 +90,6 @@ npx tsc --noEmit
 npx expo lint
 ```
 
-Las pruebas usan respuestas simuladas y no accionan motores ni envían comida. Se comprueban clases agrupadas, confirmación, errores, acceso por cuenta, autenticación del dispositivo, captura del lote y comandos repetidos. No sustituyen la prueba física ni la conectividad con una base SQL real.
+Las pruebas usan respuestas simuladas y no accionan motores ni envían comida. Se comprueban clases agrupadas, confirmación, errores, acceso por cuenta, autenticación del dispositivo, captura del lote y comandos repetidos. No sustituyen la prueba física. La conectividad con SQL real se comprobó por separado en Azure.
 
 npm detectó avisos heredados de Expo. Se aplicaron las correcciones compatibles; permanecen 6 avisos (3 moderados y 3 altos) que npm propone resolver cambiando versiones mayores. No se forzó una migración del SDK durante esta integración.
