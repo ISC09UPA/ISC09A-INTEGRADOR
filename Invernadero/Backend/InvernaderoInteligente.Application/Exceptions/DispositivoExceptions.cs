@@ -23,8 +23,12 @@ public abstract class LimiteComandoException(string message, string codigo, int 
     public int Segundos { get; } = segundos;
 }
 
-/// <summary>Ya se hicieron los riegos manuales permitidos en la última hora.</summary>
-public sealed class LimiteRiegosException(string message, int segundos) : LimiteComandoException(message, "limite_riegos", segundos);
+/// <summary>Ya se hicieron los riegos manuales permitidos en la última hora (Maximo, para el mensaje en inglés).</summary>
+public sealed class LimiteRiegosException(string message, int segundos, int maximo)
+    : LimiteComandoException(message, "limite_riegos", segundos)
+{
+    public int Maximo { get; } = maximo;
+}
 
 /// <summary>Ya se hicieron los riegos manuales del día (hora de México). La API la convierte en 409.</summary>
 public sealed class LimiteRiegosDiaException(string message, int maximo) : ComandoRechazadoException(message, "limite_riegos_dia")

@@ -162,6 +162,49 @@ public sealed class LimiteRiegosManualesTests
         Assert.Contains(bitacora, b => b.Resultado == "limite" && b.Origen == "voz" && b.Status == 429);
     }
 
+    [Theory]
+    [InlineData(1, "Ya se hizo 1 riego manual en la última hora (el máximo). Podrás regar de nuevo en 50 min. El riego automático sigue funcionando.",
+        "Already did 1 manual watering in the last hour (the maximum). You can water again in 50 min; automatic watering keeps working.")]
+    [InlineData(2, "Ya se hicieron 2 riegos manuales en la última hora (el máximo). Podrás regar de nuevo en 50 min. El riego automático sigue funcionando.",
+        "Already did 2 manual waterings in the last hour (the maximum). You can water again in 50 min; automatic watering keeps working.")]
+    public async Task MensajeDelLimite_SingularYPlural_EnEspanolYEnInglesPorVoz(int maximo, string espanol, string ingles)
+    {
+        using var api = new ApiPruebas { MaxRiegosPorHora = maximo };
+        var (cliente, _) = Comandos.ClienteConHub(api);
+        await Sesiones.Iniciar(api, cliente, "admin");
+
+        for (var i = 0; i < maximo; i++)
+            Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync("/api/Comandos", new { accion = "regar" })).StatusCode);
+        api.Tiempo.Adelantar(TimeSpan.FromMinutes(10));
+
+        var boton = await cliente.PostAsJsonAsync("/api/Comandos", new { accion = "regar" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, boton.StatusCode);
+        Assert.Equal(espanol, (await Comandos.Json(boton)).GetProperty("detail").GetString());
+
+        var voz = await cliente.PostAsync("/api/speech/receive", Comandos.Voz("riega la planta"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, voz.StatusCode);
+        Assert.Equal(espanol, (await Comandos.Json(voz)).GetProperty("detail").GetString());
+
+        var en = await cliente.PostAsync("/api/speech/receive", Comandos.Voz("water the plant"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, en.StatusCode);
+        Assert.Equal(ingles, (await Comandos.Json(en)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public void MensajeLimiteHora_SingularYPlural()
+    {
+        Assert.StartsWith("Ya se hizo 1 riego manual en la última hora", EjecutorComandos.MensajeLimiteHora(1, 5));
+        Assert.StartsWith("Ya se hicieron 2 riegos manuales en la última hora", EjecutorComandos.MensajeLimiteHora(2, 5));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(60, 1)]
+    [InlineData(61, 2)]
+    [InlineData(3000, 50)]
+    public void MinutosParaRegar_HaciaArriba(int segundos, int minutos) =>
+        Assert.Equal(minutos, EjecutorComandos.MinutosParaRegar(segundos));
+
     [Fact]
     public async Task RiegosRechazadosPorLaRaspberry_NoCuentan()
     {
