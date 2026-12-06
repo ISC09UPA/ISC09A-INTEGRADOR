@@ -1,5 +1,6 @@
 using InvernaderoInteligente.API.Seguridad;
 using InvernaderoInteligente.API.Servicios;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -75,13 +76,20 @@ public class DiagnosticosController(IDiagnosticoService service) : ControllerBas
         CancellationToken ct) =>
         Ok(await service.ObtenerAsync(filtro, ct));
 
-    /// <summary>Último diagnóstico (para "estado de la planta" en la app, SCRUM-51).</summary>
+    /// <summary>
+    /// Último diagnóstico (para "estado de la planta" en la app, SCRUM-51). Con origen=camara, solo la cámara de la
+    /// Raspberry: Inicio muestra la planta del invernadero, no la última foto del teléfono.
+    /// </summary>
     [HttpGet("ultimo")]
     [ProducesResponseType(typeof(DiagnosticoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<DiagnosticoDto>> GetUltimo([FromQuery] int? invernaderoId, CancellationToken ct)
+    public async Task<ActionResult<DiagnosticoDto>> GetUltimo(
+        [FromQuery] int? invernaderoId,
+        [FromQuery, RegularExpression("^(app|camara)$", ErrorMessage = "Origen debe ser 'app' o 'camara'.")] string? origen,
+        CancellationToken ct)
     {
-        var ultimo = await service.ObtenerUltimoAsync(invernaderoId, ct);
+        var ultimo = await service.ObtenerUltimoAsync(invernaderoId, origen, ct);
         return ultimo is null ? NotFound() : Ok(ultimo);
     }
 

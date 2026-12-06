@@ -118,8 +118,8 @@ public sealed class DiagnosticoService(
     public async Task<DiagnosticoDto?> ObtenerPorIdAsync(int id, CancellationToken ct = default) =>
         await dao.ObtenerPorIdAsync(id, ct) is { } d ? Mapear(d) : null;
 
-    public async Task<DiagnosticoDto?> ObtenerUltimoAsync(int? invernaderoId, CancellationToken ct = default) =>
-        await dao.ObtenerUltimoAsync(invernaderoId, ct) is { } d ? Mapear(d) : null;
+    public async Task<DiagnosticoDto?> ObtenerUltimoAsync(int? invernaderoId, string? origen = null, CancellationToken ct = default) =>
+        await dao.ObtenerUltimoAsync(invernaderoId, origen, ct) is { } d ? Mapear(d) : null;
 
     /// <summary>Combina la etiqueta de estado con la humedad de suelo. Devuelve (nivel, recomendación).</summary>
     public static (string Nivel, string Recomendacion) Fusionar(ResultadoClasificacion? estado, double? humedad)

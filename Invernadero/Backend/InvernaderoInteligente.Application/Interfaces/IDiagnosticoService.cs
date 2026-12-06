@@ -17,5 +17,5 @@ public interface IDiagnosticoService
     Task<ArchivoFoto?> ObtenerImagenAsync(int id, CancellationToken ct = default);
     Task<IReadOnlyList<DiagnosticoDto>> ObtenerAsync(FiltroDiagnosticosDto filtro, CancellationToken ct = default);
     Task<DiagnosticoDto?> ObtenerPorIdAsync(int id, CancellationToken ct = default);
-    Task<DiagnosticoDto?> ObtenerUltimoAsync(int? invernaderoId, CancellationToken ct = default);
+    Task<DiagnosticoDto?> ObtenerUltimoAsync(int? invernaderoId, string? origen = null, CancellationToken ct = default);
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 const mockSolicitarApi = jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 
@@ -59,6 +59,7 @@ import {
   ESPACIO_FINAL_PESTANAS,
   calcularAcomodo,
   estiloContenido,
+  tamanoCaptura,
 } from '@/hooks/useAcomodo';
 import appJson from '../app.json';
 import Login from '../src/app/(auth)/login';
@@ -130,6 +131,18 @@ describe('acomodo según el ancho', () => {
     // La última tarjeta queda arriba del botón del micrófono (sobresale 20 px de la barra)
     expect(ESPACIO_FINAL_PESTANAS).toBeGreaterThanOrEqual(96);
   });
+
+  it.each([
+    // [ancho disponible, alto de pantalla, área esperada]
+    [358, 844, { ancho: 357, alto: 268 }], // vertical: todo el ancho, 4:3, sin pasarse ni 1 px
+    [353, 390, { ancho: 233, alto: 175 }], // horizontal (columna): limitada por el alto, deja ver los botones
+    [740, 1024, { ancho: 613, alto: 460 }], // tablet en vertical
+  ])('área de captura de Identificar con %p px de ancho y %p de alto', (ancho, alto, esperado) => {
+    const t = tamanoCaptura(ancho, alto);
+    expect(t).toEqual(esperado);
+    expect(t.ancho).toBeLessThanOrEqual(ancho);
+    expect(t.alto).toBeLessThanOrEqual(alto * 0.45);
+  });
 });
 
 describe('tarjeta de Humedad', () => {
@@ -187,6 +200,23 @@ describe.each([VERTICAL, HORIZONTAL])('pantallas en $nombre', (medida) => {
     expect(screen.getByText('Control manual remoto')).toBeTruthy();
     expect(await screen.findByText('Regar 180 mL · quedan 2')).toBeTruthy();
     expect(screen.queryByTestId('dos-columnas') !== null).toBe(enDosColumnas);
+  });
+
+  it('Cámara → Identificar: la barra (Galería, tomar foto, Flash) va completa debajo de la foto', async () => {
+    await render(conConsultas(<Camara />));
+    await fireEvent.press(screen.getByText('Identificar'));
+    const barra = screen.getByTestId('barra-captura');
+    // Al medir la columna aparece el área con su tamaño; la barra nunca queda encima (ni se corta con ella)
+    await fireEvent(screen.getByTestId('contenedor-captura'), 'layout', {
+      nativeEvent: { layout: { width: 353, height: 0, x: 0, y: 0 } },
+    });
+    const area = screen.getByTestId('area-captura');
+    const { ancho, alto } = tamanoCaptura(353, medida.alto);
+    expect(area.props.style).toMatchObject({ width: ancho, height: alto });
+    expect(within(area).queryByLabelText('Abrir cámara y capturar fotografía')).toBeNull();
+    expect(within(barra).getByLabelText('Abrir cámara y capturar fotografía')).toBeTruthy();
+    expect(within(barra).getByLabelText('Elegir de la galería')).toBeTruthy();
+    expect(within(barra).getByText('Flash')).toBeTruthy();
   });
 
   it('Ajustes', async () => {

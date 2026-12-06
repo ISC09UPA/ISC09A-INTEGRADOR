@@ -38,6 +38,10 @@ public class FiltroDiagnosticosDto
 
     [Range(1, 200)]
     public int Limite { get; set; } = 20;
+
+    /// <summary>Solo "app" (foto del teléfono) o "camara" (cámara de la Raspberry). Sin valor: los dos.</summary>
+    [RegularExpression("^(app|camara)$", ErrorMessage = "Origen debe ser 'app' o 'camara'.")]
+    public string? Origen { get; set; }
 }
 
 /// <summary>Etiqueta con mayor probabilidad que devolvió un modelo de Custom Vision.</summary>

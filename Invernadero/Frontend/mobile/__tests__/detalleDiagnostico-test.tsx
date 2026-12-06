@@ -83,7 +83,7 @@ describe('ficha del diagnóstico', () => {
     expect(screen.getByText('Condiciones óptimas de cultivo')).toBeTruthy();
     expect(screen.getByText('20% - 40%')).toBeTruthy();
     expect(screen.getByText('Perfil Agronómico')).toBeTruthy();
-    expect(screen.getByText(/Cámara de la Raspberry · /)).toBeTruthy();
+    expect(screen.getByText(/Cámara del invernadero · /)).toBeTruthy();
     expect(screen.getByText('Dónde conseguirla')).toBeTruthy();
   });
 
@@ -100,6 +100,37 @@ describe('fila del historial', () => {
     await render(<FilaDiagnostico escaneo={aEscaneo(DIAG)} />);
     await fireEvent.press(screen.getByLabelText('Ver diagnóstico de Lavanda'));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/diagnostico/[id]', params: { id: '42' } });
+  });
+
+  it('distingue la cámara del invernadero de una foto del teléfono', async () => {
+    await render(<FilaDiagnostico escaneo={aEscaneo(DIAG)} />);
+    expect(screen.getByText('Cámara del invernadero')).toBeTruthy();
+
+    await render(<FilaDiagnostico escaneo={aEscaneo({ ...DIAG, id: 43, origen: 'app' })} />);
+    expect(screen.getByText('Foto del teléfono')).toBeTruthy();
+    expect(screen.queryByText('Cámara del invernadero')).toBeNull();
+  });
+
+  it('miniatura de la foto con la sesión y en caché; sin foto, un ícono de planta', async () => {
+    await render(<FilaDiagnostico escaneo={aEscaneo({ ...DIAG, tieneFoto: true })} />);
+    const foto = screen.getByLabelText('Foto de Lavanda');
+    const enCache = `foto-diagnostico-${DIAG.id}`;
+    expect(foto.props.source[0]).toMatchObject({
+      uri: 'https://api.prueba/api/Diagnosticos/42/imagen',
+      cacheKey: enCache,
+      headers: { Authorization: 'Bearer token-de-prueba' },
+    });
+    expect(screen.queryByTestId('miniatura-sin-foto')).toBeNull();
+
+    await render(<FilaDiagnostico escaneo={aEscaneo(DIAG)} />);
+    expect(screen.queryByLabelText('Foto de Lavanda')).toBeNull();
+    expect(screen.getByTestId('miniatura-sin-foto')).toBeTruthy();
+  });
+
+  it('si la foto ya no carga (borrada por antigüedad), queda el ícono', async () => {
+    await render(<FilaDiagnostico escaneo={aEscaneo({ ...DIAG, tieneFoto: true })} />);
+    await fireEvent(screen.getByLabelText('Foto de Lavanda'), 'error', { nativeEvent: { error: '404' } });
+    expect(screen.getByTestId('miniatura-sin-foto')).toBeTruthy();
   });
 });
 

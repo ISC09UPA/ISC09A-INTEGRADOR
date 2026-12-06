@@ -1,4 +1,9 @@
-import { DiagnosticoCard, optimoHumedad } from '@/components/inicio/DiagnosticoCard';
+import {
+  DiagnosticoCard,
+  REVISAR_ULTIMO_MS,
+  optimoHumedad,
+  useUltimoDiagnosticoCamara,
+} from '@/components/inicio/DiagnosticoCard';
 import { FilaAccion } from '@/components/inicio/FilaAccion';
 import { HistorialCard } from '@/components/inicio/HistorialCard';
 import { PrediccionCard } from '@/components/inicio/PrediccionCard';
@@ -10,7 +15,6 @@ import { ErrorConReintento } from '@/components/ui/Estados';
 import { useConfiguracion } from '@/context/ConfiguracionContext';
 import { ESPACIO_FINAL_PESTANAS, estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
 import { useTema } from '@/hooks/useTema';
-import { escaneosService } from '@/services';
 import { colores } from '@/theme/tokens';
 
 import { useQuery } from '@tanstack/react-query';
@@ -64,12 +68,8 @@ export default function Inicio() {
     refetchInterval: intervalo,
   });
 
-  // Mismo query que DiagnosticoCard (se comparte): de su especie sale el rango óptimo de humedad
-  const ultimoDiagnostico = useQuery({
-    queryKey: ['diagnosticos', 'ultimo'],
-    queryFn: escaneosService.ultimoDiagnostico,
-    enabled: backendApiEnabled,
-  });
+  // Mismo query que DiagnosticoCard (solo la cámara del invernadero): de su especie sale el rango óptimo de humedad
+  const ultimoDiagnostico = useUltimoDiagnosticoCamara(intervalo === false ? false : REVISAR_ULTIMO_MS);
 
   if (!backendApiEnabled) {
     return (
@@ -101,6 +101,7 @@ export default function Inicio() {
             intentarDeNuevo={() => {
               void lecturasBackend.refetch();
               void riegosBackend.refetch();
+              void ultimoDiagnostico.refetch();
             }}
           />
         </View>

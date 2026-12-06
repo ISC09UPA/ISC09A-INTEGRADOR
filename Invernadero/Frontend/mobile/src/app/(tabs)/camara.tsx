@@ -8,7 +8,7 @@ import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
 import { Columnas } from '@/components/ui/Columnas';
 import { ErrorConReintento, Vacio } from '@/components/ui/Estados';
-import { ESPACIO_FINAL_PESTANAS, estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
+import { ESPACIO_FINAL_PESTANAS, estiloContenido, tamanoCaptura, useAcomodo } from '@/hooks/useAcomodo';
 import {
   useActuador,
   useDispositivo,
@@ -101,6 +101,8 @@ export default function Camara() {
       .finally(() => setCambiandoLampara(false));
   }
   const [escaneoEnCurso, setEscaneoEnCurso] = useState(false);
+  const [anchoCaptura, setAnchoCaptura] = useState(0);
+  const captura = tamanoCaptura(anchoCaptura, acomodo.alto);
   const [resultado, setResultado] = useState<EscaneoPlanta | null>(null);
 
   // Solo la foto que el usuario acaba de tomar; sin foto, el área de captura queda vacía (nada de imágenes de ejemplo)
@@ -449,90 +451,82 @@ export default function Camara() {
                   </View>
                 </Card>
 
-                {/* Área de captura: 4:3 como la foto del teléfono (no se deforma ni se recorta de más) */}
-                <View
-                  className="relative mt-2 overflow-hidden rounded-2xl bg-surface-container-highest"
-                  style={{ aspectRatio: 4 / 3, minHeight: 260 }}
-                >
-                  {imagenResultado && (
-                    <Image
-                      source={{ uri: imagenResultado }}
-                      style={{ width: '100%', height: '100%' }}
-                      contentFit="cover"
-                    />
-                  )}
-
-                  <View className="pointer-events-none absolute inset-0 items-center justify-center">
-                    <View className="h-56 w-56 items-center justify-center">
-                      <View className="absolute inset-0 rounded-2xl border-[3px] border-primary-fixed/80" />
-
-                      {escaneoEnCurso && (
-                        <View
-                          className="h-0.5 w-44 rounded-full bg-primary-fixed"
-                          style={{
-                            shadowColor: tema.primaryFixed,
-                            shadowRadius: 12,
-                          }}
+                {/*
+                  Área de captura 4:3. El tamaño sale del ancho medido y del alto de la pantalla (en horizontal no
+                  pasa de ~45 %), y los botones van debajo, no encima: nunca se cortan ni se meten bajo las pestañas.
+                */}
+                <View className="mt-2" onLayout={(e) => setAnchoCaptura(e.nativeEvent.layout.width)} testID="contenedor-captura">
+                  {anchoCaptura > 0 && (
+                    <View
+                      className="relative self-center overflow-hidden rounded-2xl bg-surface-container-highest"
+                      style={{ width: captura.ancho, height: captura.alto }}
+                      testID="area-captura"
+                    >
+                      {imagenResultado && (
+                        <Image
+                          source={{ uri: imagenResultado }}
+                          style={{ width: '100%', height: '100%' }}
+                          contentFit="cover"
                         />
                       )}
-                    </View>
-                  </View>
 
-                  {/* Botones de captura y galería */}
-                  <View className="absolute bottom-3 left-0 right-0 flex-row items-center justify-around px-4">
-                    <Pressable
-                      onPress={() => void identificar(true)}
-                      disabled={escaneoEnCurso}
-                      className="items-center gap-1"
-                      accessibilityRole="button"
-                      accessibilityLabel="Elegir de la galería"
-                    >
-                      <View className="h-11 w-11 items-center justify-center rounded-full bg-white/25">
-                        <MaterialCommunityIcons
-                          name="image-multiple"
-                          size={22}
-                          color={tema.surfaceBright}
-                        />
-                      </View>
-                      <Text className="text-label-sm text-white">
-                        Galería
-                      </Text>
-                    </Pressable>
+                      <View className="pointer-events-none absolute inset-0 items-center justify-center">
+                        <View
+                          className="items-center justify-center"
+                          style={{ width: captura.alto * 0.7, height: captura.alto * 0.7 }}
+                        >
+                          <View className="absolute inset-0 rounded-2xl border-[3px] border-primary-fixed/80" />
 
-                    {/* Botón que abre la cámara nativa */}
-                    <Pressable
-                      onPress={() => void identificar(false)}
-                      disabled={escaneoEnCurso}
-                      className="items-center active:scale-90"
-                      accessibilityRole="button"
-                      accessibilityLabel="Abrir cámara y capturar fotografía"
-                    >
-                      <View
-                        className="items-center justify-center rounded-full bg-primary-container p-1"
-                        style={{ width: 72, height: 72 }}
-                      >
-                        <View className="h-[60px] w-[60px] items-center justify-center rounded-full bg-primary">
-                          <MaterialCommunityIcons
-                            name="camera"
-                            size={30}
-                            color={tema.onPrimary}
-                          />
+                          {escaneoEnCurso && (
+                            <View
+                              className="h-0.5 rounded-full bg-primary-fixed"
+                              style={{ width: '80%', shadowColor: tema.primaryFixed, shadowRadius: 12 }}
+                            />
+                          )}
                         </View>
                       </View>
-                    </Pressable>
-
-                    <View className="items-center gap-1">
-                      <View className="h-11 w-11 items-center justify-center rounded-full bg-white/25">
-                        <MaterialCommunityIcons
-                          name="flash-auto"
-                          size={22}
-                          color={tema.surfaceBright}
-                        />
-                      </View>
-                      <Text className="text-label-sm text-white">
-                        Flash
-                      </Text>
                     </View>
+                  )}
+                </View>
+
+                {/* Galería, tomar foto y flash: debajo de la foto, completos en vertical y horizontal */}
+                <View className="mt-2 flex-row items-center justify-around px-4" testID="barra-captura">
+                  <Pressable
+                    onPress={() => void identificar(true)}
+                    disabled={escaneoEnCurso}
+                    className="items-center gap-1"
+                    accessibilityRole="button"
+                    accessibilityLabel="Elegir de la galería"
+                  >
+                    <View className="h-11 w-11 items-center justify-center rounded-full bg-surface-container-high">
+                      <MaterialCommunityIcons name="image-multiple" size={22} color={tema.onSurfaceVariant} />
+                    </View>
+                    <Text className="text-label-sm text-on-surface-variant">Galería</Text>
+                  </Pressable>
+
+                  {/* Botón que abre la cámara nativa */}
+                  <Pressable
+                    onPress={() => void identificar(false)}
+                    disabled={escaneoEnCurso}
+                    className="items-center active:scale-90"
+                    accessibilityRole="button"
+                    accessibilityLabel="Abrir cámara y capturar fotografía"
+                  >
+                    <View
+                      className="items-center justify-center rounded-full bg-primary-container p-1"
+                      style={{ width: 72, height: 72 }}
+                    >
+                      <View className="h-[60px] w-[60px] items-center justify-center rounded-full bg-primary">
+                        <MaterialCommunityIcons name="camera" size={30} color={tema.onPrimary} />
+                      </View>
+                    </View>
+                  </Pressable>
+
+                  <View className="items-center gap-1">
+                    <View className="h-11 w-11 items-center justify-center rounded-full bg-surface-container-high">
+                      <MaterialCommunityIcons name="flash-auto" size={22} color={tema.onSurfaceVariant} />
+                    </View>
+                    <Text className="text-label-sm text-on-surface-variant">Flash</Text>
                   </View>
                 </View>
 
