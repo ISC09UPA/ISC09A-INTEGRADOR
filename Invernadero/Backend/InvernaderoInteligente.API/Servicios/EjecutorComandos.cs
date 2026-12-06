@@ -74,6 +74,16 @@ public sealed class EjecutorComandos(
     public static string MensajeLimiteDia(int maximo) =>
         $"Ya se regó {maximo} {(maximo == 1 ? "vez" : "veces")} hoy. El siguiente riego manual se puede mañana.";
 
+    /// <summary>Minutos (hacia arriba) para volver a regar: el mismo número en español y en inglés (voz).</summary>
+    public static int MinutosParaRegar(int segundos) => Math.Max(1, (int)Math.Ceiling(segundos / 60.0));
+
+    /// <summary>Límite por hora: "Ya se hizo 1 riego manual…" / "Ya se hicieron 2 riegos manuales…".</summary>
+    public static string MensajeLimiteHora(int maximo, int minutos) =>
+        (maximo == 1
+            ? "Ya se hizo 1 riego manual en la última hora (el máximo). "
+            : $"Ya se hicieron {maximo} riegos manuales en la última hora (el máximo). ") +
+        $"Podrás regar de nuevo en {minutos} min. El riego automático sigue funcionando.";
+
     /// <summary>Riegos manuales de hoy (hora de México): para el botón "Regar · quedan N".</summary>
     public async Task<RiegosManualesHoyDto> RiegosManualesHoyAsync(CancellationToken ct = default)
     {
@@ -135,11 +145,9 @@ public sealed class EjecutorComandos(
                 // Se libera un lugar cuando el riego más viejo de la ventana cumple una hora
                 var libre = riegos[riegos.Count - maximo] + TimeSpan.FromHours(1);
                 var segundos = Math.Max(1, (int)Math.Ceiling((libre - Ahora).TotalSeconds));
-                var minutos = (int)Math.Ceiling(segundos / 60.0);
-                var mensaje = $"Ya se hicieron {maximo} riegos manuales en la última hora (el máximo). " +
-                              $"Podrás regar de nuevo en {minutos} min. El riego automático sigue funcionando.";
+                var mensaje = MensajeLimiteHora(maximo, MinutosParaRegar(segundos));
                 await RegistrarAsync(comando, usuario, origen, ResultadosComando.Limite, StatusCodes.Status429TooManyRequests, mensaje);
-                throw new LimiteRiegosException(mensaje, segundos);
+                throw new LimiteRiegosException(mensaje, segundos, maximo);
             }
             return await MandarAsync(comando, usuario, origen, registrar, ct);
         }

@@ -178,7 +178,8 @@ public sealed class SpeechController(
     {
         ComandoSinPermisoException => "Your role is not allowed to do that.",
         LimiteRiegosException limite =>
-            $"Manual watering limit reached. You can water again in {Math.Max(1, (limite.Segundos + 59) / 60)} min; " +
+            $"Already did {limite.Maximo} manual {(limite.Maximo == 1 ? "watering" : "waterings")} in the last hour " +
+            $"(the maximum). You can water again in {EjecutorComandos.MinutosParaRegar(limite.Segundos)} min; " +
             "automatic watering keeps working.",
         LimiteRiegosDiaException dia =>
             $"Already watered {dia.Maximo} {(dia.Maximo == 1 ? "time" : "times")} today. The next manual watering can be done tomorrow.",
