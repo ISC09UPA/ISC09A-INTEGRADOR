@@ -36,7 +36,9 @@ NIVEL_MINIMO = 10        # % de depósito para considerar "sin agua"
 TIEMPO_MAX_BOMBA_S = 10       # duración de cada pulso de la bomba
 ESPERA_ENTRE_PULSOS_S = 30    # pausa entre pulsos para que el agua llegue al sensor
 MAX_PULSOS_RIEGO = 6          # pulsos máximos por sesión de riego automático
-ESPERA_ENTRE_RIEGOS_S = 300   # descanso entre sesiones de riego
+# Descanso entre sesiones de riego automático: 6 h para suculentas (los Burritos, Sedum morganianum, se pudren si
+# el sustrato no se seca entre riegos). Para plantas de sustrato húmedo (lechuga, helecho) bajar a unos minutos.
+ESPERA_ENTRE_RIEGOS_S = 21600
 
 # Riego manual por volumen desde la app ("Regar 180 mL"): la bomba se apaga cuando el
 # caudalímetro cuenta esos mL, o al llegar al tiempo máximo (por si el caudalímetro falla).

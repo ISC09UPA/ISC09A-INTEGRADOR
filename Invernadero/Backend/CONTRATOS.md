@@ -46,6 +46,13 @@ Raspberry (Juan) ─MQTT─▶ IoT Hub ─ruta─▶ Service Bus (cola "telemetr
   (por voz en inglés: "Already watered 2 times today. The next manual watering can be done tomorrow."). El riego
   automático de la Raspberry no cuenta. `GET /api/Comandos/riegos-manuales-hoy` (cualquier rol) →
   `{ maximo, hechos, quedan }` para el botón "Regar 180 mL · quedan N".
+- **Riego según la especie:** `umbral` acepta `humedadObjetivo` opcional (al menos 10 puntos arriba de
+  `humedadMinima`, máximo 90); la Raspberry lo usa y lo guarda en `ajustes.json`. Sin él queda como antes
+  (máx(60, mínima + 10)). `GET /api/Comandos/riego-sugerido` (cualquier rol) → `{ especie, humedadIdealBaja,
+  humedadIdealAlta, humedadMinima, humedadObjetivo }` si los últimos 2 diagnósticos de la cámara de la Raspberry
+  (`origen: "camara"`) dan la misma especie con confianza ≥ 70 %; si no, `204`. Mínima = límite bajo de la ficha
+  + 5 y objetivo = límite alto (Burrito 10–30 % → 15 % → 30 %). Nunca se aplica solo: lo confirma una persona en
+  Inicio ("Ajustar riego").
 - **Estado de riego:** `estado` incluye `riegoEnCurso` (true también en la pausa entre pulsos). La app pregunta
   el estado cada 3 s mientras `bomba` o `riegoEnCurso` sea true; si no, cada 60 s. Después de cada comando lo
   vuelve a pedir a los 2 y 5 s.

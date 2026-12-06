@@ -195,6 +195,27 @@ export function useAplicarUmbral() {
   });
 }
 
+/** Riego sugerido por la especie que detectó la cámara (null = sin sugerencia). */
+export function useRiegoSugerido() {
+  return useQuery({
+    queryKey: ['riegoSugerido'],
+    queryFn: telemetriaService.riegoSugerido,
+    enabled: backendApiEnabled,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+/** "Ajustar riego": manda umbral con mínima y objetivo; el estado se vuelve a pedir a los 2 y 5 s. */
+export function useAplicarRiegoEspecie() {
+  const refrescar = useRefrescarEstado();
+  return useMutation({
+    mutationFn: ({ humedadMinima, humedadObjetivo }: { humedadMinima: number; humedadObjetivo: number }) =>
+      telemetriaService.aplicarRiegoEspecie(humedadMinima, humedadObjetivo),
+    onSuccess: () => refrescar(),
+  });
+}
+
 /** Después de tomar_foto la foto se sube en segundo plano: se vuelve a pedir la última unas veces. */
 export const REVISAR_FOTO_MS = [5_000, 15_000, 30_000];
 

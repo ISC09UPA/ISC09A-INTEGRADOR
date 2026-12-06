@@ -163,6 +163,30 @@ export async function aplicarUmbral(humedadMinima: number): Promise<string> {
   return resultado.respuesta?.mensaje ?? `Umbral aplicado: ${Math.round(humedadMinima)} %`;
 }
 
+/** Riego sugerido para la especie que detectó la cámara (GET /api/Comandos/riego-sugerido; null = sin sugerencia). */
+export interface RiegoSugerido {
+  especie: string;
+  humedadIdealBaja: number;
+  humedadIdealAlta: number;
+  humedadMinima: number;
+  humedadObjetivo: number;
+}
+
+export async function riegoSugerido(): Promise<RiegoSugerido | null> {
+  exigirApi();
+  return (await solicitarApi<RiegoSugerido | undefined>('/api/Comandos/riego-sugerido')) ?? null;
+}
+
+/**
+ * Aplica el riego de la especie: humedad mínima y objetivo. Operador y admin (el operador solo puede mandar
+ * exactamente el sugerido; la API lo revisa). Devuelve el mensaje de la Raspberry.
+ */
+export async function aplicarRiegoEspecie(humedadMinima: number, humedadObjetivo: number): Promise<string> {
+  exigirApi();
+  const resultado = await comandoRaspberry('umbral', { humedadMinima, humedadObjetivo });
+  return resultado.respuesta?.mensaje ?? `Riego ajustado: ${humedadMinima} % → ${humedadObjetivo} %`;
+}
+
 /**
  * La Raspberry toma una foto al momento con la webcam y la sube (operador y admin; máximo 1 por minuto).
  * La foto tarda unos segundos en llegar a la API. Devuelve el mensaje de la Raspberry.

@@ -16,6 +16,10 @@ o desactiva botones. Por defecto todo pide sesión con uno de los tres roles (`F
 
 Reglas extra:
 - Cualquier comando nuevo es solo de admin hasta que se agregue a una lista.
+- Excepción de `umbral` para el operador: puede mandar **exactamente** el riego sugerido para la especie que
+  detectó la cámara (`humedadMinima` y `humedadObjetivo` iguales a `GET /api/Comandos/riego-sugerido`). La API lo
+  revisa con los diagnósticos guardados, no confía en la app; cualquier otro valor sigue siendo `403` y queda en la
+  bitácora como `sin_permiso`. El visitante nunca.
 - Después de un paro de emergencia, un no-admin no puede regar, ventilar ni prender la lámpara hasta que un admin reanude.
 - Máximo `Comandos__MaxRiegosManualesPorHora` (6) riegos manuales por hora, botón y voz juntos.
 - Máximo `Riego__MaxManualesPorDia` (2) riegos manuales por día de México (America/Mexico_City), todos los roles,
