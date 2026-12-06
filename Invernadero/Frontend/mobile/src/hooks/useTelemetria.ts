@@ -218,13 +218,27 @@ export function useAplicarRiegoEspecie() {
 
 /** Después de tomar_foto la foto se sube en segundo plano: se vuelve a pedir la última unas veces. */
 export const REVISAR_FOTO_MS = [5_000, 15_000, 30_000];
+/** Después de subirla, la API analiza la foto con Custom Vision (hasta ~20 s más): su diagnóstico llega después. */
+export const REVISAR_DIAGNOSTICO_MS = [15_000, 30_000, 60_000];
+/** Lo que cambia con el diagnóstico de la cámara: Inicio, el historial y el riego según la especie. */
+export const CONSULTAS_DEL_DIAGNOSTICO = [['diagnosticos'], ['escaneos'], ['riegoSugerido']] as const;
+
+/**
+ * Revisiones que no se cancelan al salir de la pantalla: la foto llega igual, y el botón de Inicio desaparece en
+ * cuanto aparece el primer diagnóstico (con useTemporizadores se perderían las revisiones siguientes).
+ */
+function programarRevisiones(qc: QueryClient, queryKey: readonly unknown[], tiempos: number[]): void {
+  for (const ms of tiempos) setTimeout(() => void qc.invalidateQueries({ queryKey }), ms);
+}
 
 export function useTomarFoto() {
   const qc = useQueryClient();
-  const revisar = useTemporizadores(qc, ['fotoCamara'], REVISAR_FOTO_MS);
   return useMutation({
     mutationFn: telemetriaService.tomarFoto,
-    onSuccess: () => revisar(),
+    onSuccess: () => {
+      programarRevisiones(qc, ['fotoCamara'], REVISAR_FOTO_MS);
+      for (const llave of CONSULTAS_DEL_DIAGNOSTICO) programarRevisiones(qc, llave, REVISAR_DIAGNOSTICO_MS);
+    },
   });
 }
 

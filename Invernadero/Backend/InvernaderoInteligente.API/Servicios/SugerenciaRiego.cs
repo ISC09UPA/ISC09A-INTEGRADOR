@@ -14,13 +14,11 @@ public sealed class SugerenciaRiego(IDiagnosticoService diagnosticos)
     public const int DiagnosticosSeguidos = 2;
     public const double ConfianzaMinima = 0.70;
 
-    /// <summary>Diagnósticos que se revisan para encontrar los 2 últimos de la cámara (entre ellos hay fotos del teléfono).</summary>
-    private const int Revisar = 50;
-
     public async Task<RiegoSugeridoDto?> ObtenerAsync(CancellationToken ct = default)
     {
-        var ultimos = (await diagnosticos.ObtenerAsync(new FiltroDiagnosticosDto { Limite = Revisar }, ct))
-            .Where(d => d.Origen == OrigenCamara)
+        // Las fotos del teléfono no cuentan (se filtran en la base, por muchas que haya)
+        var filtro = new FiltroDiagnosticosDto { Limite = DiagnosticosSeguidos, Origen = OrigenCamara };
+        var ultimos = (await diagnosticos.ObtenerAsync(filtro, ct))
             .OrderByDescending(d => d.FechaHora)
             .ThenByDescending(d => d.Id)
             .Take(DiagnosticosSeguidos)

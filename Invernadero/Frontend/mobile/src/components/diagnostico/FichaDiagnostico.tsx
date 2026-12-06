@@ -18,9 +18,14 @@ function tieneCondiciones(c: EscaneoPlanta['condicionesOptimas']): c is NonNulla
   return !!c && Object.values(c).some((v) => v && v.trim() !== '—');
 }
 
+/** De dónde vino la foto: la cámara de la Raspberry (la planta del invernadero) o el teléfono. */
+export function etiquetaOrigen(e: Pick<EscaneoPlanta, 'origen'>): string {
+  return e.origen === 'raspberry' ? 'Cámara del invernadero' : 'Foto del teléfono';
+}
+
 /** De dónde vino la foto y cuándo ("Foto del teléfono · Hace 5 min"). */
 export function textoOrigen(e: EscaneoPlanta): string {
-  return `${e.origen === 'raspberry' ? 'Cámara de la Raspberry' : 'Foto del teléfono'} · ${relativo(e.fecha)}`;
+  return `${etiquetaOrigen(e)} · ${relativo(e.fecha)}`;
 }
 
 /**

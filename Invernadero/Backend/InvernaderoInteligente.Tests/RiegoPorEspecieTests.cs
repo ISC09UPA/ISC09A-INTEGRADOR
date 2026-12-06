@@ -180,6 +180,17 @@ public sealed class RiegoSugeridoTests : IDisposable
         Assert.Equal("Burrito", (await Sugerido(visitante))?.Especie);
     }
 
+    [Fact]
+    public async Task MuchasFotosDelTelefonoDespues_SigueLaCamara()
+    {
+        await Diagnostico("Burrito", 0.9);
+        await Diagnostico("Burrito", 0.8);
+        for (var i = 0; i < 60; i++)
+            await Diagnostico("Lavanda", 0.99, origen: "app");
+
+        Assert.Equal("Burrito", (await Sugerido(await Cliente("visitante")))?.Especie);
+    }
+
     [Theory]
     [InlineData("Burrito", 0.69, "Burrito", 0.95)] // poca confianza
     [InlineData("Burrito", 0.95, "Lavanda", 0.95)] // no coinciden

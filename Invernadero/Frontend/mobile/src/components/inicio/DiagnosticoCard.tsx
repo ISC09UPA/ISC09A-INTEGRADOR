@@ -1,12 +1,16 @@
+import { BotonTomarFoto } from '@/components/BotonTomarFoto';
+import { textoOrigen } from '@/components/diagnostico/FichaDiagnostico';
 import { Card } from '@/components/ui/Card';
+import { usePermisos } from '@/hooks/usePermisos';
+import { useDispositivo } from '@/hooks/useTelemetria';
 import { useTema } from '@/hooks/useTema';
 import { escaneosService } from '@/services';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
+import { backendApiEnabled } from '../../../services/backendApi';
+import { useSinRed } from '../../../services/offline/conexion';
 import type { EscaneoPlanta, EstadoSaludEscaneo } from '../../../types';
-import { relativo } from '../../../utils/formato';
 
 const TEXTO_SALUD: Record<EstadoSaludEscaneo, string> = {
   vigorosa_sana: 'Sana',
@@ -14,13 +18,29 @@ const TEXTO_SALUD: Record<EstadoSaludEscaneo, string> = {
   plaga_detectada: 'Atención',
 };
 
-/** Último diagnóstico real (foto de la app o de la cámara de la Raspberry) con la ficha de su especie. */
+/**
+ * Último diagnóstico de la cámara del invernadero (Raspberry), compartido por la tarjeta y el "Óptimo para…" de la
+ * humedad. Las fotos del teléfono (identificar para buscar viveros) solo van al historial: no son la planta de aquí.
+ */
+export function useUltimoDiagnosticoCamara(refetchInterval: number | false = false) {
+  return useQuery({
+    queryKey: ['diagnosticos', 'ultimo', 'camara'],
+    queryFn: escaneosService.ultimoDiagnosticoCamara,
+    enabled: backendApiEnabled,
+    refetchInterval,
+  });
+}
+
+/**
+ * Cada cuánto Inicio (solo mientras se ve) vuelve a pedir el último diagnóstico de la cámara: la Raspberry toma
+ * fotos sola (cada 2 h de día) y sin esto no se verían hasta reabrir la app.
+ */
+export const REVISAR_ULTIMO_MS = 60_000;
+
+/** Último diagnóstico de la planta del invernadero (cámara de la Raspberry) con la ficha de su especie. */
 export function DiagnosticoCard() {
   const tema = useTema();
-  const consulta = useQuery({
-    queryKey: ['diagnosticos', 'ultimo'],
-    queryFn: escaneosService.ultimoDiagnostico,
-  });
+  const consulta = useUltimoDiagnosticoCamara();
   const d = consulta.data;
 
   const color: Record<EstadoSaludEscaneo, string> = {
@@ -53,16 +73,24 @@ export function DiagnosticoCard() {
         </Pressable>
       )}
 
-      {consulta.isSuccess && !d && (
-        <Pressable onPress={() => router.navigate('/camara')} accessibilityRole="button">
-          <Text className="text-body-sm text-on-surface-variant">
-            Todavía no hay diagnósticos. Toma una foto de la planta en la pestaña Cámara.
-          </Text>
-        </Pressable>
-      )}
+      {consulta.isSuccess && !d && <SinFotoDeLaCamara />}
 
       {d && <Detalle d={d} />}
     </Card>
+  );
+}
+
+/** Sin diagnóstico de la cámara: operador y admin pueden pedir una foto a la Raspberry desde aquí. */
+function SinFotoDeLaCamara() {
+  const { puedeControlar } = usePermisos();
+  const dispositivo = useDispositivo();
+  const sinRed = useSinRed();
+  const online = !sinRed && (dispositivo.data?.online ?? false);
+  return (
+    <View>
+      <Text className="text-body-sm text-on-surface-variant">Todavía no hay foto de la cámara del invernadero.</Text>
+      {puedeControlar && <BotonTomarFoto online={online} sinRed={sinRed} puedeControlar />}
+    </View>
   );
 }
 
@@ -81,9 +109,7 @@ function Detalle({ d }: { d: EscaneoPlanta }) {
             {d.nombreCientifico}
           </Text>
         )}
-        <Text className="text-label-sm text-on-surface-variant">
-          {d.origen === 'raspberry' ? 'Cámara de la Raspberry' : 'Foto del teléfono'} · {relativo(d.fecha)}
-        </Text>
+        <Text className="text-label-sm text-on-surface-variant">{textoOrigen(d)}</Text>
       </View>
 
       <Text className="text-body-sm text-on-surface">{d.descripcionSalud}</Text>

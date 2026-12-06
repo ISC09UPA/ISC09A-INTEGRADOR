@@ -25,7 +25,7 @@ jest.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }
 
 /* eslint-disable import/first */
 import { BotonTomarFoto } from '@/components/BotonTomarFoto';
-import { REVISAR_FOTO_MS } from '@/hooks/useTelemetria';
+import { REVISAR_DIAGNOSTICO_MS, REVISAR_FOTO_MS } from '@/hooks/useTelemetria';
 import { resultadoDeRechazo } from '@/voz/envio';
 import { BackendApiError } from '../services/backendApi';
 import { MENSAJE_SIN_RED, actualizarRed } from '../services/offline/conexion';
@@ -75,7 +75,7 @@ describe('Tomar foto', () => {
     expect(screen.getByText('Foto tomada; aparecerá en la app en unos segundos')).toBeTruthy();
   });
 
-  it('después vuelve a pedir la última foto (se sube en segundo plano)', async () => {
+  it('después vuelve a pedir la última foto y su diagnóstico (se suben en segundo plano)', async () => {
     jest.useFakeTimers();
     await render(conConsultas(<BotonTomarFoto online sinRed={false} puedeControlar />));
     const invalidar = jest.spyOn(cliente, 'invalidateQueries');
@@ -87,10 +87,31 @@ describe('Tomar foto', () => {
     expect(invalidar).not.toHaveBeenCalled();
 
     await act(async () => {
-      await jest.advanceTimersByTimeAsync(Math.max(...REVISAR_FOTO_MS));
+      await jest.advanceTimersByTimeAsync(Math.max(...REVISAR_FOTO_MS, ...REVISAR_DIAGNOSTICO_MS));
     });
-    expect(invalidar).toHaveBeenCalledTimes(REVISAR_FOTO_MS.length);
+    const llaves = invalidar.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+    expect(llaves.filter((k) => k === '["fotoCamara"]')).toHaveLength(REVISAR_FOTO_MS.length);
+    // La API analiza la foto: Inicio ("Último diagnóstico"), el historial y el riego según la especie se actualizan
+    for (const llave of ['["diagnosticos"]', '["escaneos"]', '["riegoSugerido"]'])
+      expect(llaves.filter((k) => k === llave)).toHaveLength(REVISAR_DIAGNOSTICO_MS.length);
+  });
+
+  it('las revisiones siguen aunque el botón desaparezca (Inicio, al llegar el diagnóstico)', async () => {
+    jest.useFakeTimers();
+    await render(conConsultas(<BotonTomarFoto online sinRed={false} puedeControlar />));
+    const invalidar = jest.spyOn(cliente, 'invalidateQueries');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Tomar foto'));
+      await jest.advanceTimersByTimeAsync(10);
+    });
+    // Como en Inicio: el botón se quita en cuanto llega el primer diagnóstico
+    await screen.rerender(<QueryClientProvider client={cliente}>{null}</QueryClientProvider>);
+    expect(screen.queryByText('Tomar foto')).toBeNull();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(Math.max(...REVISAR_DIAGNOSTICO_MS));
+    });
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['fotoCamara'] });
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['diagnosticos'] });
   });
 
   it('sin conexión del teléfono: desactivado con el mensaje y no se manda (ni se encola)', async () => {

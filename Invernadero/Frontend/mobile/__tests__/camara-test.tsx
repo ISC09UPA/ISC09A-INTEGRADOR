@@ -46,9 +46,10 @@ describe('ultimaFoto', () => {
     const resultado = await ultimaFoto();
 
     expect(mockSolicitarApi.mock.calls[0][0]).toMatch(/^\/api\/Fotos\/ultima\?invernaderoId=\d+$/);
+    const enCache = `foto-camara-${foto.id}`;
     expect(resultado?.fuente).toEqual({
       uri: 'https://api.prueba/api/Fotos/42/imagen',
-      cacheKey: 'foto-camara-42',
+      cacheKey: enCache,
     });
   });
 

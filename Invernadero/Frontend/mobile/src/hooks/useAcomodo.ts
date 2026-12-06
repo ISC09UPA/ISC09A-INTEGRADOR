@@ -99,3 +99,13 @@ export function estiloContenido(
 export function estiloCentrado(anchoMax: number = ANCHO_MAX_CONTENIDO) {
   return { width: '100%' as const, maxWidth: anchoMax, alignSelf: 'center' as const };
 }
+
+/**
+ * Área de captura 4:3: todo el ancho disponible, pero sin pasar del 45 % del alto de la pantalla (en horizontal el
+ * alto es poco; así caben también los botones de abajo sin desplazarse).
+ */
+export function tamanoCaptura(anchoDisponible: number, altoPantalla: number): { ancho: number; alto: number } {
+  // Hacia abajo: redondear hacia arriba podía pasarse 1 px del ancho y cortar el borde
+  const alto = Math.floor(Math.min((anchoDisponible * 3) / 4, altoPantalla * 0.45));
+  return { ancho: Math.floor((alto * 4) / 3), alto };
+}

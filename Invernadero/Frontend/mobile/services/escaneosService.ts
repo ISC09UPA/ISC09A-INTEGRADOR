@@ -23,7 +23,7 @@ export interface DiagnosticoApi {
   humedadSuelo?: number | null;
   nivel: 'ok' | 'atencion' | 'critico' | 'sin_datos' | string;
   recomendacion: string;
-  /** "app" (foto del teléfono) o "camara"/"rpi" (cámara de la Raspberry). */
+  /** "app" (foto del teléfono) o "camara" (cámara de la Raspberry). */
   origen: string;
   /** Hay foto guardada (Blob) y se pide con GET /api/Diagnosticos/{id}/imagen. */
   tieneFoto?: boolean;
@@ -126,11 +126,23 @@ export async function obtenerDiagnostico(id: number): Promise<EscaneoPlanta | nu
   }
 }
 
-/** Último diagnóstico real (null si todavía no hay ninguno). */
-export async function ultimoDiagnostico(): Promise<EscaneoPlanta | null> {
+/**
+ * Último diagnóstico de la cámara del invernadero (null si todavía no hay ninguno). Las fotos del teléfono
+ * (identificar una planta para buscar viveros) no cuentan: Inicio muestra la planta del invernadero.
+ */
+export async function ultimoDiagnosticoCamara(): Promise<EscaneoPlanta | null> {
   exigirApi();
   try {
-    return aEscaneo(await solicitarApi<DiagnosticoApi>(`/api/Diagnosticos/ultimo?invernaderoId=${INVERNADERO_ID}`));
+    const d = await solicitarApi<DiagnosticoApi>(
+      `/api/Diagnosticos/ultimo?invernaderoId=${INVERNADERO_ID}&origen=camara`,
+    );
+    if (d.origen !== 'app') return aEscaneo(d);
+    // Una API anterior ignora origen: se busca en el historial reciente el último de la cámara
+    const recientes = await solicitarApi<DiagnosticoApi[]>(
+      `/api/Diagnosticos?invernaderoId=${INVERNADERO_ID}&limite=${LIMITE_HISTORIAL_COMPLETO}`,
+    );
+    const camara = recientes.find((r) => r.origen !== 'app');
+    return camara ? aEscaneo(camara) : null;
   } catch (e) {
     if (e instanceof BackendApiError && e.status === 404) return null;
     throw e;

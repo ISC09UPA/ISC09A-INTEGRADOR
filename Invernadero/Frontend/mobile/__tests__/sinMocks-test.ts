@@ -17,7 +17,12 @@ jest.mock('../services/backendApi', () => {
       this.status = codigo;
     }
   }
-  return { backendApiEnabled: true, solicitarApi: (ruta: string) => mockSolicitarApi(ruta), BackendApiError };
+  return {
+    backendApiEnabled: true,
+    solicitarApi: (ruta: string) => mockSolicitarApi(ruta),
+    siNoAutorizado: jest.fn(),
+    BackendApiError,
+  };
 });
 
 // eslint-disable-next-line import/first
@@ -25,7 +30,7 @@ import { optimoHumedad } from '../src/components/inicio/DiagnosticoCard';
 // eslint-disable-next-line import/first
 import { BackendApiError } from '../services/backendApi';
 // eslint-disable-next-line import/first
-import { aEscaneo, ultimoDiagnostico, type DiagnosticoApi } from '../services/escaneosService';
+import { aEscaneo, ultimoDiagnosticoCamara, type DiagnosticoApi } from '../services/escaneosService';
 // eslint-disable-next-line import/first
 import { mapearRiegoApi } from '../services/telemetriaMapping';
 // eslint-disable-next-line import/first
@@ -65,15 +70,28 @@ describe('diagnósticos reales', () => {
     expect(e.origen).toBe('app');
   });
 
-  it('sin diagnósticos (404) Inicio muestra "todavía no hay", no un error', async () => {
+  it('sin diagnósticos de la cámara (404) Inicio muestra "todavía no hay", no un error', async () => {
     mockSolicitarApi.mockRejectedValueOnce(new BackendApiError('No encontrado', 404));
-    await expect(ultimoDiagnostico()).resolves.toBeNull();
+    await expect(ultimoDiagnosticoCamara()).resolves.toBeNull();
   });
 
-  it('el último diagnóstico viene de /api/Diagnosticos/ultimo', async () => {
+  it('el último diagnóstico de Inicio es solo de la cámara del invernadero', async () => {
     mockSolicitarApi.mockResolvedValueOnce(DIAG);
-    expect((await ultimoDiagnostico())?.especie).toBe('Lavanda');
-    expect(mockSolicitarApi).toHaveBeenLastCalledWith(expect.stringContaining('/api/Diagnosticos/ultimo'));
+    expect((await ultimoDiagnosticoCamara())?.especie).toBe('Lavanda');
+    expect(mockSolicitarApi).toHaveBeenLastCalledWith(expect.stringMatching(/^\/api\/Diagnosticos\/ultimo\?.*origen=camara/));
+  });
+
+  it('una foto del teléfono nunca es la planta de Inicio (aunque una API anterior ignore origen)', async () => {
+    mockSolicitarApi.mockResolvedValueOnce({ ...DIAG, especie: 'Lavanda', origen: 'app' });
+    mockSolicitarApi.mockResolvedValueOnce([
+      { ...DIAG, id: 9, especie: 'Lavanda', origen: 'app' },
+      { ...DIAG, id: 8, especie: 'Burrito', origen: 'camara' },
+    ]);
+    expect((await ultimoDiagnosticoCamara())?.especie).toBe('Burrito');
+
+    mockSolicitarApi.mockResolvedValueOnce({ ...DIAG, origen: 'app' });
+    mockSolicitarApi.mockResolvedValueOnce([{ ...DIAG, origen: 'app' }]);
+    await expect(ultimoDiagnosticoCamara()).resolves.toBeNull();
   });
 
   it('el "Óptimo" de humedad sale de la ficha de la especie real', () => {
