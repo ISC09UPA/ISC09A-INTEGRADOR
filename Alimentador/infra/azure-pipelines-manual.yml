@@ -35,6 +35,8 @@ steps:
   displayName: Compilar backend
 - script: dotnet run --project "$(CodigoAlimentador)/Alimentador/Backend/AlimentadorInteligente.Checks" -c Release
   displayName: Comprobar reglas y API con servicios simulados
+- script: python3 -m unittest discover -s "$(CodigoAlimentador)/Alimentador/Codigos_raps" -p "test_*.py"
+  displayName: Comprobar captura y comandos sin hardware
 - task: DotNetCoreCLI@2
   inputs:
     command: publish
@@ -47,6 +49,31 @@ steps:
     targetPath: $(Build.ArtifactStagingDirectory)
     artifact: alimentador-api
 - ${{ if eq(parameters.deploy, true) }}:
+  - task: AzureCLI@2
+    displayName: Comprobar configuración antes de reemplazar la API
+    inputs:
+      azureSubscription: ${{ parameters.azureServiceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        python3 - <<'PYTHON'
+        import json, os, subprocess
+        values = json.loads(subprocess.check_output([
+            'az', 'webapp', 'config', 'appsettings', 'list',
+            '--resource-group', 'rg-alimentador-2026', '--name', os.environ['WEB_APP_NAME'], '-o', 'json'
+        ], text=True))
+        settings = {v['name']: v.get('value', '') for v in values}
+        required = ['Jwt__Key', 'Device__Key', 'Device__Id', 'ConnectionStrings__DefaultConnection',
+                    'ServiceBus__CommandsConnectionString', 'ServiceBus__EventsConnectionString']
+        missing = [name for name in required if not settings.get(name, '').strip()]
+        if missing:
+            raise SystemExit('Falta configurar en App Service: ' + ', '.join(missing))
+        if len(settings['Jwt__Key']) < 32 or 'CAMBIA-' in settings['Jwt__Key']:
+            raise SystemExit('La clave JWT del servidor no está configurada correctamente.')
+        print('Configuración presente; no se muestran claves ni cadenas de conexión.')
+        PYTHON
+    env:
+      WEB_APP_NAME: ${{ parameters.webAppName }}
   - task: AzureWebApp@1
     inputs:
       azureSubscription: ${{ parameters.azureServiceConnection }}

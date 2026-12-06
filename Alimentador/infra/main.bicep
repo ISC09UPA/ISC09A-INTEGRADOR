@@ -5,7 +5,13 @@ param location string = resourceGroup().location
 param prefix string = 'alimentador'
 @secure()
 @minLength(32)
-param apiKey string
+param jwtKey string
+@secure()
+@minLength(32)
+param deviceKey string
+@secure()
+@minLength(1)
+param sqlConnectionString string
 @secure()
 @minLength(1)
 param predictionKey string
@@ -73,6 +79,26 @@ resource receiver 'Microsoft.ServiceBus/namespaces/queues/authorizationRules@202
   dependsOn: [sender]
   properties: { rights: ['Listen'] }
 }
+resource eventsQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: bus
+  name: 'eventos-alimentador'
+  properties: {
+    defaultMessageTimeToLive: 'P7D'
+    maxDeliveryCount: 5
+    lockDuration: 'PT1M'
+  }
+}
+resource eventReceiver 'Microsoft.ServiceBus/namespaces/queues/authorizationRules@2024-01-01' = {
+  parent: eventsQueue
+  name: 'backend-event-listen'
+  properties: { rights: ['Listen'] }
+}
+resource eventSender 'Microsoft.ServiceBus/namespaces/queues/authorizationRules@2024-01-01' = {
+  parent: eventsQueue
+  name: 'device-event-send'
+  dependsOn: [eventReceiver]
+  properties: { rights: ['Send'] }
+}
 resource maps 'Microsoft.Maps/accounts@2023-06-01' = {
   name: '${prefix}-maps-${suffix}'
   location: 'global'
@@ -119,7 +145,10 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
       appSettings: concat([
-        { name: 'Security__ApiKey', value: apiKey }
+        { name: 'Jwt__Key', value: jwtKey }
+        { name: 'Device__Key', value: deviceKey }
+        { name: 'Device__Id', value: deviceId }
+        { name: 'ConnectionStrings__DefaultConnection', value: sqlConnectionString }
         { name: 'Recognition__MinimumConfidence', value: '0.90' }
         { name: 'Azure__CustomVision__Endpoint', value: predictionEndpoint }
         { name: 'Azure__CustomVision__PredictionKey', value: predictionKey }
@@ -127,9 +156,10 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'Azure__CustomVision__PublishedName', value: publishedName }
         { name: 'Azure__Storage__Container', value: container.name }
         { name: 'Azure__Storage__ConnectionString', value: 'DefaultEndpointsProtocol=https;AccountName=${storage.name};AccountKey=${storage.listKeys().keys[0].value};EndpointSuffix=${environment().suffixes.storage}' }
-        { name: 'Azure__ServiceBus__ConnectionString', value: sender.listKeys().primaryConnectionString }
-        { name: 'Azure__ServiceBus__Queue', value: queue.name }
-        { name: 'Azure__DeviceId', value: deviceId }
+        { name: 'ServiceBus__CommandsConnectionString', value: sender.listKeys().primaryConnectionString }
+        { name: 'ServiceBus__EventsConnectionString', value: eventReceiver.listKeys().primaryConnectionString }
+        { name: 'ServiceBus__CommandsQueue', value: queue.name }
+        { name: 'ServiceBus__EventsQueue', value: eventsQueue.name }
         { name: 'Azure__Maps__Key', value: maps.listKeys().primaryKey }
         { name: 'Azure__Maps__Latitude', value: latitude }
         { name: 'Azure__Maps__Longitude', value: longitude }
@@ -145,3 +175,4 @@ output webAppName string = web.name
 output apiUrl string = 'https://${web.properties.defaultHostName}'
 output serviceBusNamespace string = bus.name
 output deviceQueue string = queue.name
+output eventsQueueName string = eventsQueue.name

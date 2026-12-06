@@ -1,0 +1,3 @@
+azure-servicebus
+requests
+# TOF opcional: instalar adafruit-circuitpython-vl53l0x solo si se usa ese sensor.

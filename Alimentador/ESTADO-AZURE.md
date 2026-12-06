@@ -1,5 +1,11 @@
 # Estado de Azure - 5 de diciembre de 2026
 
+## Integración local posterior
+
+El backend, app y Raspberry de Ricardo se integraron con los servicios de Azure. Esta versión usa JWT, clave de dispositivo, Azure SQL y dos colas. Conserva tres etiquetas (perro, gato y conejo) y confirma cuatro capturas.
+
+La evidencia de despliegue que sigue corresponde al backend anterior, commit `1e8c8ff`; **no acredita todavía el despliegue de esta integración**. Antes de publicar hay que configurar Azure SQL/esquema, JWT y dispositivo, y la cola de eventos con sus accesos. La pipeline integrada verifica la presencia de esos ajustes antes de reemplazar el servidor. Consultar `INTEGRACION.md`.
+
 ## Pipeline de despliegue comprobada el 5 de diciembre
 
 - Organización privada: `up230562-alimentador`; proyecto `Alimentador`.

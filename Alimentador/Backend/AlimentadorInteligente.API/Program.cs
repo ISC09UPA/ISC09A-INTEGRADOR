@@ -1,74 +1,102 @@
-using System.Security.Cryptography;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
-using System.Threading.RateLimiting;
 using AlimentadorInteligente.Application;
+using AlimentadorInteligente.API;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using AlimentadorInteligente.API.Middleware;
 using AlimentadorInteligente.Infrastructure;
-using Azure;
-using Azure.Messaging.ServiceBus;
+using AlimentadorInteligente.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+
 builder.Services.AddHttpClient<IAzureServices, AzureServices>(http => http.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<RecognitionProcessor>();
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.None);
-var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
-builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-{
-    if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
-}));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
-        RateLimitPartition.GetConcurrencyLimiter("azure", _ => new ConcurrencyLimiterOptions { PermitLimit = 2, QueueLimit = 0 }));
+    // Las lecturas de la app no comparten el límite de las consultas de IA.
+    options.AddConcurrencyLimiter("recognition", o => { o.PermitLimit = 2; o.QueueLimit = 0; });
 });
-var app = builder.Build();
-if (!double.TryParse(app.Configuration["Recognition:MinimumConfidence"] ?? "0.90",
-    System.Globalization.CultureInfo.InvariantCulture, out var minimum) || !double.IsFinite(minimum) || minimum is < 0 or > 1)
-    throw new InvalidOperationException("Recognition__MinimumConfidence debe estar entre 0 y 1.");
 
-// Los errores externos no se imprimen: podrían contener URLs o credenciales.
-app.Use(async (context, next) =>
+// Capas: Application (servicios) + Infrastructure (Azure SQL, JWT, hash)
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration);
+
+// El front espera JSON en snake_case (amount_g, daily_goal_g, birth_date...)
+builder.Services.AddControllers().AddJsonOptions(o =>
 {
-    try { await next(context); }
-    catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
-    catch (Exception exception)
+    o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+});
+
+// Autenticación JWT
+var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()
+          ?? throw new InvalidOperationException("Falta la sección Jwt en la configuración.");
+if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32 || jwt.Key.Contains("CAMBIA-"))
+    throw new InvalidOperationException("Jwt:Key debe tener al menos 32 caracteres.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
     {
-        var (status, message) = exception switch
+        o.MapInboundClaims = false; // para leer el claim "sub" tal cual
+        o.TokenValidationParameters = new TokenValidationParameters
         {
-            ServiceProblem problem => (problem.Status, problem.Message),
-            OperationCanceledException => (504, "Azure tardó demasiado en responder. Reintenta más tarde."),
-            HttpRequestException => (502, "No se pudo conectar con Azure. Revisa red y configuración."),
-            RequestFailedException => (502, "Azure rechazó la operación. Revisa permisos y configuración del recurso."),
-            ServiceBusException => (502, "Service Bus no pudo recibir la orden. Revisa conexión, permisos y cola."),
-            _ => (500, "No se pudo completar la operación. Revisa la configuración del servidor.")
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+            ClockSkew = TimeSpan.FromMinutes(1),
         };
-        context.Response.StatusCode = status;
-        await context.Response.WriteAsJsonAsync(new { error = message });
-    }
-});
-app.UseCors();
-app.Use(async (context, next) =>
+    });
+builder.Services.AddAuthorization();
+
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 {
-    if (context.Request.Path == "/health") { await next(context); return; }
-    var expected = app.Configuration["Security:ApiKey"];
-    if (string.IsNullOrWhiteSpace(expected))
+    if (origins.Length > 0) p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
+}));
+
+// OpenAPI nativo de .NET 10 (como en el template) + esquema Bearer para probar con Swagger UI
+builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
+{
+    doc.Info = new OpenApiInfo { Title = "Alimentador Inteligente API", Version = "v1" };
+    doc.Components ??= new OpenApiComponents();
+    doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+    doc.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
     {
-        context.Response.StatusCode = 503;
-        await context.Response.WriteAsJsonAsync(new { error = "Configura Security__ApiKey en el servidor." });
-        return;
-    }
-    var supplied = context.Request.Headers["X-Api-Key"].ToString();
-    if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(supplied))))
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Pega aquí el token que regresa /api/auth/login",
+    };
+    doc.Security ??= [];
+    doc.Security.Add(new OpenApiSecurityRequirement
     {
-        context.Response.StatusCode = 401;
-        await context.Response.WriteAsJsonAsync(new { error = "Acceso no autorizado." });
-        return;
-    }
-    await next(context);
-});
-app.UseRateLimiter();
-app.MapGet("/health", () => Results.Ok(new { status = "up" }));
+        [new OpenApiSecuritySchemeReference("Bearer", doc)] = [],
+    });
+    return Task.CompletedTask;
+}));
+
+var app = builder.Build();
+
+app.UseMiddleware<ErrorHandlingMiddleware>();
 app.MapOpenApi();
+app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Alimentador Inteligente API v1"));
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapGet("/health", () => Results.Ok(new { status = "up" }));
+app.MapGet("/api/health", () => Results.Ok(new { ok = true }));
 app.MapControllers();
+
 app.Run();
+
+public partial class Program { }

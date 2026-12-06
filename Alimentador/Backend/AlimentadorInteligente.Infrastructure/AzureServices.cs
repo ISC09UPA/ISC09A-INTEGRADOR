@@ -24,7 +24,7 @@ public sealed class AzureServices(IConfiguration config, HttpClient http) : IAzu
     {
         ["customVision"] = Has("CustomVision:Endpoint", "CustomVision:PredictionKey", "CustomVision:ProjectId", "CustomVision:PublishedName"),
         ["blob"] = Has("Storage:ConnectionString", "Storage:Container"),
-        ["serviceBus"] = Has("ServiceBus:ConnectionString", "ServiceBus:Queue", "DeviceId"),
+        ["serviceBus"] = (!string.IsNullOrWhiteSpace(config["ServiceBus:CommandsConnectionString"]) && !string.IsNullOrWhiteSpace(config["ServiceBus:EventsConnectionString"])),
         ["maps"] = Has("Maps:Key", "Maps:Latitude", "Maps:Longitude"),
         ["email"] = Has("Email:ConnectionString", "Email:Sender", "Email:Recipient")
     };
@@ -60,10 +60,11 @@ public sealed class AzureServices(IConfiguration config, HttpClient http) : IAzu
     }
 
     private BlobContainerClient Container() => new(Required("Storage:ConnectionString"), Required("Storage:Container"));
-    private static string RecordPath(Guid id) => $"records/{id:D}.json";
+    private static string RecordPath(Guid id, int userId) => $"users/{userId}/records/{id:D}.json";
 
     public async Task Save(Recognition recognition, IReadOnlyList<byte[]> images, CancellationToken ct)
     {
+        if (recognition.UserId <= 0) throw new ServiceProblem(400, "Falta el usuario de la detección.");
         var container = Container();
         // El contenedor lo crea el despliegue; permanece privado.
         for (var i = 0; i < images.Count; i++)
@@ -72,28 +73,28 @@ public sealed class AzureServices(IConfiguration config, HttpClient http) : IAzu
                 new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = "application/octet-stream" } }, ct);
         }
         // Publicamos el registro solo cuando todas las imágenes quedaron guardadas.
-        await container.GetBlobClient(RecordPath(recognition.Id))
+        await container.GetBlobClient(RecordPath(recognition.Id, recognition.UserId))
             .UploadAsync(BinaryData.FromObjectAsJson(recognition, Json), cancellationToken: ct);
         var reverseTime = DateTimeOffset.MaxValue.UtcTicks - recognition.CreatedAt.UtcTicks;
-        await container.GetBlobClient($"history/{reverseTime:D19}-{recognition.Id:D}.json")
+        await container.GetBlobClient($"users/{recognition.UserId}/history/{reverseTime:D19}-{recognition.Id:D}.json")
             .UploadAsync(BinaryData.FromObjectAsJson(recognition, Json), cancellationToken: ct);
     }
 
-    public async Task<Recognition?> Find(Guid id, CancellationToken ct)
+    public async Task<Recognition?> Find(Guid id, int userId, CancellationToken ct)
     {
         try
         {
-            var result = await Container().GetBlobClient(RecordPath(id)).DownloadContentAsync(ct);
+            var result = await Container().GetBlobClient(RecordPath(id, userId)).DownloadContentAsync(ct);
             return result.Value.Content.ToObjectFromJson<Recognition>(Json);
         }
         catch (RequestFailedException e) when (e.Status == 404) { return null; }
     }
 
-    public async Task<List<Recognition>> History(CancellationToken ct)
+    public async Task<List<Recognition>> History(int userId, CancellationToken ct)
     {
         var container = Container();
         var records = new List<Recognition>();
-        await foreach (var blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, "history/", ct))
+        await foreach (var blob in container.GetBlobsAsync(BlobTraits.None, BlobStates.None, $"users/{userId}/history/", ct))
         {
             var content = await container.GetBlobClient(blob.Name).DownloadContentAsync(ct);
             var record = content.Value.Content.ToObjectFromJson<Recognition>(Json);
@@ -103,24 +104,15 @@ public sealed class AzureServices(IConfiguration config, HttpClient http) : IAzu
         return records;
     }
 
-    public async Task<byte[]> Image(Guid id, int index, CancellationToken ct)
+    public async Task<byte[]> Image(Guid id, int index, int userId, CancellationToken ct)
     {
-        var record = await Find(id, ct) ?? throw new ServiceProblem(404, "No existe esa detección.");
+        var record = await Find(id, userId, ct) ?? throw new ServiceProblem(404, "No existe esa detección.");
         if (index < 0 || index >= record.Images.Count) throw new ServiceProblem(404, "No existe esa imagen.");
         return (await Container().GetBlobClient(record.Images[index]).DownloadContentAsync(ct)).Value.Content.ToArray();
     }
 
-    public async Task Queue(FeedCommand command, CancellationToken ct)
-    {
-        await using var client = new ServiceBusClient(Required("ServiceBus:ConnectionString"),
-            new ServiceBusClientOptions { TransportType = ServiceBusTransportType.AmqpWebSockets });
-        await using var sender = client.CreateSender(Required("ServiceBus:Queue"));
-        await sender.SendMessageAsync(new ServiceBusMessage(BinaryData.FromObjectAsJson(command, Json))
-        {
-            MessageId = command.Id.ToString("D"), ContentType = "application/json",
-            Subject = "feed.requested", TimeToLive = TimeSpan.FromMinutes(2)
-        }, ct);
-    }
+    public Task Queue(FeedCommand command, CancellationToken ct) =>
+        throw new ServiceProblem(410, "Usa Servir ahora de la app; el formato anterior de órdenes se retiró.");
 
     public async Task<byte[]> Map(CancellationToken ct)
     {
