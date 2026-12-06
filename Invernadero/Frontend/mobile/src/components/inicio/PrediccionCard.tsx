@@ -89,7 +89,7 @@ export function PrediccionCard() {
               </Text>
               {puedeAjustar ? (
                 <Boton
-                  texto="Aplicar a la Raspberry"
+                  texto={aplicar.isPending ? 'Aplicando…' : 'Aplicar a la Raspberry'}
                   variante="secundario"
                   onPress={() => setConfirmar(true)}
                   cargando={aplicar.isPending}

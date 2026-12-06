@@ -156,6 +156,7 @@ function ModoAutomatico({ activo, editable, paro }: { activo: boolean | null; ed
           accessibilityLabel="Riego automático"
         />
       </View>
+      {aplicar.isPending && <Text className="text-body-sm text-on-surface-variant">Aplicando…</Text>}
       {paro && (
         <Text className="text-body-sm text-error">
           Hay un paro de emergencia: activar el riego automático también lo quita.
@@ -260,7 +261,7 @@ function Seccion({
       {mensaje && <Text className="text-body-sm text-primary">{mensaje}</Text>}
       {editable && (
         <Boton
-          texto="Guardar en la Raspberry"
+          texto={aplicar.isPending ? 'Aplicando…' : 'Guardar en la Raspberry'}
           variante="secundario"
           onPress={guardar}
           cargando={aplicar.isPending}

@@ -21,6 +21,9 @@ public sealed class TiempoPruebas : TimeProvider
     private DateTimeOffset _ahora = DateTimeOffset.UtcNow;
     public override DateTimeOffset GetUtcNow() => _ahora;
     public void Adelantar(TimeSpan cuanto) => _ahora += cuanto;
+
+    /// <summary>Para pruebas que dependen de la hora del día (no del reloj real).</summary>
+    public void Fijar(DateTimeOffset momento) => _ahora = momento;
 }
 
 /// <summary>Guarda el último código enviado a cada correo (en vez de mandarlo por ACS).</summary>
@@ -67,6 +70,12 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
     /// <summary>Alto por defecto para que el límite de riegos manuales no interfiera con las demás pruebas.</summary>
     public int MaxRiegosPorHora { get; init; } = 1000;
 
+    /// <summary>
+    /// Alto por defecto para que el límite de riegos manuales por día no interfiera con las demás pruebas;
+    /// null = el valor por defecto de la API (2).
+    /// </summary>
+    public int? MaxRiegosPorDia { get; init; } = 1000;
+
     /// <summary>Alto por defecto: el límite por usuario de lo que gasta Azure no debe interferir con las demás pruebas.</summary>
     public int AzurePorMinuto { get; init; } = 1000;
 
@@ -82,6 +91,8 @@ public sealed class ApiPruebas : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Invernadero", $"Data Source={_archivoBd}");
         builder.UseSetting("RateLimit:AuthPorMinuto", LimitePorMinuto.ToString());
         builder.UseSetting("Comandos:MaxRiegosManualesPorHora", MaxRiegosPorHora.ToString());
+        if (MaxRiegosPorDia is { } porDia)
+            builder.UseSetting("Riego:MaxManualesPorDia", porDia.ToString());
         builder.UseSetting("RateLimit:AzurePorMinuto", AzurePorMinuto.ToString());
         builder.UseSetting("Auth:JwtKey", LlaveJwt);
         builder.UseSetting("Fotos:CarpetaLocal", CarpetaFotos);

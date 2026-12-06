@@ -200,6 +200,12 @@ def atender_error_vuelta(error, control, bomba, registro):
         print("!! Bomba apagada por el error")
 
 
+# Bomba y riego para el comando "estado". riegoEnCurso sigue en true en la pausa entre pulsos (la bomba
+# se apaga y prende): la app lo usa para preguntar el estado más seguido hasta que el riego termine.
+def estado_riego(control, bomba):
+    return {"bomba": bomba.encendida, "riegoEnCurso": control.regando}
+
+
 # Foto automática solo de día (FOTO_HORA_INICIO <= hora < FOTO_HORA_FIN, hora local de la Pi)
 def es_hora_de_foto(momento=None):
     hora = (momento or datetime.now()).hour
@@ -432,7 +438,7 @@ def main():
                 estado.update({
                     "fechaHora": fecha_actual(), "humedadSuelo": humedad, "temperatura": temperatura,
                     "humedadAire": sensor_temp.humedad, "luz": luz, "nivelDeposito": nivel,
-                    "caudal": caudal, "sinAgua": bool(sin_agua), "bomba": bomba.encendida,
+                    "caudal": caudal, "sinAgua": bool(sin_agua), **estado_riego(control, bomba),
                     "ventilador": ventilador.encendido, "lampara": lampara.encendida,
                     "ventiladorModo": "auto" if ventilador_forzado[0] is None else "manual",
                     "lamparaModo": "auto" if lampara_forzada[0] is None else "manual",

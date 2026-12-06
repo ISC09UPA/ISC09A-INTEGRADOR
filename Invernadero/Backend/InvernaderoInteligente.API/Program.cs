@@ -96,6 +96,8 @@ builder.Services.AddTransient<IComandosDispositivo>(sp => new ComandosConCache(
     sp.GetRequiredService<CacheEstadoDispositivo>()));
 // Permisos por comando, paro de emergencia, límite de riegos manuales (Comandos__MaxRiegosManualesPorHora) y bitácora
 builder.Services.AddSingleton(builder.Configuration.GetSection("Comandos").Get<ComandosOpciones>() ?? new ComandosOpciones());
+// App setting Riego__MaxManualesPorDia (2): riegos manuales por día de México, todos los roles, botón y voz
+builder.Services.AddSingleton(builder.Configuration.GetSection("Riego").Get<RiegoOpciones>() ?? new RiegoOpciones());
 builder.Services.AddScoped<EjecutorComandos>();
 
 // Azure Speech (comandos por voz): app settings AzureSpeech__Key y AzureSpeech__Region.

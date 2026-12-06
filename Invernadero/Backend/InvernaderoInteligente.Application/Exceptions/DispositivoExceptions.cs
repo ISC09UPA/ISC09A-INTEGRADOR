@@ -9,7 +9,7 @@ public class DatosInsuficientesException(string message) : Exception(message);
 /// <summary>El comando no se mandó a la Raspberry por una regla de la API (permiso, límite o paro).</summary>
 public abstract class ComandoRechazadoException(string message, string codigo) : Exception(message)
 {
-    /// <summary>Para la app: sin_permiso, limite_riegos, limite_fotos o paro_emergencia.</summary>
+    /// <summary>Para la app: sin_permiso, limite_riegos, limite_riegos_dia, limite_fotos o paro_emergencia.</summary>
     public string Codigo { get; } = codigo;
 }
 
@@ -25,6 +25,12 @@ public abstract class LimiteComandoException(string message, string codigo, int 
 
 /// <summary>Ya se hicieron los riegos manuales permitidos en la última hora.</summary>
 public sealed class LimiteRiegosException(string message, int segundos) : LimiteComandoException(message, "limite_riegos", segundos);
+
+/// <summary>Ya se hicieron los riegos manuales del día (hora de México). La API la convierte en 409.</summary>
+public sealed class LimiteRiegosDiaException(string message, int maximo) : ComandoRechazadoException(message, "limite_riegos_dia")
+{
+    public int Maximo { get; } = maximo;
+}
 
 /// <summary>Ya se tomó una foto con el comando en el último minuto.</summary>
 public sealed class LimiteFotosException(string message, int segundos) : LimiteComandoException(message, "limite_fotos", segundos);

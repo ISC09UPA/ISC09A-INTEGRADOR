@@ -158,6 +158,20 @@ class ControlRiegoTest(unittest.TestCase):
         self.assertFalse(self.bomba.encendida, "el riego manual no debe volver a empezar")
         self.assertFalse(self.control.regando)
 
+    # Lo que reporta "estado": riegoEnCurso sigue en true en la pausa entre pulsos
+    def test_riego_en_curso_durante_la_pausa_entre_pulsos(self):
+        self.control.automatico = True
+        self.assertEqual({"bomba": False, "riegoEnCurso": False}, main.estado_riego(self.control, self.bomba))
+
+        self.avanzar(0)  # seca: empieza el primer pulso
+        self.assertEqual({"bomba": True, "riegoEnCurso": True}, main.estado_riego(self.control, self.bomba))
+
+        self.avanzar(config.TIEMPO_MAX_BOMBA_S + 1)  # termina el pulso: pausa
+        self.assertEqual({"bomba": False, "riegoEnCurso": True}, main.estado_riego(self.control, self.bomba))
+
+        self.avanzar(config.ESPERA_ENTRE_PULSOS_S + 1, humedad=90)  # ya húmeda: termina la sesión
+        self.assertEqual({"bomba": False, "riegoEnCurso": False}, main.estado_riego(self.control, self.bomba))
+
 
 class ErrorEnVueltaTest(unittest.TestCase):
     def setUp(self):

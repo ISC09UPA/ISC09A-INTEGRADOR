@@ -102,6 +102,8 @@ export interface EstadoRaspberry {
   ok?: boolean;
   fechaHora?: string;
   bomba?: boolean;
+  /** Sesión de riego en curso (también en la pausa entre pulsos, con la bomba apagada). */
+  riegoEnCurso?: boolean;
   ventilador?: boolean;
   lampara?: boolean;
   /** "auto" = por luz (BH1750), "manual" = la app la prendió/apagó. */
@@ -141,6 +143,7 @@ export function construirEstadoDispositivo(
     online,
     ultimaSync: rpi?.fechaHora ?? fechaUltimaLectura ?? '',
     bomba,
+    riegoEnCurso: rpi?.riegoEnCurso ?? null,
     ventilador: rpi?.ventilador ?? null,
     leds: rpi?.lampara ?? null,
     lamparaAuto: rpi?.lamparaModo === undefined ? null : rpi.lamparaModo === 'auto',
