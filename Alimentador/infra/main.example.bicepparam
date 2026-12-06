@@ -13,6 +13,6 @@ param emailRecipient = readEnvironmentVariable('ALIMENTADOR_EMAIL')
 param latitude = readEnvironmentVariable('ALIMENTADOR_LATITUDE')
 param longitude = readEnvironmentVariable('ALIMENTADOR_LONGITUDE')
 
-// Alternativa comprobada para esta suscripción. B1 requiere cuota/capacidad.
-param planSku = 'F1'
+// Plan actual comprobado, con Always On para recibir eventos continuamente.
+param planSku = 'B1'
 param planName = 'alimentador-plan-free'

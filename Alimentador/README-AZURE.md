@@ -22,4 +22,4 @@ La definición manual está en `infra/azure-pipelines-manual.yml` y tiene una co
 
 La plantilla `infra/main.bicep` prepara los servicios y las dos colas y recibe JWT, clave de dispositivo y conexión SQL como parámetros seguros. No crea una base SQL ni aplica su esquema. No ejecutarla sobre los recursos existentes sin revisar antes el `what-if`, la configuración actual y la región; puede actualizar ajustes del servidor. F1 tiene límites diarios y puede detener el consumidor de eventos cuando la web queda inactiva. Para recepción continua se debe usar un plan con Always On disponible y comprobar el funcionamiento del consumidor.
 
-El resultado del despliegue anterior está en `ESTADO-AZURE.md`. Esa evidencia todavía no acredita la publicación de esta integración.
+La API integrada y la app web ya están publicadas. La evidencia y pruebas reales están en `ESTADO-AZURE.md`; los pasos para otra computadora y Raspberry Pi 4, en `PARA-RICARDO.md`. Consultar `REVISION-RUBRICAS.md` para distinguir lo implementado de los requisitos todavía pendientes.

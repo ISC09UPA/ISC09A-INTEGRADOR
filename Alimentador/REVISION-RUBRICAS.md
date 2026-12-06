@@ -15,7 +15,11 @@ Se revisaron los documentos proporcionados por Carlos: `F-71-I-RevC (2) (2) (2).
 | 20: Blob, Service Bus, Maps, AI y Email llamados desde la app | Pantalla Reconocer con identificación, foto privada, correo y mapa; Servir ahora usa Service Bus; servicios probados por API | Demostración de todos los botones desde la app con la Raspberry. La entrega de correo confirmada corresponde al 27 de noviembre; no se repitió desde la nueva pantalla |
 | 10: presentación de todos los integrantes | No es verificable con el código | Preparación y participación de todo el equipo |
 
-Pipeline comprobada: https://dev.azure.com/up230562-alimentador/Alimentador/_build/results?buildId=6. Los cambios posteriores de portabilidad requieren su propia validación, registrada en el resultado de esta revisión.
+Pipeline de portabilidad comprobada: https://dev.azure.com/up230562-alimentador/Alimentador/_build/results?buildId=7. **Resultado correcto**: clon limpio de la rama, instalación npm, build .NET, 26 comprobaciones del backend, 6 de Python, TypeScript, lint, exportación web, publicación y comprobaciones HTTPS/CORS. Código: `ef0ef30`.
+
+Se sirvió además una copia del bundle público de Azure en `localhost:8081`: el formulario logró consultar el backend y mostrar el rechazo de credenciales inválidas esperado, sin error de conexión ni CORS. Esta prueba comprueba comunicación desde otro origen, no un inicio de sesión válido ni ejecución física en la Raspberry. El servidor temporal se cerró al terminar.
+
+La rama remota actual de Ricardo (`96a48e4`) se comparó con la versión integrada (`4b8f833`): el contenido de `Alimentador` coincide; no hay funciones adicionales de esa carpeta por importar en ese punto.
 
 ## Rúbrica final: Alimentador Inteligente de Mascotas
 

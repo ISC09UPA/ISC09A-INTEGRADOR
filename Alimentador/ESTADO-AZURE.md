@@ -44,7 +44,11 @@ La ejecución 4 terminó correctamente sin desplegar. La 5 publicó el paquete, 
 
 Evidencia: https://dev.azure.com/up230562-alimentador/Alimentador/_build/results?buildId=6
 
+La ejecución **7 también terminó correctamente**, con código `ef0ef30`: app portable con URL Azure predeterminada, archivos generados fuera de Git y comprobación CORS para `localhost:8081` y `127.0.0.1:8081`, rechazando un origen ajeno. Evidencia: https://dev.azure.com/up230562-alimentador/Alimentador/_build/results?buildId=7. La configuración `Cors:Origins` permite definir otros orígenes explícitos.
+
 La identidad federada `alimentador-azure` está limitada a este grupo y a esta pipeline. La ejecución sigue siendo manual: activar disparos directos de GitHub requiere un administrador del repositorio del equipo. Eso no impide publicar ni hacer pruebas físicas. Los cambios se suben a `carlos/alimentador`, nunca a `main`.
+
+La revisión contra todas las rúbricas está en `REVISION-RUBRICAS.md`. Además del montaje, hay funciones de software pendientes como cámara en vivo, raciones configurables y captura desde el celular. La preparación del flujo actual no equivale a cumplir toda la rúbrica.
 
 ## Pendiente en el montaje
 

@@ -34,16 +34,14 @@ App:
 
 ```sh
 cd Alimentador/Frontend/mobile
-cp -n .env.example .env
-# Poner en EXPO_PUBLIC_API_URL la IP de la laptop con :5080.
-# Para la API publicada, usar su URL HTTPS una vez desplegada esta integración.
 npm ci
-npx expo start
+npm run web
+# Para abrir en Expo Go/build nativo compatible: npm start
 ```
 
-El celular y la laptop deben poder comunicarse por la red. La API local escucha por defecto solo en `127.0.0.1`; para probar desde el celular, configurar `ASPNETCORE_URLS=http://0.0.0.0:5080` en el `.env` del backend. En Azure se usa HTTPS. La app únicamente guarda el token de sesión; no lleva claves de Azure.
+La app usa la API publicada por defecto; para empezar en otra computadora no hace falta un `.env` de frontend. Ver `PARA-RICARDO.md`. Si eliges desarrollar contra un backend local, el celular y la laptop deben poder comunicarse por la red. La API local escucha por defecto solo en `127.0.0.1`; para probar desde el celular, configurar `ASPNETCORE_URLS=http://0.0.0.0:5080` en el `.env` del backend. En Azure se usa HTTPS. La app únicamente guarda el token de sesión; no lleva claves de Azure.
 
-Raspberry: copiar `Codigos_raps/.env.example` a `.env`, poner la URL del backend, el mismo `Device__Key` como `DEVICE_KEY` y las dos conexiones de Service Bus indicadas abajo. Ajustar `IR_PIN` al cableado real; GPIO17 es solo el valor inicial del ejemplo. Conservar `ENABLE_DISPENSER=false` para las pruebas. En Raspberry Pi OS:
+Raspberry Pi 4: para el montaje de Ricardo, copiar de forma privada el archivo `Codigos_raps/.env` ya configurado de Carlos. Si preparas otro entorno, partir de `.env.example` y configurar la URL del backend, `DEVICE_KEY` y las dos conexiones de Service Bus indicadas abajo. Ajustar `IR_PIN` al cableado real; GPIO17 es solo el valor inicial del ejemplo. Conservar `ENABLE_DISPENSER=false` para las pruebas. En Raspberry Pi OS:
 
 ```sh
 cd Alimentador/Codigos_raps
@@ -75,6 +73,8 @@ La app web se sirve desde la misma URL HTTPS que la API. La pipeline compila Exp
 La pipeline manual sigue en Azure DevOps. Para este backend integrado exige previamente `Jwt__Key`, `Device__Key`, `Device__Id`, `ConnectionStrings__DefaultConnection` y las dos conexiones de Service Bus en App Service. Si faltan, detiene la publicación antes de reemplazar la API anterior.
 
 La app y esta API integrada ya están publicadas juntas. Se verificaron con servicios reales el registro/login en SQL, reconocimiento con cuatro imágenes artificiales, Blob privado, historial, Maps y el recorrido completo de comandos y eventos por Service Bus hasta SQL. La prueba usó `IDENTIFICAR` y `PRUEBA_SIN_DISPENSAR`; no se accionó hardware. El dispositivo quedó libre para vincularlo a tu cuenta desde la app.
+
+La revisión completa de rúbricas está en `REVISION-RUBRICAS.md`: hay funciones adicionales de software pendientes y no se acredita cumplimiento total solo con estas pruebas.
 
 Los archivos privados `Backend/.env`, `Codigos_raps/.env` y `Frontend/mobile/.env` están configurados en esta laptop y excluidos de Git. `infra/.env.azure-admin` es el respaldo privado del administrador de SQL; no se copia a la Raspberry. Un clon nuevo no incluye estos archivos: copia de forma privada solo `Codigos_raps/.env` al dispositivo. Revisa `PRUEBAS-FISICAS.md` para empezar.
 

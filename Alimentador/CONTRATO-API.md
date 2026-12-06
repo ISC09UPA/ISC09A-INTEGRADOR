@@ -6,7 +6,9 @@ Las rutas de app usan `Authorization: Bearer <token del login>`. Nunca claves de
 |---|---|
 | Disponibilidad pública | `GET /health` o `GET /api/health` |
 | Registro / login | `POST /api/auth/register`, `POST /api/auth/login` |
-| Mascotas y estadísticas | Rutas de Ricardo en `README.md` |
+| Listar / registrar mascotas | `GET /api/pets`, `POST /api/pets` |
+| Editar / eliminar mascota | `PUT /api/pets/{id}`, `DELETE /api/pets/{id}` |
+| Estadísticas / historial por mascota | `GET /api/pets/{id}/stats`, `GET /api/pets/{id}/feedings` |
 | Enviar orden manual | `POST /api/pets/{id}/feedings` (202 pendiente) |
 | Dispositivo / ciclos / niveles | `GET /api/device`, `/api/device/cycles`, `/api/device/levels` |
 | Pedir muestra sin servir comida | `POST /api/device/recognize` (202; comando IDENTIFICAR) |
