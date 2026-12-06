@@ -6,4 +6,4 @@ La app trabaja con **perro, gato y conejo**. La Raspberry captura cuatro imágen
 
 Carpetas: `Backend` (.NET 10), `Frontend/mobile` (Expo), `Codigos_raps` (Python para Raspberry) y `Database` (esquema SQL).
 
-La integración local no equivale a un despliegue completo: revisar los pendientes de Azure y hardware en la guía antes de probar desde la app.
+La app y la API están publicadas en Azure. Para usar la copia de Git en otra computadora, revisa [PARA-RICARDO.md](PARA-RICARDO.md). La revisión de requisitos y lo que todavía falta está en [REVISION-RUBRICAS.md](REVISION-RUBRICAS.md); las pruebas físicas aún no se han acreditado.

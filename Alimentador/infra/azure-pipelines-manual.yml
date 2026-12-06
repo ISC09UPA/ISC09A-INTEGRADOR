@@ -122,6 +122,17 @@ steps:
               with urllib.request.urlopen(base + path, timeout=30) as response:
                   if response.status != 200 or 'text/html' not in response.headers.get('Content-Type', ''):
                       raise RuntimeError("La app web todavía no está disponible")
+          for origin in ('http://localhost:8081', 'http://127.0.0.1:8081', 'https://example.invalid'):
+              request = urllib.request.Request(base + '/api/auth/login', method='OPTIONS', headers={
+                  'Origin': origin, 'Access-Control-Request-Method': 'POST',
+                  'Access-Control-Request-Headers': 'content-type,authorization'})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  allowed = response.headers.get('Access-Control-Allow-Origin')
+                  if origin == 'https://example.invalid':
+                      if allowed is not None:
+                          raise RuntimeError('CORS permitió un origen ajeno')
+                  elif allowed != origin:
+                      raise RuntimeError('CORS no permite la app web local')
       # Durante el reinicio /health puede responder desde el proceso anterior.
       # Esperar a que estén disponibles tanto la app nueva como la API.
       for attempt in range(18):

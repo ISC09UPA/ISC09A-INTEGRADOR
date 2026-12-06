@@ -1,7 +1,6 @@
-// URL de la API .NET (sin "/" al final).
-// - Desplegada en Azure App Service: https://TU-API.azurewebsites.net
-// - Pruebas locales: la IP de tu PC en la red, NO "localhost" -> http://192.168.1.50:5000
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:5080').replace(/\/$/, '');
+// La app usa Azure por defecto en cualquier computadora.
+// EXPO_PUBLIC_API_URL permite elegir otro backend durante desarrollo.
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://alimentador-api-hzrtgt3jmnf64.azurewebsites.net').replace(/\/$/, '');
 
 export const colors = {
   primary: '#E8833A',

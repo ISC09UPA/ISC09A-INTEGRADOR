@@ -56,7 +56,9 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
-var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+// Expo web en cualquier laptop, con sesión JWT y solo estos orígenes locales.
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
+    ?? ["http://localhost:8081", "http://127.0.0.1:8081"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 {
     if (origins.Length > 0) p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
