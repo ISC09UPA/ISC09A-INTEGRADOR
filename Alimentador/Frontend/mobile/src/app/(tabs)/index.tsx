@@ -4,10 +4,11 @@ import { Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { api } from '@/api';
 import PetSwitcher from '@/components/pet-switcher';
-import { Button, Card, Field } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { colors } from '@/config';
 import { useApp } from '@/context/app-context';
-import type { PetStats } from '@/types';
+import { LEVEL_COLORS, LEVEL_LABELS } from '@/labels';
+import type { Device, PetStats } from '@/types';
 import { ageText, formatDateTime, shortDay } from '@/utils';
 
 function Stat({ label, value, color }: { label: string; value: string | number; color?: string }) {
@@ -24,7 +25,7 @@ export default function HomeScreen() {
   const { activePet, user } = useApp();
   const [stats, setStats] = useState<PetStats | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [amount, setAmount] = useState('');
+  const [device, setDevice] = useState<Device | null | undefined>(undefined);
   const [feeding, setFeeding] = useState(false);
   const [error, setError] = useState('');
   const petId = activePet?.id;
@@ -33,7 +34,9 @@ export default function HomeScreen() {
     if (!petId) return;
     try {
       setError('');
-      setStats(await api.stats(petId));
+      const [s, d] = await Promise.all([api.stats(petId), api.device()]);
+      setStats(s);
+      setDevice(d.device);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -67,14 +70,13 @@ export default function HomeScreen() {
     );
   }
 
+  // La Raspberry abre la compuerta 1 s (dispensar manual): no se eligen gramos, se miden con la báscula
   const feedNow = async () => {
-    const g = Number(amount || activePet.portion_g);
-    if (!g || g <= 0) return Alert.alert('Cantidad inválida', 'Escribe los gramos a servir.');
     setFeeding(true);
     try {
-      await api.feed(activePet.id, g);
-      setAmount('');
-      await load();
+      const res = await api.feed(activePet.id);
+      Alert.alert('Orden enviada', res.mensaje);
+      setTimeout(load, 6000); // da tiempo a que llegue el ciclo por Service Bus
     } catch (e) {
       Alert.alert('Error', (e as Error).message);
     } finally {
@@ -111,6 +113,28 @@ export default function HomeScreen() {
 
       {error ? <Text style={{ color: colors.danger, marginBottom: 10 }}>{error}</Text> : null}
 
+      {device === null ? (
+        <Card style={{ borderColor: colors.primary }}>
+          <Text style={{ color: colors.text, fontWeight: '700' }}>Vincula tu alimentador</Text>
+          <Text style={{ color: colors.muted, marginTop: 4, marginBottom: 10 }}>
+            Escribe el DEVICE_ID de la Raspberry para ver sus ciclos y poder servir desde la app.
+          </Text>
+          <Button title="Ir a Alimentador" variant="ghost" onPress={() => router.navigate('/alimentador')} />
+        </Card>
+      ) : device?.alerta && device.nivel_deposito ? (
+        <Card style={{ borderColor: LEVEL_COLORS[device.nivel_deposito], backgroundColor: '#FFF1E6' }}>
+          <Text style={{ color: LEVEL_COLORS[device.nivel_deposito], fontWeight: '800' }}>
+            ⚠️ Depósito {LEVEL_LABELS[device.nivel_deposito].toLowerCase()}
+            {device.deposito_pct != null ? ` (${Math.round(device.deposito_pct)} %)` : ''}
+          </Text>
+          <Text style={{ color: colors.text, marginTop: 4 }}>
+            {device.nivel_deposito === 'VACIO'
+              ? 'El alimentador no servirá hasta que lo rellenes.'
+              : 'Rellena el depósito pronto.'}
+          </Text>
+        </Card>
+      ) : null}
+
       <Card>
         <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 8 }}>Hoy</Text>
         <Text style={{ fontSize: 28, fontWeight: '800', color: colors.primaryDark }}>
@@ -132,15 +156,11 @@ export default function HomeScreen() {
       </Card>
 
       <Card>
-        <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 10 }}>Alimentar manualmente</Text>
-        <Field
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="number-pad"
-          placeholder={`Gramos (por defecto ${activePet.portion_g})`}
-          style={{ marginBottom: 0 }}
-        />
-        <Button title="Servir ahora" onPress={feedNow} loading={feeding} style={{ marginTop: 12 }} />
+        <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 4 }}>Alimentar manualmente</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 12 }}>
+          El alimentador abre la compuerta 1 segundo. Los gramos se calculan con la báscula del plato.
+        </Text>
+        <Button title="Servir ahora" onPress={feedNow} loading={feeding} />
       </Card>
 
       <Card>

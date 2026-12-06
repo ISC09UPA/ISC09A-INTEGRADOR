@@ -1,0 +1,4 @@
+azure-storage-blob
+azure-servicebus
+requests
+adafruit-circuitpython-vl53l0x

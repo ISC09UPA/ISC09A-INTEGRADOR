@@ -52,11 +52,12 @@ public class PetService(IPetDao pets) : IPetService
         var species = Clean(r.Species);
         if (name is null || species is null)
             throw AppException.BadRequest("Nombre y especie son obligatorios");
+        species = species.ToLowerInvariant();
+        if (!PetSpecies.IsValid(species))
+            throw AppException.BadRequest("La especie debe ser perro, gato o conejo (las que reconoce la cámara)");
 
         var goal = r.DailyGoalG ?? 200;
-        var portion = r.PortionG ?? 50;
         if (goal <= 0) throw AppException.BadRequest("La meta diaria debe ser mayor a 0");
-        if (portion <= 0) throw AppException.BadRequest("La porción debe ser mayor a 0");
         if (r.WeightKg.HasValue && r.WeightKg.Value <= 0) throw AppException.BadRequest("Peso inválido");
 
         return new Pet
@@ -69,7 +70,6 @@ public class PetService(IPetDao pets) : IPetService
             WeightKg = r.WeightKg,
             FoodType = Clean(r.FoodType),
             DailyGoalG = goal,
-            PortionG = portion,
             Habitat = Clean(r.Habitat),
             Notes = Clean(r.Notes),
         };

@@ -2,12 +2,24 @@ using System.Text.Json.Serialization;
 
 namespace AlimentadorInteligente.Domain.DTOs;
 
-public record FeedRequestDto(int AmountG);
+// Un ciclo del alimentador tal como lo ve la app
+public record FeedingDto(
+    int Id,
+    int? PetId,
+    string Evento,
+    int? AmountG,
+    string Source,
+    string? Especie,
+    decimal? Confianza,
+    string? NivelDeposito,
+    decimal? DepositoPct,
+    decimal? PesoPlatoAntesG,
+    decimal? PesoPlatoDespuesG,
+    string? ImagenUrl,
+    DateTime CreatedAt);
 
-// Lo manda el dispensador (ESP32) cuando sirve comida automáticamente
-public record DeviceFeedRequestDto(int PetId, int AmountG);
-
-public record FeedingDto(int Id, int AmountG, string Source, DateTime CreatedAt);
+// Respuesta de "Servir ahora": la orden quedó en la cola de comandos de la Raspberry
+public record ManualFeedResponseDto(string ComandoId, string Mensaje);
 
 public record TodayStatsDto(int Total, int Count, int Goal);
 

@@ -11,6 +11,8 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IPetService, PetService>();
         services.AddScoped<IFeedingService, FeedingService>();
+        services.AddScoped<IDeviceService, DeviceService>();
+        services.AddScoped<IDeviceEventService, DeviceEventService>();
         return services;
     }
 }

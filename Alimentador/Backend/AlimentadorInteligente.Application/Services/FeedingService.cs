@@ -7,10 +7,9 @@ using AlimentadorInteligente.Domain.Models;
 
 namespace AlimentadorInteligente.Application.Services;
 
-public class FeedingService(IFeedingDao feedings, IPetDao pets) : IFeedingService
+public class FeedingService(IFeedingDao feedings, IPetDao pets, IDeviceDao devices, IDeviceCommandSender commands)
+    : IFeedingService
 {
-    private const int MaxAmountG = 2000;
-
     public async Task<IReadOnlyList<FeedingDto>> GetHistoryAsync(int userId, int petId, string? source, int limit, int offset)
     {
         await GetOwnedAsync(userId, petId);
@@ -23,14 +22,20 @@ public class FeedingService(IFeedingDao feedings, IPetDao pets) : IFeedingServic
         return rows.Select(f => f.ToDto()).ToList();
     }
 
-    public async Task<FeedingDto> FeedManuallyAsync(int userId, int petId, int amountG)
+    public async Task<ManualFeedResponseDto> RequestManualFeedAsync(int userId, int petId)
     {
         await GetOwnedAsync(userId, petId);
-        ValidateAmount(amountG);
+        var device = await devices.GetByUserAsync(userId)
+            ?? throw AppException.BadRequest("Primero vincula tu alimentador en la pestaña Alimentador");
+        if (!commands.IsConfigured)
+            throw AppException.Unavailable("El servidor no tiene configurada la cola de comandos de Service Bus");
 
-        // Aquí, además de guardar, se puede avisar al dispensador (MQTT / HTTP al ESP32) para que sirva la comida.
-        var saved = await feedings.AddAsync(new Feeding { PetId = petId, AmountG = amountG, Source = FeedingSource.Manual });
-        return saved.ToDto();
+        // La Raspberry recibe la orden, llama a dispensar(manual=True) y reporta el ciclo con este comando_id
+        var comandoId = Guid.NewGuid().ToString("N");
+        await commands.SendAsync(new DeviceCommandDto(device.Id, "ALIMENTAR", petId, comandoId));
+
+        return new ManualFeedResponseDto(comandoId,
+            "Orden enviada al alimentador. El resultado aparecerá en el historial en unos segundos.");
     }
 
     public async Task<PetStatsDto> GetStatsAsync(int userId, int petId)
@@ -57,23 +62,10 @@ public class FeedingService(IFeedingDao feedings, IPetDao pets) : IFeedingServic
             new OverallStatsDto(summary.TotalG, summary.Count, summary.Auto, summary.Manual, avg, summary.LastFeeding));
     }
 
-    public async Task RegisterAutomaticAsync(int petId, int amountG)
-    {
-        ValidateAmount(amountG);
-        if (await pets.GetByIdAsync(petId) is null) throw AppException.NotFound("Mascota no encontrada");
-
-        await feedings.AddAsync(new Feeding { PetId = petId, AmountG = amountG, Source = FeedingSource.Auto });
-    }
-
     private async Task<Pet> GetOwnedAsync(int userId, int petId)
     {
         var pet = await pets.GetByIdAsync(petId);
         if (pet is null || pet.UserId != userId) throw AppException.NotFound("Mascota no encontrada");
         return pet;
-    }
-
-    private static void ValidateAmount(int amountG)
-    {
-        if (amountG <= 0 || amountG > MaxAmountG) throw AppException.BadRequest("Cantidad inválida");
     }
 }

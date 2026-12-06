@@ -5,12 +5,13 @@ import { api } from '@/api';
 import { Button, Chips, ErrorText, Field } from '@/components/ui';
 import { colors } from '@/config';
 import { useApp } from '@/context/app-context';
-import type { Pet, PetInput } from '@/types';
+import type { Pet, PetInput, Species } from '@/types';
 
-const SPECIES = [
+// Las mismas especies que identifica la cámara de la Raspberry (Custom Vision)
+const SPECIES: { label: string; value: Species }[] = [
   { label: '🐶 Perro', value: 'perro' },
   { label: '🐱 Gato', value: 'gato' },
-  { label: 'Otro', value: 'otro' },
+  { label: '🐰 Conejo', value: 'conejo' },
 ];
 const SEX = [
   { label: 'Macho', value: 'macho' },
@@ -30,20 +31,19 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
   const { loadPets, setActivePetId } = useApp();
   const [f, setF] = useState({
     name: str(pet?.name),
-    species: pet?.species || 'perro',
+    species: (pet?.species || 'perro') as Species,
     breed: str(pet?.breed),
     sex: pet?.sex || '',
     birth_date: pet?.birth_date ? String(pet.birth_date).slice(0, 10) : '',
     weight_kg: str(pet?.weight_kg),
     food_type: str(pet?.food_type),
     daily_goal_g: str(pet?.daily_goal_g ?? 200),
-    portion_g: str(pet?.portion_g ?? 50),
     habitat: str(pet?.habitat),
     notes: str(pet?.notes),
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
+  const set = (k: Exclude<keyof typeof f, 'species'>) => (v: string) => setF((s) => ({ ...s, [k]: v }));
 
   const save = async () => {
     setError('');
@@ -52,10 +52,8 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
       return setError('La fecha debe ser AAAA-MM-DD (ej. 2022-05-14)');
     const weight = f.weight_kg ? Number(f.weight_kg.replace(',', '.')) : null;
     const goal = Number(f.daily_goal_g);
-    const portion = Number(f.portion_g);
     if (f.weight_kg && (weight === null || isNaN(weight) || weight <= 0)) return setError('Peso inválido');
     if (!goal || goal <= 0) return setError('La meta diaria debe ser mayor a 0');
-    if (!portion || portion <= 0) return setError('La porción debe ser mayor a 0');
 
     const payload: PetInput = {
       name: f.name.trim(),
@@ -66,7 +64,6 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
       weight_kg: weight,
       food_type: f.food_type.trim(),
       daily_goal_g: goal,
-      portion_g: portion,
       habitat: f.habitat.trim(),
       notes: f.notes.trim(),
     };
@@ -113,7 +110,12 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
         </Text>
         <ErrorText>{error}</ErrorText>
         <Field label="Nombre *" value={f.name} onChangeText={set('name')} placeholder="Ej. Firulais" />
-        <Chips label="Especie *" options={SPECIES} value={f.species} onChange={set('species')} />
+        <Chips
+          label="Especie * (la que reconoce la cámara)"
+          options={SPECIES}
+          value={f.species}
+          onChange={(species) => setF((s) => ({ ...s, species }))}
+        />
         <Field label="Raza" value={f.breed} onChangeText={set('breed')} placeholder="Ej. Labrador" />
         <Chips label="Sexo" options={SEX} value={f.sex} onChange={set('sex')} />
         <Field
@@ -141,12 +143,6 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
           label="Meta diaria de alimento (g)"
           value={f.daily_goal_g}
           onChangeText={set('daily_goal_g')}
-          keyboardType="number-pad"
-        />
-        <Field
-          label="Porción por servida (g)"
-          value={f.portion_g}
-          onChangeText={set('portion_g')}
           keyboardType="number-pad"
         />
         <Field

@@ -3,11 +3,11 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import FeedingRow from '@/components/feeding-row';
 import PetSwitcher from '@/components/pet-switcher';
 import { colors } from '@/config';
 import { useApp } from '@/context/app-context';
 import type { Feeding, FeedingSource } from '@/types';
-import { formatDateTime } from '@/utils';
 
 const FILTERS: { label: string; value: FeedingSource | undefined }[] = [
   { label: 'Todas', value: undefined },
@@ -16,7 +16,7 @@ const FILTERS: { label: string; value: FeedingSource | undefined }[] = [
 ];
 const PAGE = 20;
 
-// Pestaña "Historial": comidas servidas, con filtro y paginación
+// Pestaña "Historial": ciclos del alimentador para la mascota (servidos o no), con filtro y paginación
 export default function HistoryScreen() {
   const { activePet } = useApp();
   const [filter, setFilter] = useState<FeedingSource | undefined>(undefined);
@@ -111,33 +111,7 @@ export default function HistoryScreen() {
           ) : null
         }
         ListFooterComponent={loading ? <ActivityIndicator color={colors.primary} style={{ margin: 16 }} /> : null}
-        renderItem={({ item }) => (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              backgroundColor: '#fff',
-              borderRadius: 14,
-              padding: 14,
-              marginBottom: 10,
-              borderWidth: 1,
-              borderColor: colors.border,
-            }}>
-            <Text style={{ fontSize: 24, marginRight: 12 }}>{item.source === 'auto' ? '🤖' : '✋'}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '700', color: colors.text, fontSize: 16 }}>{item.amount_g} g</Text>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>{formatDateTime(item.created_at)}</Text>
-            </View>
-            <Text
-              style={{
-                color: item.source === 'auto' ? colors.auto : colors.primaryDark,
-                fontWeight: '700',
-                fontSize: 12,
-              }}>
-              {item.source === 'auto' ? 'Automática' : 'Manual'}
-            </Text>
-          </View>
-        )}
+        renderItem={({ item }) => <FeedingRow item={item} />}
       />
     </View>
   );

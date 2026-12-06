@@ -7,6 +7,7 @@ import PetSwitcher from '@/components/pet-switcher';
 import { Button, Card } from '@/components/ui';
 import { colors } from '@/config';
 import { useApp } from '@/context/app-context';
+import { capitalize } from '@/labels';
 
 // Pestaña "Mascota": ver/editar la mascota activa, agregar otra y cerrar sesión
 export default function PetTab() {
@@ -32,14 +33,13 @@ export default function PetTab() {
         <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>{activePet.name}</Text>
         {(
           [
-            ['Especie', activePet.species],
+            ['Especie', capitalize(activePet.species)],
             ['Raza', activePet.breed],
             ['Sexo', activePet.sex],
             ['Nacimiento', activePet.birth_date && String(activePet.birth_date).slice(0, 10)],
             ['Peso', activePet.weight_kg && `${activePet.weight_kg} kg`],
             ['Alimentación', activePet.food_type],
             ['Meta diaria', `${activePet.daily_goal_g} g`],
-            ['Porción', `${activePet.portion_g} g`],
             ['Hábitat', activePet.habitat],
             ['Notas', activePet.notes],
           ] as const

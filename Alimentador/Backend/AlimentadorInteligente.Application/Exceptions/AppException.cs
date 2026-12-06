@@ -11,4 +11,5 @@ public class AppException : Exception
     public static AppException Unauthorized(string message) => new(401, message);
     public static AppException NotFound(string message) => new(404, message);
     public static AppException Conflict(string message) => new(409, message);
+    public static AppException Unavailable(string message) => new(503, message);
 }

@@ -1,0 +1,5 @@
+.env
+venv/
+__pycache__/
+calibracion_peso.json
+eventos_pendientes.jsonl

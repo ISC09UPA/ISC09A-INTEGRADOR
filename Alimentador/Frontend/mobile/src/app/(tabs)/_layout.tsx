@@ -18,6 +18,7 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen name="index" options={{ title: 'Inicio', tabBarIcon: icon('🏠') }} />
       <Tabs.Screen name="historial" options={{ title: 'Historial', tabBarIcon: icon('📋') }} />
+      <Tabs.Screen name="alimentador" options={{ title: 'Alimentador', tabBarIcon: icon('🍽️') }} />
       <Tabs.Screen name="mascota" options={{ title: 'Mascota', tabBarIcon: icon('🐾') }} />
     </Tabs>
   );

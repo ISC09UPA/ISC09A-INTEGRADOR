@@ -10,7 +10,6 @@ public record PetRequestDto(
     decimal? WeightKg,
     string? FoodType,
     int? DailyGoalG,
-    int? PortionG,
     string? Habitat,
     string? Notes);
 
@@ -25,7 +24,6 @@ public record PetDto(
     decimal? WeightKg,
     string? FoodType,
     int DailyGoalG,
-    int PortionG,
     string? Habitat,
     string? Notes,
     DateTime CreatedAt);

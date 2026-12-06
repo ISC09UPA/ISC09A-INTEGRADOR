@@ -1,7 +1,18 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { API_URL } from '@/config';
-import type { AuthResponse, Feeding, FeedingSource, Pet, PetInput, PetStats, User } from '@/types';
+import type {
+  AuthResponse,
+  Device,
+  Feeding,
+  FeedingSource,
+  LevelChange,
+  ManualFeedResponse,
+  Pet,
+  PetInput,
+  PetStats,
+  User,
+} from '@/types';
 
 const TOKEN_KEY = 'petfeeder_token';
 
@@ -56,5 +67,13 @@ export const api = {
       'GET',
       `/api/pets/${id}/feedings?limit=${limit}&offset=${offset}${source ? `&source=${source}` : ''}`
     ),
-  feed: (id: number, amount_g: number) => request<Feeding>('POST', `/api/pets/${id}/feedings`, { amount_g }),
+  // "Servir ahora": el backend manda ALIMENTAR a la Raspberry por Service Bus
+  feed: (id: number) => request<ManualFeedResponse>('POST', `/api/pets/${id}/feedings`),
+
+  // Alimentador (Raspberry) vinculado a la cuenta
+  device: () => request<{ device: Device | null }>('GET', '/api/device'),
+  linkDevice: (device_id: string) => request<Device>('POST', '/api/device', { device_id }),
+  unlinkDevice: () => request<unknown>('DELETE', '/api/device'),
+  deviceCycles: (limit = 10) => request<Feeding[]>('GET', `/api/device/cycles?limit=${limit}`),
+  deviceLevels: (limit = 10) => request<LevelChange[]>('GET', `/api/device/levels?limit=${limit}`),
 };

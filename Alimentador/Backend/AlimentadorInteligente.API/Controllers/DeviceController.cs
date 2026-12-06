@@ -1,27 +1,39 @@
-using System.Security.Cryptography;
-using System.Text;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AlimentadorInteligente.Application.Interfaces;
 using AlimentadorInteligente.Domain.DTOs;
 
 namespace AlimentadorInteligente.API.Controllers;
 
-// Endpoint para el dispensador (ESP32/Arduino). No usa JWT: se identifica con el header x-device-key.
+// El alimentador (Raspberry) del usuario: vincular, estado, ciclos y avisos del depósito
+[Authorize]
 [Route("api/device")]
-public class DeviceController(IFeedingService feedings, IConfiguration config) : ControllerBase
+public class DeviceController(IDeviceService devices) : ApiControllerBase
 {
-    // POST api/device/feedings   body: { "pet_id": 1, "amount_g": 40 }
-    [HttpPost("feedings")]
-    public async Task<IActionResult> Feed([FromBody] DeviceFeedRequestDto request)
+    // GET api/device  ->  { "device": { ... } }  o  { "device": null }
+    [HttpGet]
+    public async Task<IActionResult> GetMine() => Ok(await devices.GetMineAsync(UserId));
+
+    // POST api/device  body: { "device_id": "alimentador-01" }  (el DEVICE_ID del .env de la Raspberry)
+    [HttpPost]
+    public async Task<IActionResult> Link([FromBody] LinkDeviceRequestDto request)
+        => Ok(await devices.LinkAsync(UserId, request));
+
+    // DELETE api/device
+    [HttpDelete]
+    public async Task<IActionResult> Unlink()
     {
-        var expected = config["Device:Key"] ?? string.Empty;
-        var given = Request.Headers["x-device-key"].ToString();
-
-        var valid = expected.Length > 0 &&
-                    CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
-        if (!valid) return Unauthorized(new { error = "Clave de dispositivo inválida" });
-
-        await feedings.RegisterAutomaticAsync(request.PetId, request.AmountG);
-        return StatusCode(StatusCodes.Status201Created, new { ok = true });
+        await devices.UnlinkAsync(UserId);
+        return Ok(new { ok = true });
     }
+
+    // GET api/device/cycles?limit=20&offset=0  (todos los ciclos, también los que no identificaron mascota)
+    [HttpGet("cycles")]
+    public async Task<IActionResult> Cycles([FromQuery] int limit = 20, [FromQuery] int offset = 0)
+        => Ok(await devices.GetCyclesAsync(UserId, limit, offset));
+
+    // GET api/device/levels?limit=10  (cambios de nivel del depósito)
+    [HttpGet("levels")]
+    public async Task<IActionResult> Levels([FromQuery] int limit = 10)
+        => Ok(await devices.GetLevelChangesAsync(UserId, limit));
 }

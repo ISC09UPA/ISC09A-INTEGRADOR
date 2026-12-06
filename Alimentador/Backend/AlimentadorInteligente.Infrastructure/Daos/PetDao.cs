@@ -8,7 +8,7 @@ namespace AlimentadorInteligente.Infrastructure.Daos;
 public class PetDao(SqlConnectionFactory factory) : IPetDao
 {
     private const string Columns =
-        "id, user_id, name, species, breed, sex, birth_date, weight_kg, food_type, daily_goal_g, portion_g, habitat, notes, created_at";
+        "id, user_id, name, species, breed, sex, birth_date, weight_kg, food_type, daily_goal_g, habitat, notes, created_at";
 
     public async Task<IReadOnlyList<Pet>> GetByUserAsync(int userId)
     {
@@ -34,9 +34,9 @@ public class PetDao(SqlConnectionFactory factory) : IPetDao
     {
         await using var cn = await factory.OpenAsync();
         await using var cmd = new SqlCommand(
-            @"INSERT INTO pets (user_id, name, species, breed, sex, birth_date, weight_kg, food_type, daily_goal_g, portion_g, habitat, notes)
+            @"INSERT INTO pets (user_id, name, species, breed, sex, birth_date, weight_kg, food_type, daily_goal_g, habitat, notes)
               OUTPUT INSERTED.id
-              VALUES (@userId, @name, @species, @breed, @sex, @birthDate, @weightKg, @foodType, @goal, @portion, @habitat, @notes)", cn);
+              VALUES (@userId, @name, @species, @breed, @sex, @birthDate, @weightKg, @foodType, @goal, @habitat, @notes)", cn);
         cmd.AddParam("@userId", p.UserId);
         AddPetParams(cmd, p);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
@@ -47,7 +47,7 @@ public class PetDao(SqlConnectionFactory factory) : IPetDao
         await using var cn = await factory.OpenAsync();
         await using var cmd = new SqlCommand(
             @"UPDATE pets SET name = @name, species = @species, breed = @breed, sex = @sex, birth_date = @birthDate,
-                              weight_kg = @weightKg, food_type = @foodType, daily_goal_g = @goal, portion_g = @portion,
+                              weight_kg = @weightKg, food_type = @foodType, daily_goal_g = @goal,
                               habitat = @habitat, notes = @notes
               WHERE id = @id AND user_id = @userId", cn);
         cmd.AddParam("@id", p.Id);
@@ -75,7 +75,6 @@ public class PetDao(SqlConnectionFactory factory) : IPetDao
         cmd.AddParam("@weightKg", p.WeightKg);
         cmd.AddParam("@foodType", p.FoodType);
         cmd.AddParam("@goal", p.DailyGoalG);
-        cmd.AddParam("@portion", p.PortionG);
         cmd.AddParam("@habitat", p.Habitat);
         cmd.AddParam("@notes", p.Notes);
     }
@@ -92,9 +91,8 @@ public class PetDao(SqlConnectionFactory factory) : IPetDao
         WeightKg = r.IsDBNull(7) ? null : r.GetDecimal(7),
         FoodType = r.GetNullableString(8),
         DailyGoalG = r.GetInt32(9),
-        PortionG = r.GetInt32(10),
-        Habitat = r.GetNullableString(11),
-        Notes = r.GetNullableString(12),
-        CreatedAt = r.GetUtc(13),
+        Habitat = r.GetNullableString(10),
+        Notes = r.GetNullableString(11),
+        CreatedAt = r.GetUtc(12),
     };
 }
