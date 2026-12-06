@@ -11,13 +11,14 @@ o desactiva botones. Por defecto todo pide sesión con uno de los tres roles (`F
 | Rol | Puede |
 |---|---|
 | `visitante` (lo crea el registro público) | Ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar plantas con foto; ver viveros; comando `estado`; marcar sus alertas como leídas; cambiar su contraseña. |
-| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara`, `paro_emergencia` (botón y voz) y registrar mediciones. |
+| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara`, `paro_emergencia`, `tomar_foto` (botón y voz) y registrar mediciones. |
 | `admin` | Todo + `umbral`, `modo_auto` (incluido reanudar después de un paro), `ventilador_umbral`, `lampara_umbral`, gestión de usuarios, bitácora de comandos y `/api/Salud`. |
 
 Reglas extra:
 - Cualquier comando nuevo es solo de admin hasta que se agregue a una lista.
 - Después de un paro de emergencia, un no-admin no puede regar, ventilar ni prender la lámpara hasta que un admin reanude.
 - Máximo `Comandos__MaxRiegosManualesPorHora` (6) riegos manuales por hora, botón y voz juntos.
+- Máximo una `tomar_foto` por minuto entre todos los usuarios (botón y voz): la webcam es una sola.
 - Nadie puede cambiar su propio rol.
 - La sesión se revisa en cada petición (caché de 1 min): usuario borrado, desactivado, con otro rol o con otra contraseña → 401.
 

@@ -10,7 +10,7 @@ namespace InvernaderoInteligente.API.Seguridad;
 /// <item><b>visitante</b>: ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar
 /// plantas con foto; ver viveros; comando <c>estado</c>.</item>
 /// <item><b>operador</b>: lo de visitante + <c>regar</c>, <c>detener_riego</c>, <c>ventilador</c>, <c>lampara</c>,
-/// <c>paro_emergencia</c> (botón y voz) y registrar mediciones.</item>
+/// <c>paro_emergencia</c>, <c>tomar_foto</c> (botón y voz) y registrar mediciones.</item>
 /// <item><b>admin</b>: todo + <c>umbral</c>, <c>modo_auto</c> (incluido reanudar después de un paro), los ajustes
 /// del riego, gestión de usuarios, bitácora y /api/Salud.</item>
 /// </list>
@@ -40,7 +40,7 @@ public static class Politicas
     /// <summary>Control del día a día: operador y admin.</summary>
     public static readonly IReadOnlySet<string> ComandosDeOperador = new HashSet<string>(StringComparer.Ordinal)
     {
-        "regar", "detener_riego", "ventilador", "lampara", "paro_emergencia"
+        "regar", "detener_riego", "ventilador", "lampara", "paro_emergencia", "tomar_foto"
     };
 
     /// <summary>Roles que pueden mandar esa acción (umbral, modo_auto, ajustes y cualquier acción nueva: solo admin).</summary>

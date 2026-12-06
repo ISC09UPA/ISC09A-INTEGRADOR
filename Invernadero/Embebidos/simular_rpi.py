@@ -8,6 +8,7 @@ Uso (desde Invernadero/Embebidos, con el mismo .env que la Raspberry):
     python3 simular_rpi.py --una-vez  # manda 1 lectura + 1 riego y termina
     python3 simular_rpi.py --foto planta.jpg  # sube la foto a POST /api/Fotos como la Raspberry
                                               # (necesita TELEMETRIA_API_URL y TELEMETRIA_API_KEY, no IoT Hub)
+    python3 simular_rpi.py --foto-camara planta.jpg  # el comando tomar_foto "toma" esa foto y la sube
 
 Después revisar: GET https://api-invernadero-kevin.azurewebsites.net/api/Lecturas?limite=10
 IMPORTANTE: no correrlo al mismo tiempo que la Raspberry real (usan el mismo dispositivo).
@@ -75,6 +76,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--una-vez", action="store_true")
     parser.add_argument("--foto", metavar="RUTA", help="sube la foto a POST /api/Fotos (como la Raspberry) y termina")
+    parser.add_argument("--foto-camara", metavar="RUTA",
+                        help="foto que \"toma\" el comando tomar_foto (sin ella el simulador contesta que no hay cámara)")
     args = parser.parse_args()
 
     if args.foto:
@@ -146,6 +149,13 @@ def main():
                 respuesta["mensaje"] = f"Lámpara automática: enciende abajo de {on:g} lx y apaga arriba de {off:g} lx (simulado)"
             except (TypeError, ValueError) as e:
                 status, respuesta = 400, {"ok": False, "mensaje": f"Ajuste de la lámpara inválido: {e}"}
+        elif solicitud.name == "tomar_foto":
+            if not args.foto_camara:
+                status, respuesta = 503, {"ok": False, "mensaje": "El simulador no tiene cámara (usa --foto-camara planta.jpg)"}
+            else:
+                from comunicacion import subida_fotos
+                subida_fotos.subir_en_segundo_plano(args.foto_camara, ahora_utc())
+                respuesta["mensaje"] = "Foto tomada (simulada); aparecerá en la app en unos segundos"
         elif solicitud.name == "estado":
             respuesta.update(estado, fechaHora=ahora_utc())
         else:

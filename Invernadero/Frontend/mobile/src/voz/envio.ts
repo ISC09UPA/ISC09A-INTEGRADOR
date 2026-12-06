@@ -66,12 +66,12 @@ export const envioBackend: ServicioEnvio = {
 
 /**
  * La API entendió la orden pero no la mandó a la Raspberry: sin permiso (403), paro de emergencia (409)
- * o límite de riegos manuales (429). Se muestra como resultado con el motivo, no como error de envío.
+ * o límite de riegos manuales o de fotos (429). Se muestra como resultado con el motivo, no como error de envío.
  */
 export function resultadoDeRechazo(e: unknown): ResultadoVoz | null {
   if (!(e instanceof BackendApiError) || !e.datos) return null;
   const codigo = e.datos.codigo;
-  if (codigo !== 'sin_permiso' && codigo !== 'paro_emergencia' && codigo !== 'limite_riegos') return null;
+  if (!['sin_permiso', 'paro_emergencia', 'limite_riegos', 'limite_fotos'].includes(String(codigo))) return null;
   return {
     texto: typeof e.datos.texto === 'string' ? e.datos.texto : '',
     accion: typeof e.datos.accion === 'string' ? e.datos.accion : null,

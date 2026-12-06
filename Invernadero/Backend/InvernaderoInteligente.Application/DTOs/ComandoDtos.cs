@@ -7,7 +7,7 @@ namespace InvernaderoInteligente.Application.DTOs;
 /// Comando para la Raspberry (método directo de IoT Hub). Acciones:
 /// regar (VolumenMl opcional), detener_riego, ventilador y lampara (Encender: true/false/null = automático),
 /// modo_auto (Activo), paro_emergencia, estado, umbral (HumedadMinima),
-/// ventilador_umbral (EncenderC, ApagarC) y lampara_umbral (EncenderLux, ApagarLux).
+/// ventilador_umbral (EncenderC, ApagarC), lampara_umbral (EncenderLux, ApagarLux) y tomar_foto.
 /// Los rangos son los mismos que valida la Raspberry (Embebidos/ajustes.py).
 /// </summary>
 public class ComandoDto : IValidatableObject
@@ -21,8 +21,8 @@ public class ComandoDto : IValidatableObject
     public const int RiegoManualMlDefecto = 180;
 
     [Required]
-    [RegularExpression("^(regar|detener_riego|ventilador|lampara|modo_auto|paro_emergencia|estado|umbral|ventilador_umbral|lampara_umbral)$",
-        ErrorMessage = "Accion debe ser regar, detener_riego, ventilador, lampara, modo_auto, paro_emergencia, estado, umbral, ventilador_umbral o lampara_umbral.")]
+    [RegularExpression("^(regar|detener_riego|ventilador|lampara|modo_auto|paro_emergencia|estado|umbral|ventilador_umbral|lampara_umbral|tomar_foto)$",
+        ErrorMessage = "Accion debe ser regar, detener_riego, ventilador, lampara, modo_auto, paro_emergencia, estado, umbral, ventilador_umbral, lampara_umbral o tomar_foto.")]
     public string Accion { get; set; } = string.Empty;
 
     /// <summary>

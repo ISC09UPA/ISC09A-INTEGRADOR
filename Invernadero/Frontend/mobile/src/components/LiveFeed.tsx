@@ -7,7 +7,7 @@ import { backendApiEnabled, conSesion } from '../../services/backendApi';
 import { ultimaFoto } from '../../services/camaraService';
 import { relativo } from '../../utils/formato';
 
-/** La Raspberry toma una foto cada INTERVALO_FOTO_S (1 h); revisar cada 5 min basta. */
+/** La Raspberry toma una foto cada INTERVALO_FOTO_S (2 h, de día) o con "Tomar foto"; revisar cada 5 min basta. */
 const INTERVALO_FOTO_MS = 5 * 60_000;
 
 /**
@@ -33,7 +33,7 @@ function FotoReal({ online }: { online: boolean }) {
       <Aviso
         online={online}
         titulo="La cámara todavía no ha mandado fotos"
-        detalle="La Raspberry sube una foto cada hora cuando tiene configurada la API."
+        detalle="La Raspberry sube una foto cada 2 horas de día (8:00 a 20:00), o al tocar «Tomar foto»."
       />
     );
   }

@@ -25,7 +25,7 @@ Raspberry (Juan) ─MQTT─▶ IoT Hub ─ruta─▶ Service Bus (cola "telemetr
 | Rol | Puede |
 |---|---|
 | `visitante` (lo crea el registro público) | Ver lecturas, riegos, alertas, predicción, diagnósticos e historial; identificar plantas con foto; ver viveros; comando `estado`. |
-| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara` y `paro_emergencia` (botón y voz) y registrar mediciones. |
+| `operador` | Lo de visitante + `regar`, `detener_riego`, `ventilador`, `lampara`, `paro_emergencia` y `tomar_foto` (botón y voz; máximo 1 foto por minuto, 429 `limite_fotos`) y registrar mediciones. |
 | `admin` | Todo + `umbral`, `modo_auto` (incluido reanudar después de un paro), `ventilador_umbral` (`encenderC`, `apagarC`: 15–45 / 10–44 °C, apagar ≥ 1 °C abajo), `lampara_umbral` (`encenderLux`, `apagarLux`: 0–20000 / 10–50000 lx, apagar ≥ 50 lx arriba), `/api/Usuarios`, `/api/Bitacora` y `/api/Salud`. |
 
 - `[Authorize]` sin política exige sesión con uno de los tres roles. Un comando que no esté en ninguna lista
