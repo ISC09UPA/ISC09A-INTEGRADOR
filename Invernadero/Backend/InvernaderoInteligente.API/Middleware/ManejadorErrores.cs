@@ -29,6 +29,7 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             AlmacenFotosNoDisponibleException => (StatusCodes.Status503ServiceUnavailable, "Almacenamiento de fotos no disponible"),
             ComandoSinPermisoException => (StatusCodes.Status403Forbidden, "Sin permiso"),
             LimiteRiegosException => (StatusCodes.Status429TooManyRequests, "Límite de riegos manuales"),
+            LimiteFotosException => (StatusCodes.Status429TooManyRequests, "Límite de fotos"),
             ParoEmergenciaActivoException => (StatusCodes.Status409Conflict, "Paro de emergencia activo"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
             // Kestrel: cuerpo de más de 1 MB (413) u otra petición mal formada; antes salía como 500
@@ -46,7 +47,7 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         http.Response.StatusCode = status;
         if (ex is EsperaReenvioException espera)
             http.Response.Headers.RetryAfter = espera.Segundos.ToString();
-        if (ex is LimiteRiegosException limite)
+        if (ex is LimiteComandoException limite)
             http.Response.Headers.RetryAfter = limite.Segundos.ToString();
 
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
@@ -78,8 +79,8 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
         }
         if (ex is ComandoRechazadoException rechazado)
             problema.Extensions["codigo"] = rechazado.Codigo;
-        if (ex is LimiteRiegosException limiteRiegos)
-            problema.Extensions["esperaSegundos"] = limiteRiegos.Segundos;
+        if (ex is LimiteComandoException limiteComando)
+            problema.Extensions["esperaSegundos"] = limiteComando.Segundos;
         return problema;
     }
 }

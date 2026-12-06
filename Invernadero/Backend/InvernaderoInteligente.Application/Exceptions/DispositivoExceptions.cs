@@ -9,19 +9,25 @@ public class DatosInsuficientesException(string message) : Exception(message);
 /// <summary>El comando no se mandó a la Raspberry por una regla de la API (permiso, límite o paro).</summary>
 public abstract class ComandoRechazadoException(string message, string codigo) : Exception(message)
 {
-    /// <summary>Para la app: sin_permiso, limite_riegos o paro_emergencia.</summary>
+    /// <summary>Para la app: sin_permiso, limite_riegos, limite_fotos o paro_emergencia.</summary>
     public string Codigo { get; } = codigo;
 }
 
 /// <summary>El rol del usuario no permite ese comando. La API la convierte en 403.</summary>
 public sealed class ComandoSinPermisoException(string message) : ComandoRechazadoException(message, "sin_permiso");
 
-/// <summary>Ya se hicieron los riegos manuales permitidos en la última hora. La API la convierte en 429.</summary>
-public sealed class LimiteRiegosException(string message, int segundos) : ComandoRechazadoException(message, "limite_riegos")
+/// <summary>Se llegó al máximo de un comando en un tiempo. La API la convierte en 429 con Retry-After.</summary>
+public abstract class LimiteComandoException(string message, string codigo, int segundos) : ComandoRechazadoException(message, codigo)
 {
-    /// <summary>Segundos para poder regar de nuevo (Retry-After).</summary>
+    /// <summary>Segundos para poder mandarlo de nuevo (Retry-After).</summary>
     public int Segundos { get; } = segundos;
 }
+
+/// <summary>Ya se hicieron los riegos manuales permitidos en la última hora.</summary>
+public sealed class LimiteRiegosException(string message, int segundos) : LimiteComandoException(message, "limite_riegos", segundos);
+
+/// <summary>Ya se tomó una foto con el comando en el último minuto.</summary>
+public sealed class LimiteFotosException(string message, int segundos) : LimiteComandoException(message, "limite_fotos", segundos);
 
 /// <summary>Hay un paro de emergencia y el usuario no es admin. La API la convierte en 409.</summary>
 public sealed class ParoEmergenciaActivoException(string message) : ComandoRechazadoException(message, "paro_emergencia");

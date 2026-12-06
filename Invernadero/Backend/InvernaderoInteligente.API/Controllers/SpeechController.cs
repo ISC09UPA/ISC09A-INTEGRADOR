@@ -122,9 +122,9 @@ public sealed class SpeechController(
         if (interpretacion is null)
             return Ok(new SpeechReceiveResponse("procesado", texto, null, false, false,
                 en ? "I didn't recognize a command. Try: \"water the plant\", \"turn off the fan\", \"turn on the light\", " +
-                     "\"status\" or \"emergency stop\"."
+                     "\"take a photo\", \"status\" or \"emergency stop\"."
                    : "No reconocí una orden. Prueba: \"riega la planta\", \"apaga el ventilador\", \"prende la luz\", " +
-                     "\"estado\" o \"paro de emergencia\".", null));
+                     "\"toma una foto\", \"estado\" o \"paro de emergencia\".", null));
 
         logger.LogInformation("Voz: \"{Texto}\" -> {Accion}", texto, interpretacion.Comando.Accion);
         try
@@ -149,10 +149,10 @@ public sealed class SpeechController(
             var status = ex switch
             {
                 ComandoSinPermisoException => StatusCodes.Status403Forbidden,
-                LimiteRiegosException => StatusCodes.Status429TooManyRequests,
+                LimiteComandoException => StatusCodes.Status429TooManyRequests,
                 _ => StatusCodes.Status409Conflict
             };
-            if (ex is LimiteRiegosException limite)
+            if (ex is LimiteComandoException limite)
                 Response.Headers.RetryAfter = limite.Segundos.ToString();
             var problema = Problem(statusCode: status, title: interpretacion.Descripcion,
                 detail: en ? RechazoEnIngles(ex) : ex.Message);
@@ -180,6 +180,8 @@ public sealed class SpeechController(
         LimiteRiegosException limite =>
             $"Manual watering limit reached. You can water again in {Math.Max(1, (limite.Segundos + 59) / 60)} min; " +
             "automatic watering keeps working.",
+        LimiteFotosException fotos =>
+            $"A photo was just taken. You can take another one in {Math.Max(1, fotos.Segundos)} s.",
         ParoEmergenciaActivoException => "The emergency stop is active: an administrator must resume.",
         _ => "The command was rejected."
     };
@@ -191,6 +193,9 @@ public sealed class SpeechController(
         _ when mensaje.StartsWith("No hay agua", StringComparison.OrdinalIgnoreCase) => "the water tank is empty.",
         _ when mensaje.Contains("paro de emergencia", StringComparison.OrdinalIgnoreCase) =>
             "stopped by the emergency stop; an administrator must resume.",
+        _ when mensaje.Contains("cámara", StringComparison.OrdinalIgnoreCase) ||
+               mensaje.StartsWith("No se pudo tomar la foto", StringComparison.OrdinalIgnoreCase) =>
+            "the camera is not available.",
         _ => "it reported an error."
     };
 

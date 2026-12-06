@@ -1,4 +1,5 @@
 import { BotonRegar } from '@/components/BotonRegar';
+import { BotonTomarFoto } from '@/components/BotonTomarFoto';
 import { Confirmar } from '@/components/Confirmar';
 import { FichaDiagnostico } from '@/components/diagnostico/FichaDiagnostico';
 import { FilaDiagnostico } from '@/components/diagnostico/FilaDiagnostico';
@@ -266,6 +267,7 @@ export default function Camara() {
           {modo === 'vivo' ? (
             <>
               <LiveFeed online={online} />
+              <BotonTomarFoto online={online} sinRed={sinRed} puedeControlar={puedeControlar} />
 
               {/* Controles manuales */}
               <Card className="mt-2 gap-2">

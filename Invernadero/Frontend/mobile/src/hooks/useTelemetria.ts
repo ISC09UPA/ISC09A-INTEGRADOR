@@ -113,6 +113,21 @@ export function useAplicarUmbral() {
   });
 }
 
+/** Después de tomar_foto la foto se sube en segundo plano: se vuelve a pedir la última unas veces. */
+export const REVISAR_FOTO_MS = [5_000, 15_000, 30_000];
+
+export function useTomarFoto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: telemetriaService.tomarFoto,
+    onSuccess: () => {
+      for (const ms of REVISAR_FOTO_MS) {
+        setTimeout(() => void qc.invalidateQueries({ queryKey: ['fotoCamara'] }), ms);
+      }
+    },
+  });
+}
+
 /** Ajustes del riego (solo admin): humedad mínima, modo automático, ventilador y lámpara. */
 export type AjusteRiego =
   | { tipo: 'umbral'; humedadMinima: number }

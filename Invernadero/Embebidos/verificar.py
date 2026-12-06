@@ -122,8 +122,8 @@ def caudal():
 
 # Toma una foto de prueba
 def camara():
-    from sensores.camara import Camara
-    cam = Camara()
+    from sensores.camara import crear_camara
+    cam = crear_camara()
     try:
         return f"foto guardada en {cam.tomar_foto()}"
     finally:

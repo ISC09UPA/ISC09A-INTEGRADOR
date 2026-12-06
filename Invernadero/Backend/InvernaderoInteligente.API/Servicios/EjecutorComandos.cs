@@ -18,7 +18,8 @@ public sealed class ComandosOpciones
 
 /// <summary>
 /// Único camino para mandar un comando a la Raspberry (botón y voz): revisa el permiso del rol, el paro de
-/// emergencia y el límite de riegos manuales, lo manda y lo deja en la bitácora (también si se rechazó).
+/// emergencia y los límites (riegos manuales por hora, 1 foto por minuto), lo manda y lo deja en la bitácora
+/// (también si se rechazó).
 /// </summary>
 public sealed class EjecutorComandos(
     IComandosDispositivo comandos,
@@ -37,6 +38,10 @@ public sealed class EjecutorComandos(
 
     /// <summary>El límite se revisa y se cuenta de uno en uno (si no, dos "regar" al mismo tiempo pasarían).</summary>
     private static readonly SemaphoreSlim CandadoRiego = new(1, 1);
+
+    /// <summary>tomar_foto: máximo una por minuto (botón y voz de todos los usuarios; la webcam es una sola).</summary>
+    public static readonly TimeSpan EsperaEntreFotos = TimeSpan.FromMinutes(1);
+    private static readonly SemaphoreSlim CandadoFoto = new(1, 1);
 
     private DateTime Ahora => tiempo.GetUtcNow().UtcDateTime;
 
@@ -60,6 +65,8 @@ public sealed class EjecutorComandos(
             throw new ParoEmergenciaActivoException(MensajeParo);
         }
 
+        if (comando.Accion == "tomar_foto")
+            return await TomarFotoAsync(comando, usuario, origen, ct);
         if (comando.Accion != "regar")
             return await MandarAsync(comando, usuario, origen, registrar, ct);
 
@@ -84,6 +91,27 @@ public sealed class EjecutorComandos(
         finally
         {
             CandadoRiego.Release();
+        }
+    }
+
+    private async Task<ResultadoComandoDto> TomarFotoAsync(
+        ComandoDto comando, ClaimsPrincipal usuario, string origen, CancellationToken ct)
+    {
+        await CandadoFoto.WaitAsync(ct);
+        try
+        {
+            if (await bitacora.UltimoOkDesdeAsync("tomar_foto", Ahora - EsperaEntreFotos, ct) is { } ultima)
+            {
+                var segundos = Math.Max(1, (int)Math.Ceiling((ultima + EsperaEntreFotos - Ahora).TotalSeconds));
+                var mensaje = $"Ya se tomó una foto hace menos de un minuto. Podrás tomar otra en {segundos} s.";
+                await RegistrarAsync(comando, usuario, origen, ResultadosComando.Limite, StatusCodes.Status429TooManyRequests, mensaje);
+                throw new LimiteFotosException(mensaje, segundos);
+            }
+            return await MandarAsync(comando, usuario, origen, registrar: true, ct);
+        }
+        finally
+        {
+            CandadoFoto.Release();
         }
     }
 

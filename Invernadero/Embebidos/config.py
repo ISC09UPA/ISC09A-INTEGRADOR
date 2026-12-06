@@ -56,8 +56,12 @@ LUZ_LAMPARA_OFF = 5000.0  # lux
 
 # Cámara
 CARPETA_FOTOS = "fotos"
-FOTO_RESOLUCION = (1920, 1080)
-INTERVALO_FOTO_S = 3600
+CAMARA_INDICE = 0           # webcam USB: /dev/video0 (ver con ls /dev/video*)
+FOTO_RESOLUCION = (1280, 720)
+CUADROS_DESCARTADOS = 5     # la webcam sale oscura los primeros cuadros
+INTERVALO_FOTO_S = 7200     # foto automática cada 2 h...
+FOTO_HORA_INICIO = 8        # ...solo de día (hora local de la Pi): de las 8:00
+FOTO_HORA_FIN = 20          # hasta antes de las 20:00
 REINTENTO_FOTOS_S = 300  # cada cuánto se reintentan, con internet, las fotos que no se subieron
 
 # Base de datos local

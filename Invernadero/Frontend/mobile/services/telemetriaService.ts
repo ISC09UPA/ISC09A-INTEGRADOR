@@ -58,7 +58,8 @@ async function comandoRaspberry(
     | 'estado'
     | 'umbral'
     | 'ventilador_umbral'
-    | 'lampara_umbral',
+    | 'lampara_umbral'
+    | 'tomar_foto',
   extra: Record<string, unknown> = {},
 ): Promise<RespuestaComando> {
   if (estaSinRed()) throw new Error(MENSAJE_SIN_RED);
@@ -144,6 +145,16 @@ export async function aplicarUmbral(humedadMinima: number): Promise<string> {
   exigirApi();
   const resultado = await comandoRaspberry('umbral', { humedadMinima: Math.round(humedadMinima) });
   return resultado.respuesta?.mensaje ?? `Umbral aplicado: ${Math.round(humedadMinima)} %`;
+}
+
+/**
+ * La Raspberry toma una foto al momento con la webcam y la sube (operador y admin; máximo 1 por minuto).
+ * La foto tarda unos segundos en llegar a la API. Devuelve el mensaje de la Raspberry.
+ */
+export async function tomarFoto(): Promise<string> {
+  exigirApi();
+  const resultado = await comandoRaspberry('tomar_foto');
+  return resultado.respuesta?.mensaje ?? 'Foto tomada; aparecerá en unos segundos.';
 }
 
 /** Medición manual de la planta (POST/GET /api/Mediciones). */

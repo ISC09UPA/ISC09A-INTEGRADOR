@@ -44,6 +44,10 @@ public static partial class InterpreteComandosVoz
         if (Emergencia().IsMatch(t))
             return Crear(new ComandoDto { Accion = "paro_emergencia" }, "Paro de emergencia", "Emergency stop");
 
+        // Antes que Estado y Riego: "toma una foto del agua" pide una foto
+        if (Foto().IsMatch(t))
+            return Crear(new ComandoDto { Accion = "tomar_foto" }, "Tomar foto", "Take a photo");
+
         // Antes que Riego: "¿hay agua?", "is there water?" preguntan, no piden regar
         if (Estado().IsMatch(t))
             return Crear(new ComandoDto { Accion = "estado" }, "Consultar estado", "Check status");
@@ -118,7 +122,7 @@ public static partial class InterpreteComandosVoz
     [GeneratedRegex(@"\b(deja de regar|ya no riegues|stop watering|stop the watering|stop irrigat\w*)\b")]
     private static partial Regex DejarDeRegar();
 
-    [GeneratedRegex(@"\b(the|please|turn|switch|water|watering|irrigate|fan|fans|light|lights|lamp|lamps|status|report|emergency|resume|stop|start|on|off|enable|disable|how|what|is|automatic|plant|tank)\b")]
+    [GeneratedRegex(@"\b(the|please|turn|switch|water|watering|irrigate|fan|fans|light|lights|lamp|lamps|status|report|emergency|resume|stop|start|on|off|enable|disable|how|what|is|automatic|plant|tank|take|photo|picture)\b")]
     private static partial Regex PareceIngles();
 
     [GeneratedRegex(@"\b(reanuda\w*|reactiva\w*|resume|resuming|reactivate|unpause)\b")]
@@ -129,6 +133,10 @@ public static partial class InterpreteComandosVoz
 
     [GeneratedRegex(@"\b(estado|como esta\w*|como va|reporte|lecturas?|informe|nivel|que humedad|cual es la humedad|que temperatura|cuanta agua|cuanta luz|(?:hay|queda\w*|tiene|tienes|tenemos|sobra) (?:\w+ )?agua|status|report|readings?|how is|how s|how are|humidity|moisture|temperature|water level|tank level|how much water|how much light|light level|is there (?:any |enough )?water|any water left|water left)\b")]
     private static partial Regex Estado();
+
+    /// <summary>"toma una foto", "saca foto", "tómale una foto a la planta", "take a photo", "take a picture".</summary>
+    [GeneratedRegex(@"\b(?:(?:toma|tomale|tomame|saca|sacale|sacame|tomar|sacar)(?: (?:una|la|otra|un))? (?:foto|fotografia|captura)|(?:take|snap|grab)(?: (?:a|another|the|one))? (?:photo|picture|pic|snapshot))\b")]
+    private static partial Regex Foto();
 
     [GeneratedRegex(@"\b(ventilador|ventilacion|ventila\w*|extractor|fan|fans|ventilation)\b")]
     private static partial Regex Ventilador();

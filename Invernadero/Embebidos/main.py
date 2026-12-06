@@ -2,6 +2,8 @@ import sys
 import threading
 import time
 import traceback
+from datetime import datetime
+from pathlib import Path
 
 import ajustes
 import config
@@ -198,6 +200,43 @@ def atender_error_vuelta(error, control, bomba, registro):
         print("!! Bomba apagada por el error")
 
 
+# Foto automática solo de día (FOTO_HORA_INICIO <= hora < FOTO_HORA_FIN, hora local de la Pi)
+def es_hora_de_foto(momento=None):
+    hora = (momento or datetime.now()).hour
+    return config.FOTO_HORA_INICIO <= hora < config.FOTO_HORA_FIN
+
+
+# Toma una foto, la registra en la base local y la sube en segundo plano (si se puede).
+# db: la conexión del hilo que llama; sin ella se abre una propia (sqlite no comparte conexiones entre hilos).
+def tomar_y_subir(camara, db=None):
+    ruta = camara.tomar_foto()
+    propia = db is None
+    db = BaseLocal() if propia else db
+    try:
+        db.guardar_foto(ruta)
+    finally:
+        if propia:
+            db.cerrar()
+    print(f">> Foto guardada: {ruta}")
+    # La app ve la foto (si hay TELEMETRIA_API_URL y _KEY en el .env); sin internet se reintenta después
+    subida_fotos.subir_en_segundo_plano(ruta, al_subir=marcar_foto_subida)
+    return ruta
+
+
+# Comando "tomar_foto" de la app o la voz: foto al momento. Nunca lanza: devuelve (status, respuesta).
+def comando_tomar_foto(camara):
+    if camara is None:
+        return 503, {"ok": False, "mensaje": "La Raspberry no tiene cámara disponible (revisa la webcam y OpenCV)"}
+    try:
+        ruta = tomar_y_subir(camara)
+    except Exception as e:
+        print(f"!! No se pudo tomar la foto pedida desde la app: {e}")
+        return 503, {"ok": False, "mensaje": f"No se pudo tomar la foto: {e}"}
+    if not subida_fotos.configurado():
+        return 200, {"ok": True, "mensaje": f"Foto tomada ({Path(ruta).name}); falta configurar la API para subirla"}
+    return 200, {"ok": True, "mensaje": "Foto tomada; aparecerá en la app en unos segundos"}
+
+
 # La foto ya está en la nube: se marca para que la limpieza la pueda borrar (corre en el hilo de subida)
 def marcar_foto_subida(ruta):
     db = BaseLocal()  # conexión propia: sqlite no comparte conexiones entre hilos
@@ -261,6 +300,15 @@ def main():
     elif not control.automatico:
         print(">> Riego automático pausado desde la app (guardado)")
     MENSAJE_PARO = "Detenido por paro de emergencia; un administrador debe reanudar"
+
+    # Iniciar la cámara antes que la nube (el comando tomar_foto la usa). Si falla, el sistema sigue sin ella.
+    try:
+        from sensores.camara import crear_camara  # aquí y no arriba: sin cámara, el riego sigue
+        camara = crear_camara()
+        print(f">> Cámara lista: {type(camara).__name__}")
+    except Exception as e:
+        print(f"!! Cámara no disponible: {e}")
+        camara = None
 
     # Atiende un comando de la app; corre en el hilo de la nube, por eso solo cambia banderas
     def atender_comando(nombre, datos):
@@ -332,20 +380,14 @@ def main():
             print(f">> Lámpara desde la app: enciende abajo de {on:g} lx y apaga arriba de {off:g} lx")
             return 200, {"ok": True, "lamparaEncenderLux": on, "lamparaApagarLux": off,
                          "mensaje": f"Lámpara automática: enciende abajo de {on:g} lx y apaga arriba de {off:g} lx"}
+        if nombre == "tomar_foto":
+            return comando_tomar_foto(camara)
         if nombre == "estado":
             return 200, {"ok": True, **estado, **ajustes.resumen()}
         return 404, {"ok": False, "mensaje": f"Comando desconocido: {nombre}"}
 
     nube = EnlaceNube(atender_comando)
     nube.iniciar()
-
-    # Iniciar la cámara (si falla, el sistema sigue sin ella)
-    try:
-        from sensores.camara import Camara  # aquí y no arriba: si falta picamera2, el riego sigue
-        camara = Camara()
-    except Exception as e:
-        print(f"!! Cámara no disponible: {e}")
-        camara = None
 
     # Escuchar la terminal en segundo plano y prender el LED verde
     threading.Thread(target=escuchar_terminal, args=(control,), daemon=True).start()
@@ -417,15 +459,12 @@ def main():
                                        bomba.encendida, ventilador.encendido,
                                        humedad_aire=sensor_temp.humedad, lampara=lampara.encendida)
 
-                # Tomar foto de la planta
-                if camara and (ultima_foto is None or ahora - ultima_foto >= config.INTERVALO_FOTO_S):
-                    ultima_foto = ahora
+                # Foto de la planta cada INTERVALO_FOTO_S, solo de día
+                if camara and es_hora_de_foto() and (ultima_foto is None
+                                                     or ahora - ultima_foto >= config.INTERVALO_FOTO_S):
+                    ultima_foto = ahora  # antes de tomarla: si falla, no se reintenta en cada vuelta
                     try:
-                        ruta = camara.tomar_foto()
-                        db.guardar_foto(ruta)
-                        print(f">> Foto guardada: {ruta}")
-                        # La app ve la última foto (si hay TELEMETRIA_API_URL y _KEY en el .env)
-                        subida_fotos.subir_en_segundo_plano(ruta, al_subir=marcar_foto_subida)
+                        tomar_y_subir(camara, db)
                     except Exception as e:
                         print(f"!! No se pudo tomar la foto: {e}")
 
