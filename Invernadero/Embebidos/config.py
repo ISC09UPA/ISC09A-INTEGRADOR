@@ -22,10 +22,10 @@ PIN_LED_AGUA = 13        # LED D8 "AGUA": encendido cuando NO hay agua; None si 
 RELES_ACTIVOS_EN_BAJO = True  # módulo con JD-VCC/optoacoplador: enciende con LOW (confirmar)
 
 # Calibración (voltaje que entrega el sensor al ADS1115)
-HUMEDAD_V_SECO = 2.8     # sensor capacitivo al aire
-HUMEDAD_V_MOJADO = 1.2   # sensor metido en agua
-NIVEL_V_VACIO = 0.0      # calibrar: voltaje del sensor de nivel con el depósito vacío
-NIVEL_V_LLENO = 3.3      # calibrar: voltaje con el depósito lleno
+HUMEDAD_V_SECO = 3.29    # horquilla resistiva al aire (medido 2026-11-06)
+HUMEDAD_V_MOJADO = 1.5   # PROVISIONAL: medir la horquilla en agua con verificar.py
+NIVEL_V_VACIO = 0.0      # HW-038 fuera del agua
+NIVEL_V_LLENO = 1.25     # HW-038 sumergido (~1.0-1.25 V)
 
 # Riego (ajustar al calibrar con la planta elegida)
 HUMEDAD_MINIMA = 35      # % para empezar a regar
