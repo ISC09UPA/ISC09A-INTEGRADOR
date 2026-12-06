@@ -39,7 +39,8 @@ function FotoReal({ online }: { online: boolean }) {
   }
 
   return (
-    <View className="relative h-64 w-full overflow-hidden rounded-2xl">
+    // 16:9 como la webcam (1280x720): la foto se ve completa y sin deformarse en vertical y horizontal
+    <View className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: 16 / 9 }}>
       <Image
         source={conSesion(foto.data.fuente)}
         style={{ width: '100%', height: '100%' }}

@@ -19,6 +19,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ORIENTACIONES, estiloCentrado, useAcomodo } from '@/hooks/useAcomodo';
 
 import { ACERCA_DE, POLITICAS } from '@/constants/contenidoOpciones';
 import { useConfiguracion } from '@/context/ConfiguracionContext';
@@ -214,6 +215,9 @@ export default function Opciones() {
   const esAdmin = useSesion((e) => e.usuario?.rol === 'admin');
   const tema = useTema();
   const insets = useSafeAreaInsets();
+  const acomodo = useAcomodo(false);
+  // En horizontal el texto largo del modal (Acerca de, Políticas) se desplaza dentro de la altura disponible
+  const altoTextoModal = Math.max(140, Math.min(350, acomodo.alto - 200));
 
   const {
     config,
@@ -363,11 +367,13 @@ export default function Opciones() {
         {
           backgroundColor: tema.surface,
           paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         },
       ]}
     >
       <ScrollView
-        contentContainerStyle={s.contenido}
+        contentContainerStyle={[s.contenido, estiloCentrado(720)]}
         showsVerticalScrollIndicator={false}
       >
         {/* ENCABEZADO */}
@@ -591,6 +597,7 @@ export default function Opciones() {
         transparent
         animationType="fade"
         onRequestClose={() => setModal(null)}
+        supportedOrientations={ORIENTACIONES}
       >
         <View style={s.fondoModal}>
           <View
@@ -654,7 +661,7 @@ export default function Opciones() {
 
             {/* ACERCA DE */}
             {modal === 'acerca' && (
-              <ScrollView style={{ maxHeight: 350 }}>
+              <ScrollView style={{ maxHeight: altoTextoModal }}>
                 <View style={s.textosInformativos}>
                   <Text
                     style={[
@@ -748,7 +755,7 @@ export default function Opciones() {
 
             {/* POLÍTICAS */}
             {modal === 'politicas' && (
-              <ScrollView style={{ maxHeight: 350 }}>
+              <ScrollView style={{ maxHeight: altoTextoModal }}>
                 <View style={s.textosInformativos}>
                   {POLITICAS.map((politica) => (
                     <View
@@ -886,6 +893,9 @@ const s = StyleSheet.create({
     padding: 24,
   },
   contenidoModal: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     borderRadius: 20,
     padding: 20,
     gap: 12,

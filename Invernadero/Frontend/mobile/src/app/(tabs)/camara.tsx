@@ -6,7 +6,9 @@ import { FilaDiagnostico } from '@/components/diagnostico/FilaDiagnostico';
 import { LiveFeed } from '@/components/LiveFeed';
 import { Boton } from '@/components/ui/Botones';
 import { Card } from '@/components/ui/Card';
+import { Columnas } from '@/components/ui/Columnas';
 import { ErrorConReintento, Vacio } from '@/components/ui/Estados';
+import { ESPACIO_FINAL_PESTANAS, estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
 import {
   useActuador,
   useDispositivo,
@@ -41,12 +43,10 @@ type Modo = 'vivo' | 'identificar';
 /** Zona con la que se registra el riego manual (la Raspberry riega una sola maceta). */
 const ZONA_RIEGO = 'principal';
 
-/** Barra de pestañas + lo que sobresale el botón del micrófono + respiro. */
-const ESPACIO_INFERIOR = 140;
-
 export default function Camara() {
   const dispositivo = useDispositivo();
   const actuador = useActuador();
+  const acomodo = useAcomodo();
   const regar = useRegarAhora();
   const qc = useQueryClient();
   const { usuario } = useSesion();
@@ -220,58 +220,63 @@ export default function Camara() {
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Selector de modos */}
-      <View className="mx-gutter-mobile flex-row rounded-xl bg-surface-container p-1">
-        {(['vivo', 'identificar'] as Modo[]).map((m) => {
-          const activo = modo === m;
+      {/* Selector de modos (mismo ancho y márgenes que el contenido) */}
+      <View style={estiloContenido(acomodo, { arriba: 0, abajo: 0 })}>
+        <View className="flex-row rounded-xl bg-surface-container p-1">
+          {(['vivo', 'identificar'] as Modo[]).map((m) => {
+            const activo = modo === m;
 
-          return (
-            <Pressable
-              key={m}
-              onPress={() => {
-                hapticoToque();
-                setModo(m);
-              }}
-              className="min-h-[40px] flex-1 items-center justify-center rounded-lg py-2"
-              style={
-                activo
-                  ? {
-                      backgroundColor: tema.surfaceContainerLowest,
-                      shadowColor: '#000',
-                      shadowOpacity: 0.08,
-                      shadowRadius: 3,
-                      shadowOffset: { width: 0, height: 1 },
-                      elevation: 1,
-                    }
-                  : undefined
-              }
-              accessibilityRole="button"
-              accessibilityState={{ selected: activo }}
-            >
-              <Text
-                className="text-label-lg font-semibold"
-                style={{ color: activo ? tema.primary : tema.onSurfaceVariant }}
+            return (
+              <Pressable
+                key={m}
+                onPress={() => {
+                  hapticoToque();
+                  setModo(m);
+                }}
+                className="min-h-[40px] flex-1 items-center justify-center rounded-lg py-2"
+                style={
+                  activo
+                    ? {
+                        backgroundColor: tema.surfaceContainerLowest,
+                        shadowColor: '#000',
+                        shadowOpacity: 0.08,
+                        shadowRadius: 3,
+                        shadowOffset: { width: 0, height: 1 },
+                        elevation: 1,
+                      }
+                    : undefined
+                }
+                accessibilityRole="button"
+                accessibilityState={{ selected: activo }}
               >
-                {m === 'vivo' ? 'En vivo' : 'Identificar'}
-              </Text>
-            </Pressable>
-          );
-        })}
+                <Text
+                  className="text-label-lg font-semibold"
+                  style={{ color: activo ? tema.primary : tema.onSurfaceVariant }}
+                >
+                  {m === 'vivo' ? 'En vivo' : 'Identificar'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       <ScrollView
         // El botón del micrófono sobresale de la barra: margen extra para no tapar los botones
-        contentContainerStyle={{ paddingBottom: ESPACIO_INFERIOR }}
+        contentContainerStyle={estiloContenido(acomodo, { arriba: 12, abajo: ESPACIO_FINAL_PESTANAS })}
         showsVerticalScrollIndicator={false}
       >
-        <View className="px-gutter-mobile pt-3">
+        {/* En horizontal o tablet: foto a la izquierda y controles a la derecha */}
+        <Columnas>
           {modo === 'vivo' ? (
-            <>
-              <LiveFeed online={online} />
-              <BotonTomarFoto online={online} sinRed={sinRed} puedeControlar={puedeControlar} />
+            [
+              <View key="foto">
+                <LiveFeed online={online} />
+                <BotonTomarFoto online={online} sinRed={sinRed} puedeControlar={puedeControlar} />
+              </View>,
 
-              {/* Controles manuales */}
-              <Card className="mt-2 gap-2">
+              /* Controles manuales */
+              <Card key="controles" className="gap-2">
                 <Text
                   className="text-title-sm text-on-surface"
                   style={{ fontWeight: '600' }}
@@ -425,129 +430,134 @@ export default function Camara() {
                     {MENSAJE_SIN_PERMISO} para usar el control manual.
                   </Text>
                 )}
-              </Card>
-            </>
+              </Card>,
+            ]
           ) : (
-            <>
-              {/* Modo identificar */}
-              <Card className="flex-row items-center justify-between py-2.5">
-                <View className="flex-row items-center gap-2">
-                  <MaterialCommunityIcons
-                    name="brain"
-                    size={18}
-                    color={tema.primary}
-                  />
-                  <Text className="text-label-md text-on-surface">
-                    Azure Custom Vision · especie y estado
-                  </Text>
-                </View>
-              </Card>
-
-              {/* Área de captura */}
-              <View className="relative mt-2 h-72 overflow-hidden rounded-2xl bg-surface-container-highest">
-                {imagenResultado && (
-                  <Image
-                    source={{ uri: imagenResultado }}
-                    style={{ width: '100%', height: '100%' }}
-                    contentFit="cover"
-                  />
-                )}
-
-                <View className="pointer-events-none absolute inset-0 items-center justify-center">
-                  <View className="h-56 w-56 items-center justify-center">
-                    <View className="absolute inset-0 rounded-2xl border-[3px] border-primary-fixed/80" />
-
-                    {escaneoEnCurso && (
-                      <View
-                        className="h-0.5 w-44 rounded-full bg-primary-fixed"
-                        style={{
-                          shadowColor: tema.primaryFixed,
-                          shadowRadius: 12,
-                        }}
-                      />
-                    )}
-                  </View>
-                </View>
-
-                {/* Botones de captura y galería */}
-                <View className="absolute bottom-3 left-0 right-0 flex-row items-center justify-around px-4">
-                  <Pressable
-                    onPress={() => void identificar(true)}
-                    disabled={escaneoEnCurso}
-                    className="items-center gap-1"
-                    accessibilityRole="button"
-                    accessibilityLabel="Elegir de la galería"
-                  >
-                    <View className="h-11 w-11 items-center justify-center rounded-full bg-white/25">
-                      <MaterialCommunityIcons
-                        name="image-multiple"
-                        size={22}
-                        color={tema.surfaceBright}
-                      />
-                    </View>
-                    <Text className="text-label-sm text-white">
-                      Galería
+            [
+              <View key="captura">
+                {/* Modo identificar */}
+                <Card className="flex-row items-center justify-between py-2.5">
+                  <View className="flex-1 flex-row items-center gap-2">
+                    <MaterialCommunityIcons
+                      name="brain"
+                      size={18}
+                      color={tema.primary}
+                    />
+                    <Text className="flex-1 text-label-md text-on-surface">
+                      Azure Custom Vision · especie y estado
                     </Text>
-                  </Pressable>
+                  </View>
+                </Card>
 
-                  {/* Botón que abre la cámara nativa */}
-                  <Pressable
-                    onPress={() => void identificar(false)}
-                    disabled={escaneoEnCurso}
-                    className="items-center active:scale-90"
-                    accessibilityRole="button"
-                    accessibilityLabel="Abrir cámara y capturar fotografía"
-                  >
-                    <View
-                      className="items-center justify-center rounded-full bg-primary-container p-1"
-                      style={{ width: 72, height: 72 }}
+                {/* Área de captura: 4:3 como la foto del teléfono (no se deforma ni se recorta de más) */}
+                <View
+                  className="relative mt-2 overflow-hidden rounded-2xl bg-surface-container-highest"
+                  style={{ aspectRatio: 4 / 3, minHeight: 260 }}
+                >
+                  {imagenResultado && (
+                    <Image
+                      source={{ uri: imagenResultado }}
+                      style={{ width: '100%', height: '100%' }}
+                      contentFit="cover"
+                    />
+                  )}
+
+                  <View className="pointer-events-none absolute inset-0 items-center justify-center">
+                    <View className="h-56 w-56 items-center justify-center">
+                      <View className="absolute inset-0 rounded-2xl border-[3px] border-primary-fixed/80" />
+
+                      {escaneoEnCurso && (
+                        <View
+                          className="h-0.5 w-44 rounded-full bg-primary-fixed"
+                          style={{
+                            shadowColor: tema.primaryFixed,
+                            shadowRadius: 12,
+                          }}
+                        />
+                      )}
+                    </View>
+                  </View>
+
+                  {/* Botones de captura y galería */}
+                  <View className="absolute bottom-3 left-0 right-0 flex-row items-center justify-around px-4">
+                    <Pressable
+                      onPress={() => void identificar(true)}
+                      disabled={escaneoEnCurso}
+                      className="items-center gap-1"
+                      accessibilityRole="button"
+                      accessibilityLabel="Elegir de la galería"
                     >
-                      <View className="h-[60px] w-[60px] items-center justify-center rounded-full bg-primary">
+                      <View className="h-11 w-11 items-center justify-center rounded-full bg-white/25">
                         <MaterialCommunityIcons
-                          name="camera"
-                          size={30}
-                          color={tema.onPrimary}
+                          name="image-multiple"
+                          size={22}
+                          color={tema.surfaceBright}
                         />
                       </View>
-                    </View>
-                  </Pressable>
+                      <Text className="text-label-sm text-white">
+                        Galería
+                      </Text>
+                    </Pressable>
 
-                  <View className="items-center gap-1">
-                    <View className="h-11 w-11 items-center justify-center rounded-full bg-white/25">
-                      <MaterialCommunityIcons
-                        name="flash-auto"
-                        size={22}
-                        color={tema.surfaceBright}
-                      />
+                    {/* Botón que abre la cámara nativa */}
+                    <Pressable
+                      onPress={() => void identificar(false)}
+                      disabled={escaneoEnCurso}
+                      className="items-center active:scale-90"
+                      accessibilityRole="button"
+                      accessibilityLabel="Abrir cámara y capturar fotografía"
+                    >
+                      <View
+                        className="items-center justify-center rounded-full bg-primary-container p-1"
+                        style={{ width: 72, height: 72 }}
+                      >
+                        <View className="h-[60px] w-[60px] items-center justify-center rounded-full bg-primary">
+                          <MaterialCommunityIcons
+                            name="camera"
+                            size={30}
+                            color={tema.onPrimary}
+                          />
+                        </View>
+                      </View>
+                    </Pressable>
+
+                    <View className="items-center gap-1">
+                      <View className="h-11 w-11 items-center justify-center rounded-full bg-white/25">
+                        <MaterialCommunityIcons
+                          name="flash-auto"
+                          size={22}
+                          color={tema.surfaceBright}
+                        />
+                      </View>
+                      <Text className="text-label-sm text-white">
+                        Flash
+                      </Text>
                     </View>
-                    <Text className="text-label-sm text-white">
-                      Flash
-                    </Text>
                   </View>
                 </View>
-              </View>
 
-              {escaneoEnCurso && (
-                <Card className="mt-2 items-center">
-                  <Text className="text-body-md text-on-surface-variant">
-                    Analizando con Azure AI…
-                  </Text>
-                </Card>
-              )}
+                {escaneoEnCurso && (
+                  <Card className="mt-2 items-center">
+                    <Text className="text-body-md text-on-surface-variant">
+                      Analizando con Azure AI…
+                    </Text>
+                  </Card>
+                )}
 
-              {/* Resultado de identificación */}
-              {resultado && !escaneoEnCurso && (
-                <View className="mt-2">
-                  <FichaDiagnostico escaneo={resultado} />
-                </View>
-              )}
+                {/* Resultado de identificación */}
+                {resultado && !escaneoEnCurso && (
+                  <View className="mt-2">
+                    <FichaDiagnostico escaneo={resultado} />
+                  </View>
+                )}
+              </View>,
 
-              {/* Historial de escaneos */}
-              <View className="mt-3">
-                <View className="flex-row items-center justify-between px-1">
-                  <View className="flex-row items-center gap-1.5">
+              /* Historial de escaneos */
+              <View key="historial">
+                <View className="flex-row items-center justify-between gap-2 px-1">
+                  <View className="flex-1 flex-row items-center gap-1.5">
                     <MaterialIcons name="history" size={20} color={tema.primary} />
-                    <Text className="text-title-md text-on-surface">Historial de diagnósticos</Text>
+                    <Text className="flex-1 text-title-md text-on-surface">Historial de diagnósticos</Text>
                   </View>
                   {(escaneos.data ?? []).length > 0 && (
                     <Pressable
@@ -579,10 +589,10 @@ export default function Camara() {
                     />
                   )}
                 </View>
-              </View>
-            </>
+              </View>,
+            ]
           )}
-        </View>
+        </Columnas>
       </ScrollView>
 
       <Confirmar

@@ -6,6 +6,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ANCHO_MAX_FORMULARIO, estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 import { solicitarRecuperacion } from '../../../services/authService';
 import { useSesion } from '../../../store/useSesionStore';
 import { hapticoError, hapticoExito } from '../../../utils/haptico';
@@ -16,6 +17,7 @@ const EMAIL_REGEXP = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function Recuperar() {
   const tema = useTema();
   const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
   const params = useLocalSearchParams<{ email?: string }>();
   const { usuario, restablecerContrasena } = useSesion();
 
@@ -84,8 +86,8 @@ export default function Recuperar() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface">
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 24 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface" style={bordes}>
+      <ScrollView contentContainerStyle={{ ...estiloCentrado(ANCHO_MAX_FORMULARIO), paddingBottom: insets.bottom + 24 }}>
         <View className="flex-row items-center gap-2 px-2 pt-2">
           <Pressable
             onPress={() => (paso === 'codigo' ? setPaso('correo') : router.back())}

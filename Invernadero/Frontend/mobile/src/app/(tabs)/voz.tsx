@@ -1,4 +1,5 @@
 import { ScrollView, Text, View } from 'react-native';
+import { ANCHO_MAX_FORMULARIO, ESPACIO_FINAL_PESTANAS, estiloContenido, useAcomodo } from '@/hooks/useAcomodo';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { EstadoEnvio } from '@/components/voz/EstadoEnvio';
@@ -18,6 +19,7 @@ import { MENSAJE_SIN_PERMISO } from '../../../utils/permisos';
  */
 export default function Voz() {
   const tema = useTema();
+  const acomodo = useAcomodo();
   const {
     estado,
     transcripcionParcial,
@@ -59,6 +61,8 @@ export default function Voz() {
           accessibilityLiveRegion="polite"
           style={{
             margin: 16,
+            marginLeft: acomodo.margenIzquierdo,
+            marginRight: acomodo.margenDerecho,
             marginBottom: 0,
             padding: 12,
             borderRadius: 12,
@@ -70,7 +74,11 @@ export default function Voz() {
       ) : null}
 
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 16, paddingBottom: 48 }}
+        contentContainerStyle={{
+          ...estiloContenido(acomodo, { abajo: ESPACIO_FINAL_PESTANAS, anchoMax: ANCHO_MAX_FORMULARIO + 120, separacion: 0 }),
+          flexGrow: 1,
+          justifyContent: 'center',
+        }}
         showsVerticalScrollIndicator={false}
         // Durante la grabación no hay nada que desplazar: evita roces con el gesto.
         scrollEnabled={estado !== 'recording'}
@@ -121,6 +129,7 @@ export default function Voz() {
               />
               <Text
                 style={{
+                  flexShrink: 1,
                   fontSize: 14,
                   fontWeight: '600',
                   color: sobreZona ? tema.onErrorContainer : tema.onSurfaceVariant,

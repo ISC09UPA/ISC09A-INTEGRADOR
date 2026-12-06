@@ -103,7 +103,7 @@ function Detalle({ d }: { d: EscaneoPlanta }) {
           ).map(([icono, nombre, valor]) => (
             <View key={nombre} className="flex-row items-center gap-1.5">
               <MaterialCommunityIcons name={icono} size={14} color={tema.onSurfaceVariant} />
-              <Text className="text-body-sm text-on-surface-variant">
+              <Text className="flex-1 text-body-sm text-on-surface-variant">
                 {nombre}: <Text className="text-on-surface">{valor}</Text>
               </Text>
             </View>

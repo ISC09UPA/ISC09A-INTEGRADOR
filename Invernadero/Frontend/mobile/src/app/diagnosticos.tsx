@@ -7,18 +7,20 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { estiloCentrado, useBordesSeguros } from '@/hooks/useAcomodo';
 
 /** Historial completo de diagnósticos (teléfono y Raspberry), el más reciente primero. */
 export default function HistorialDiagnosticos() {
   const tema = useTema();
   const insets = useSafeAreaInsets();
+  const bordes = useBordesSeguros();
   const consulta = useQuery({
     queryKey: ['escaneos', 'todos'],
     queryFn: () => escaneosService.listarEscaneos(escaneosService.LIMITE_HISTORIAL_COMPLETO),
   });
 
   return (
-    <View className="flex-1 bg-surface" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-surface" style={bordes}>
       <View className="flex-row items-center gap-2 px-2 pt-2">
         <Pressable
           onPress={() => router.back()}
@@ -51,7 +53,7 @@ export default function HistorialDiagnosticos() {
           data={consulta.data ?? []}
           keyExtractor={(e) => e.id}
           renderItem={({ item }) => <FilaDiagnostico escaneo={item} />}
-          contentContainerStyle={{ gap: 8, padding: 16, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ ...estiloCentrado(720), gap: 8, padding: 16, paddingBottom: insets.bottom + 24 }}
           onRefresh={() => void consulta.refetch()}
           refreshing={consulta.isRefetching}
           ListEmptyComponent={

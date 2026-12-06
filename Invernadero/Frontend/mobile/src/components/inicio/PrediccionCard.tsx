@@ -33,7 +33,7 @@ export function PrediccionCard() {
     <Card className="gap-2">
       <View className="flex-row items-center gap-2">
         <MaterialCommunityIcons name="brain" size={20} color={tema.primary} />
-        <Text className="text-title-sm text-on-surface" style={{ fontWeight: '600' }}>
+        <Text className="flex-1 text-title-sm text-on-surface" style={{ fontWeight: '600' }}>
           Predicción (Azure ML)
         </Text>
       </View>
@@ -146,9 +146,10 @@ export function PrediccionCard() {
 
 function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
-    <View className="flex-row items-center justify-between">
-      <Text className="text-body-sm text-on-surface-variant">{etiqueta}</Text>
-      <Text className="text-body-md text-on-surface" style={{ fontWeight: '600' }}>
+    // La etiqueta y el valor se ajustan en varias líneas en vez de encimarse (columna angosta, letra grande)
+    <View className="flex-row items-center justify-between gap-3">
+      <Text className="shrink text-body-sm text-on-surface-variant">{etiqueta}</Text>
+      <Text className="shrink text-right text-body-md text-on-surface" style={{ fontWeight: '600' }}>
         {valor}
       </Text>
     </View>
