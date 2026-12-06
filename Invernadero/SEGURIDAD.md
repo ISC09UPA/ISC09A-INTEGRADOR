@@ -18,6 +18,8 @@ Reglas extra:
 - Cualquier comando nuevo es solo de admin hasta que se agregue a una lista.
 - Después de un paro de emergencia, un no-admin no puede regar, ventilar ni prender la lámpara hasta que un admin reanude.
 - Máximo `Comandos__MaxRiegosManualesPorHora` (6) riegos manuales por hora, botón y voz juntos.
+- Máximo `Riego__MaxManualesPorDia` (2) riegos manuales por día de México (America/Mexico_City), todos los roles,
+  botón y voz juntos. La API lo revisa antes de mandar el comando a la Raspberry; el riego automático no cuenta.
 - Máximo una `tomar_foto` por minuto entre todos los usuarios (botón y voz): la webcam es una sola.
 - Nadie puede cambiar su propio rol.
 - La sesión se revisa en cada petición (caché de 1 min): usuario borrado, desactivado, con otro rol o con otra contraseña → 401.

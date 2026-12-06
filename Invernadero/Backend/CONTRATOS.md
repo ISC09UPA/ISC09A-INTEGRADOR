@@ -40,6 +40,15 @@ Raspberry (Juan) ─MQTT─▶ IoT Hub ─ruta─▶ Service Bus (cola "telemetr
 - **Límite de riegos manuales:** `Comandos__MaxRiegosManualesPorHora` (6 por defecto), contando botón y voz de
   todos los usuarios. Al pasarlo: `429` con `Retry-After`, `codigo: "limite_riegos"` y `esperaSegundos`.
   Los riegos que la Raspberry no ejecutó no cuentan.
+- **Límite de riegos manuales por día:** `Riego__MaxManualesPorDia` (2 por defecto), por día de
+  America/Mexico_City, todos los roles, botón y voz juntos (se revisa antes que el de la hora). Al llegar:
+  `409` con `codigo: "limite_riegos_dia"` y "Ya se regó 2 veces hoy. El siguiente riego manual se puede mañana."
+  (por voz en inglés: "Already watered 2 times today. The next manual watering can be done tomorrow."). El riego
+  automático de la Raspberry no cuenta. `GET /api/Comandos/riegos-manuales-hoy` (cualquier rol) →
+  `{ maximo, hechos, quedan }` para el botón "Regar 180 mL · quedan N".
+- **Estado de riego:** `estado` incluye `riegoEnCurso` (true también en la pausa entre pulsos). La app pregunta
+  el estado cada 3 s mientras `bomba` o `riegoEnCurso` sea true; si no, cada 60 s. Después de cada comando lo
+  vuelve a pedir a los 2 y 5 s.
 - **Bitácora:** tabla `BitacoraComandos`. Se guarda cada comando (menos `estado`) con usuario, rol, origen
   (`app`/`voz`), parámetros y resultado: `ok`, `rechazado_rpi`, `sin_permiso`, `limite`, `paro` o
   `no_disponible`. `GET /api/Bitacora?pagina=1&tamano=50` (máximo 100, filtros `accion` y `resultado`), solo admin.

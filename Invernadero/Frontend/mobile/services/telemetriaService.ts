@@ -105,36 +105,52 @@ export async function ultimoRiego(_plantaId?: string): Promise<Riego | null> {
   return riegos[0] ? mapearRiegoApi(riegos[0]) : null;
 }
 
-export async function alternarBomba(activa: boolean): Promise<EstadoDispositivo> {
+/*
+ * Los comandos devuelven el mensaje de la Raspberry, no el estado: la Raspberry aplica el cambio en su siguiente
+ * vuelta, así que un "estado" pedido en seguida todavía sería el viejo (y gastaría cuota de IoT Hub). La app vuelve
+ * a pedir el estado a los 2 y 5 s (useRefrescarEstado).
+ */
+export async function alternarBomba(activa: boolean): Promise<string> {
   exigirApi();
-  await comandoRaspberry(activa ? 'regar' : 'detener_riego');
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry(activa ? 'regar' : 'detener_riego'), activa ? 'Riego iniciado' : 'Riego detenido');
 }
 
 /** true enciende, false apaga, null regresa el ventilador a automático (por temperatura). */
-export async function alternarVentilador(activa: boolean | null): Promise<EstadoDispositivo> {
+export async function alternarVentilador(activa: boolean | null): Promise<string> {
   exigirApi();
-  await comandoRaspberry('ventilador', { encender: activa });
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('ventilador', { encender: activa }), 'Ventilador actualizado');
 }
 
 /** true enciende, false apaga, null regresa la lámpara a automático (por luz; apagada si no hay sensor). */
-export async function alternarLampara(activa: boolean | null): Promise<EstadoDispositivo> {
+export async function alternarLampara(activa: boolean | null): Promise<string> {
   exigirApi();
-  await comandoRaspberry('lampara', { encender: activa });
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('lampara', { encender: activa }), 'Lámpara actualizada');
 }
 
-export async function establecerModoAuto(modo: boolean): Promise<EstadoDispositivo> {
+export async function establecerModoAuto(modo: boolean): Promise<string> {
   exigirApi();
-  await comandoRaspberry('modo_auto', { activo: modo });
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('modo_auto', { activo: modo }), modo ? 'Riego automático activado' : 'Riego automático pausado');
 }
 
-export async function paradaEmergencia(): Promise<EstadoDispositivo> {
+export async function paradaEmergencia(): Promise<string> {
   exigirApi();
-  await comandoRaspberry('paro_emergencia');
-  return estadoDispositivo();
+  return mensaje(await comandoRaspberry('paro_emergencia'), 'Paro de emergencia');
+}
+
+function mensaje(resultado: RespuestaComando, porDefecto: string): string {
+  return resultado.respuesta?.mensaje ?? porDefecto;
+}
+
+/** Riegos manuales de hoy (día de México): máximo, hechos y cuántos quedan (GET /api/Comandos/riegos-manuales-hoy). */
+export interface RiegosManualesHoy {
+  maximo: number;
+  hechos: number;
+  quedan: number;
+}
+
+export async function riegosManualesHoy(): Promise<RiegosManualesHoy> {
+  exigirApi();
+  return solicitarApi<RiegosManualesHoy>('/api/Comandos/riegos-manuales-hoy');
 }
 
 /**

@@ -29,7 +29,7 @@ import ajustes  # mismas validaciones que la Raspberry (el simulador no guarda a
 load_dotenv()
 DISPOSITIVO = "rpi-invernadero-01"
 estado = {"humedadSuelo": 42.0, "temperatura": 24.0, "humedadAire": 60.0, "luz": 800.0,
-          "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "ventilador": False,
+          "nivelDeposito": 75.0, "caudal": 0.0, "bomba": False, "riegoEnCurso": False, "ventilador": False,
           "lampara": False, "riegoAutomatico": True, "paroEmergencia": False, "simulado": True, "nivelCalibrado": True,
           "humedadMinima": 35.0, "humedadObjetivo": 60.0, "ventiladorEncenderC": 30.0, "ventiladorApagarC": 28.0,
           "lamparaEncenderLux": 2000.0, "lamparaApagarLux": 5000.0}

@@ -38,6 +38,8 @@ export interface EstadoDispositivo {
   ultimaSync: string;
   /** null = desconocido (la Raspberry no contestó el comando "estado"). */
   bomba: boolean | null;
+  /** Hay un riego en curso (también entre pulsos, con la bomba apagada). null = desconocido. */
+  riegoEnCurso?: boolean | null;
   ventilador: boolean | null;
   /** Lámpara (relé 3). null = desconocido. */
   leds: boolean | null;

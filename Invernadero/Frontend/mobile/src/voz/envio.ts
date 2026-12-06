@@ -71,7 +71,7 @@ export const envioBackend: ServicioEnvio = {
 export function resultadoDeRechazo(e: unknown): ResultadoVoz | null {
   if (!(e instanceof BackendApiError) || !e.datos) return null;
   const codigo = e.datos.codigo;
-  if (!['sin_permiso', 'paro_emergencia', 'limite_riegos', 'limite_fotos'].includes(String(codigo))) return null;
+  if (!['sin_permiso', 'paro_emergencia', 'limite_riegos', 'limite_riegos_dia', 'limite_fotos'].includes(String(codigo))) return null;
   return {
     texto: typeof e.datos.texto === 'string' ? e.datos.texto : '',
     accion: typeof e.datos.accion === 'string' ? e.datos.accion : null,

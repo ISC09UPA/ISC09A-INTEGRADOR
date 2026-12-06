@@ -180,6 +180,8 @@ public sealed class SpeechController(
         LimiteRiegosException limite =>
             $"Manual watering limit reached. You can water again in {Math.Max(1, (limite.Segundos + 59) / 60)} min; " +
             "automatic watering keeps working.",
+        LimiteRiegosDiaException dia =>
+            $"Already watered {dia.Maximo} {(dia.Maximo == 1 ? "time" : "times")} today. The next manual watering can be done tomorrow.",
         LimiteFotosException fotos =>
             $"A photo was just taken. You can take another one in {Math.Max(1, fotos.Segundos)} s.",
         ParoEmergenciaActivoException => "The emergency stop is active: an administrator must resume.",

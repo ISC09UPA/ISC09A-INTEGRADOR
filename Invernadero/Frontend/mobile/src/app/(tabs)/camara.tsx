@@ -60,7 +60,8 @@ export default function Camara() {
   const tema = useTema();
 
   const [modo, setModo] = useState<Modo>('vivo');
-  const [ventilando, setVentilando] = useState(false);
+  // Ventilar 10 s: 'aplicando' mientras la Raspberry contesta, 'ventilando' los 10 s
+  const [ventilando, setVentilando] = useState<'aplicando' | 'ventilando' | null>(null);
   const [cambiandoLampara, setCambiandoLampara] = useState(false);
 
   // Después de un paro, regar/ventilador/lámpara quedan bloqueados para el operador hasta que un admin reanuda
@@ -306,12 +307,12 @@ export default function Camara() {
                   />
 
                   <Boton
-                    texto={ventilando ? 'Ventilando…' : 'Ventilar 10 s'}
+                    texto={ventilando === 'aplicando' ? 'Aplicando…' : ventilando ? 'Ventilando…' : 'Ventilar 10 s'}
                     onPress={() => {
                       if (ventilando) return;
 
                       hapticoToque();
-                      setVentilando(true);
+                      setVentilando('aplicando');
 
                       void actuador
                         .mutateAsync({
@@ -319,6 +320,7 @@ export default function Camara() {
                           valor: true,
                         })
                         .then(() => {
+                          setVentilando('ventilando');
                           return new Promise((res) =>
                             setTimeout(res, 10_000),
                           );
@@ -338,9 +340,9 @@ export default function Camara() {
                               : 'Ocurrió un error inesperado.',
                           ),
                         )
-                        .finally(() => setVentilando(false));
+                        .finally(() => setVentilando(null));
                     }}
-                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo || ventilando}
+                    deshabilitado={!online || !puedeControlar || bloqueadoPorParo || ventilando !== null}
                     variante="secundario"
                     className="flex-1"
                   />
@@ -351,7 +353,7 @@ export default function Camara() {
                   <Boton
                     texto={
                       cambiandoLampara
-                        ? 'Cambiando…'
+                        ? 'Aplicando…'
                         : lampara
                           ? 'Apagar lámpara'
                           : 'Encender lámpara'

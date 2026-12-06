@@ -17,6 +17,20 @@ public sealed class ComandosOpciones
 }
 
 /// <summary>
+/// App setting Riego__MaxManualesPorDia (2 por defecto): riegos manuales por día de America/Mexico_City, de todos los
+/// usuarios y roles, botón y voz juntos. El riego automático de la Raspberry no cuenta.
+/// </summary>
+public sealed class RiegoOpciones
+{
+    public int MaxManualesPorDia { get; set; } = 2;
+}
+
+/// <param name="Maximo">Riegos manuales permitidos por día.</param>
+/// <param name="Hechos">Los que ya se hicieron hoy (hora de México).</param>
+/// <param name="Quedan">Los que faltan hoy.</param>
+public sealed record RiegosManualesHoyDto(int Maximo, int Hechos, int Quedan);
+
+/// <summary>
 /// Único camino para mandar un comando a la Raspberry (botón y voz): revisa el permiso del rol, el paro de
 /// emergencia y los límites (riegos manuales por hora, 1 foto por minuto), lo manda y lo deja en la bitácora
 /// (también si se rechazó).
@@ -26,6 +40,7 @@ public sealed class EjecutorComandos(
     IAuthorizationService autorizacion,
     IBitacoraComandos bitacora,
     ComandosOpciones opciones,
+    RiegoOpciones riego,
     TimeProvider tiempo,
     ILogger<EjecutorComandos> logger)
 {
@@ -44,6 +59,27 @@ public sealed class EjecutorComandos(
     private static readonly SemaphoreSlim CandadoFoto = new(1, 1);
 
     private DateTime Ahora => tiempo.GetUtcNow().UtcDateTime;
+
+    /// <summary>El día del límite de riegos es el de México (sin horario de verano desde 2022).</summary>
+    public static readonly TimeZoneInfo ZonaMexico = TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City");
+
+    /// <summary>Medianoche de hoy en México, en UTC.</summary>
+    public static DateTime InicioDelDiaMexicoUtc(DateTime ahoraUtc)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ahoraUtc, DateTimeKind.Utc), ZonaMexico);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local.Date, DateTimeKind.Unspecified), ZonaMexico);
+    }
+
+    public static string MensajeLimiteDia(int maximo) =>
+        $"Ya se regó {maximo} {(maximo == 1 ? "vez" : "veces")} hoy. El siguiente riego manual se puede mañana.";
+
+    /// <summary>Riegos manuales de hoy (hora de México): para el botón "Regar · quedan N".</summary>
+    public async Task<RiegosManualesHoyDto> RiegosManualesHoyAsync(CancellationToken ct = default)
+    {
+        var maximo = Math.Max(1, riego.MaxManualesPorDia);
+        var hechos = (await bitacora.RiegosManualesDesdeAsync(InicioDelDiaMexicoUtc(Ahora), ct)).Count;
+        return new RiegosManualesHoyDto(maximo, hechos, Math.Max(0, maximo - hechos));
+    }
 
     public async Task<ResultadoComandoDto> EjecutarAsync(
         ComandoDto comando, ClaimsPrincipal usuario, string origen, CancellationToken ct = default)
@@ -73,6 +109,15 @@ public sealed class EjecutorComandos(
         await CandadoRiego.WaitAsync(ct);
         try
         {
+            // Primero el del día (todos los roles): antes de mandar nada a la Raspberry
+            var hoy = await RiegosManualesHoyAsync(ct);
+            if (hoy.Quedan == 0)
+            {
+                var mensajeDia = MensajeLimiteDia(hoy.Maximo);
+                await RegistrarAsync(comando, usuario, origen, ResultadosComando.Limite, StatusCodes.Status409Conflict, mensajeDia);
+                throw new LimiteRiegosDiaException(mensajeDia, hoy.Maximo);
+            }
+
             var maximo = Math.Max(1, opciones.MaxRiegosManualesPorHora);
             var riegos = await bitacora.RiegosManualesDesdeAsync(Ahora - TimeSpan.FromHours(1), ct);
             if (riegos.Count >= maximo)

@@ -22,6 +22,12 @@ public class ComandosController(IComandosDispositivo comandos, EjecutorComandos 
     [HttpGet("estado")]
     public ActionResult<object> Estado() => Ok(new { configurado = comandos.Configurado });
 
+    /// <summary>Riegos manuales de hoy (día de México): máximo, hechos y cuántos quedan. Cualquier rol.</summary>
+    [HttpGet("riegos-manuales-hoy")]
+    [ProducesResponseType(typeof(RiegosManualesHoyDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<RiegosManualesHoyDto>> RiegosManualesHoy(CancellationToken ct) =>
+        Ok(await ejecutor.RiegosManualesHoyAsync(ct));
+
     /// <summary>Envía un comando a la Raspberry: "estado" cualquier rol; los demás, operador o admin.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(ResultadoComandoDto), StatusCodes.Status200OK)]

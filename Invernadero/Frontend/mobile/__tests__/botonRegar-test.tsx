@@ -41,7 +41,11 @@ function conConsultas(ui: React.ReactElement) {
 describe('BotonRegar', () => {
   beforeEach(() => {
     mockSolicitarApi.mockReset();
-    mockSolicitarApi.mockResolvedValue({ accion: 'regar', status: 200, respuesta: { ok: true } });
+    mockSolicitarApi.mockImplementation(async (ruta) =>
+      ruta.includes('riegos-manuales-hoy')
+        ? { maximo: 2, hechos: 1, quedan: 1 }
+        : { accion: 'regar', status: 200, respuesta: { ok: true } },
+    );
   });
 
   it('el volumen por defecto está dentro de los límites de la Raspberry', () => {
@@ -54,14 +58,17 @@ describe('BotonRegar', () => {
     await render(conConsultas(<Pantalla />));
 
     // Dentro de act: la mutación termina y avisa a React (con un setTimeout) antes de revisar
+    // Dice cuántos riegos manuales quedan hoy
+    const boton = await screen.findByText('Regar 180 mL · quedan 1');
     await act(async () => {
-      fireEvent.press(screen.getByText('Regar 180 mL'));
+      fireEvent.press(boton);
       await new Promise((r) => setTimeout(r, 10));
     });
 
     expect(cliente.isMutating()).toBe(0);
-    expect(mockSolicitarApi).toHaveBeenCalledTimes(1);
-    const [ruta, init] = mockSolicitarApi.mock.calls[0];
+    const comandos = mockSolicitarApi.mock.calls.filter(([r]) => r === '/api/Comandos');
+    expect(comandos).toHaveLength(1);
+    const [ruta, init] = comandos[0];
     expect(ruta).toMatch(/\/api\/Comandos/);
     expect(JSON.parse(String(init?.body))).toEqual({ accion: 'regar', volumenMl: 180 });
   });
@@ -69,8 +76,8 @@ describe('BotonRegar', () => {
   it('deshabilitado no manda nada', async () => {
     await render(conConsultas(<Pantalla deshabilitado />));
 
-    fireEvent.press(screen.getByText('Regar 180 mL'));
+    fireEvent.press(await screen.findByText('Regar 180 mL · quedan 1'));
 
-    expect(mockSolicitarApi).not.toHaveBeenCalled();
+    expect(mockSolicitarApi.mock.calls.filter(([r]) => r === '/api/Comandos')).toHaveLength(0);
   });
 });

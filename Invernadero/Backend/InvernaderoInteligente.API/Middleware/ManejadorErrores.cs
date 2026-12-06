@@ -30,6 +30,7 @@ public class ManejadorErrores(IProblemDetailsService problemDetails, ILogger<Man
             ComandoSinPermisoException => (StatusCodes.Status403Forbidden, "Sin permiso"),
             LimiteRiegosException => (StatusCodes.Status429TooManyRequests, "Límite de riegos manuales"),
             LimiteFotosException => (StatusCodes.Status429TooManyRequests, "Límite de fotos"),
+            LimiteRiegosDiaException => (StatusCodes.Status409Conflict, "Límite de riegos manuales del día"),
             ParoEmergenciaActivoException => (StatusCodes.Status409Conflict, "Paro de emergencia activo"),
             DatosInsuficientesException => (StatusCodes.Status422UnprocessableEntity, "Datos insuficientes"),
             // Kestrel: cuerpo de más de 1 MB (413) u otra petición mal formada; antes salía como 500
