@@ -410,7 +410,7 @@ def enviar_evento(evento: dict) -> None:
         print("Evento enviado a Service Bus.")
         reenviar_pendientes()
     except Exception as error:
-        print(f"AVISO: no se pudo enviar a Service Bus ({error}). Se guarda para reintentar.")
+        print("AVISO: no se pudo enviar a Service Bus. Revisa conexión y permisos; se guarda para reintentar.")
         with pendientes_lock:
             with PENDIENTES_ARCHIVO.open("a", encoding="utf-8") as archivo:
                 archivo.write(cuerpo + "\n")
@@ -449,7 +449,7 @@ def reportar(resultado: str, manual: bool, especie: str | None,
             **(extra or {}),
         })
     except Exception as error:
-        print(f"AVISO: fallo al reportar el ciclo ({error})")
+        print("AVISO: no se pudo reportar el ciclo. Revisa conexión y configuración.")
 
 
 def reportar_en_hilo(*args) -> None:
@@ -496,7 +496,7 @@ def procesar_especie(especie: str, confianza: float | None = None,
 
     with estado_lock:
         if not esperando_identificacion:
-            print("Primero debe detectarse presencia con el sensor TOF (o escribe PRESENCIA).")
+            print("Primero debe detectarse presencia con el sensor (o escribe PRESENCIA).")
             return
         esperando_identificacion = False
 
@@ -721,7 +721,7 @@ def escuchar_comandos() -> None:
                             receptor.complete_message(mensaje)
                             ejecutar_comando_remoto(datos)
         except Exception as error:
-            print(f"AVISO: sin conexion con la cola de comandos ({error}). Reintento en {espera} s.")
+            print(f"AVISO: sin conexión con la cola de comandos. Revisa red y permisos; reintento en {espera} s.")
             salir.wait(espera)
             espera = min(espera * 2, 60)
 
@@ -741,8 +741,10 @@ def mostrar_estado() -> None:
         print("Plato: sin lectura (calibrar celda de carga)")
     else:
         print(f"Plato: {'BAJO' if plato_bajo else 'SUFICIENTE'} ({peso_plato_g:.1f} g)")
-    if tof is None:
-        print("Presencia (TOF): sin sensor (usa el comando PRESENCIA)")
+    if ir is not None:
+        print(f"Presencia (IR): {'PRESENCIA' if ir.is_active else 'libre'} en GPIO{PIN_IR}")
+    elif tof is None:
+        print("Presencia: sin sensor (usa el comando PRESENCIA)")
     elif distancia_tof_mm is None:
         print("Presencia (TOF): sin lectura todavia")
     else:
