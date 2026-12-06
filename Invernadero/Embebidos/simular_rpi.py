@@ -129,9 +129,15 @@ def main():
             respuesta["mensaje"] = "Paro de emergencia (simulado)"
         elif solicitud.name == "umbral":
             try:
-                ajustes._validar_umbral(float(datos.get("humedadMinima")))
-                estado["humedadMinima"] = float(datos["humedadMinima"])
-                estado["humedadObjetivo"] = max(60.0, estado["humedadMinima"] + ajustes.MARGEN_OBJETIVO)
+                minima = float(datos.get("humedadMinima"))
+                ajustes._validar_umbral(minima)
+                objetivo = datos.get("humedadObjetivo")  # opcional: riego por especie
+                if objetivo is not None:
+                    objetivo = float(objetivo)
+                    ajustes._validar_objetivo(minima, objetivo)
+                estado["humedadMinima"] = minima
+                estado["humedadObjetivo"] = (objetivo if objetivo is not None
+                                             else max(60.0, minima + ajustes.MARGEN_OBJETIVO))
                 respuesta["mensaje"] = f"Riego automático abajo de {estado['humedadMinima']:.0f} % (simulado)"
             except (TypeError, ValueError) as e:
                 status, respuesta = 400, {"ok": False, "mensaje": f"Umbral inválido: {e}"}

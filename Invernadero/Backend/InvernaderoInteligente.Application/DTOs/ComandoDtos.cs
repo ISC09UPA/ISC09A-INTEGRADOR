@@ -6,7 +6,7 @@ namespace InvernaderoInteligente.Application.DTOs;
 /// <summary>
 /// Comando para la Raspberry (método directo de IoT Hub). Acciones:
 /// regar (VolumenMl opcional), detener_riego, ventilador y lampara (Encender: true/false/null = automático),
-/// modo_auto (Activo), paro_emergencia, estado, umbral (HumedadMinima),
+/// modo_auto (Activo), paro_emergencia, estado, umbral (HumedadMinima y HumedadObjetivo opcional),
 /// ventilador_umbral (EncenderC, ApagarC), lampara_umbral (EncenderLux, ApagarLux) y tomar_foto.
 /// Los rangos son los mismos que valida la Raspberry (Embebidos/ajustes.py).
 /// </summary>
@@ -14,6 +14,10 @@ public class ComandoDto : IValidatableObject
 {
     public const double VentiladorMargenC = 1;
     public const double LamparaMargenLux = 50;
+
+    /// <summary>La humedad objetivo queda al menos 10 puntos arriba de la mínima y como máximo en 90 (Embebidos/ajustes.py).</summary>
+    public const double MargenObjetivo = 10;
+    public const double ObjetivoMaximo = 90;
 
     /// <summary>Riego manual: límites (Embebidos/config.py) y lo que mandan el botón "Regar 180 mL" y la voz.</summary>
     public const int RiegoManualMlMin = 20;
@@ -40,6 +44,13 @@ public class ComandoDto : IValidatableObject
     /// </summary>
     [Range(5, 90)]
     public double? HumedadMinima { get; set; }
+
+    /// <summary>
+    /// Solo para "umbral", opcional: humedad (%) a la que deja de regar (riego por especie, p. ej. Burrito 30).
+    /// Sin valor, la Raspberry usa el de siempre (máx(60, mínima + 10)).
+    /// </summary>
+    [Range(15, ObjetivoMaximo, ErrorMessage = "La humedad objetivo debe estar entre 15 y 90 %.")]
+    public double? HumedadObjetivo { get; set; }
 
     /// <summary>
     /// Solo para "regar": mL a entregar. La Raspberry apaga la bomba cuando el caudalímetro
@@ -71,6 +82,10 @@ public class ComandoDto : IValidatableObject
         {
             case "umbral" when HumedadMinima is null:
                 yield return new ValidationResult("Falta HumedadMinima.", [nameof(HumedadMinima)]);
+                break;
+            case "umbral" when HumedadObjetivo < HumedadMinima + MargenObjetivo:
+                yield return new ValidationResult(
+                    "La humedad objetivo debe estar al menos 10 puntos arriba de la mínima.", [nameof(HumedadObjetivo)]);
                 break;
             case "ventilador_umbral" when EncenderC is null || ApagarC is null:
                 yield return new ValidationResult("Faltan EncenderC y ApagarC.", [nameof(EncenderC), nameof(ApagarC)]);

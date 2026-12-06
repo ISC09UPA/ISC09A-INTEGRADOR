@@ -364,7 +364,8 @@ def main():
                          "mensaje": "Paro de emergencia: bomba, ventilador y lámpara apagados"}
         if nombre == "umbral":
             try:
-                minima, objetivo = ajustes.cambiar_umbral(datos.get("humedadMinima"))
+                # humedadObjetivo es opcional (riego por especie): sin él queda como antes
+                minima, objetivo = ajustes.cambiar_umbral(datos.get("humedadMinima"), datos.get("humedadObjetivo"))
             except (TypeError, ValueError) as e:
                 return 400, {"ok": False, "mensaje": f"Umbral inválido: {e}"}
             print(f">> Umbral cambiado desde la app: riega abajo de {minima:.0f} % hasta {objetivo:.0f} %")

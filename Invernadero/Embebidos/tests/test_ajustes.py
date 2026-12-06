@@ -70,6 +70,50 @@ class AjustesTests(unittest.TestCase):
         ajustes.cargar()
         self.assertEqual((config.TEMP_VENT_ON, config.LUZ_LAMPARA_ON), antes)
 
+    def test_umbral_sin_objetivo_queda_como_antes(self):
+        self.assertEqual(ajustes.cambiar_umbral(40), (40.0, max(config.HUMEDAD_OBJETIVO, 50.0)))
+        self.assertEqual(ajustes.cambiar_umbral(55), (55.0, 65.0))  # mínima + 10
+        self.assertNotIn("humedadObjetivo", self.guardado())
+
+    def test_umbral_con_objetivo_de_especie_se_usa_y_se_guarda(self):
+        # Burrito (Sedum morganianum): riega abajo de 15 % y para en 30 % (antes seguía hasta 60 %)
+        self.assertEqual(ajustes.cambiar_umbral(15, 30), (15.0, 30.0))
+        self.assertEqual((config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO), (15.0, 30.0))
+        self.assertEqual(self.guardado(), {"humedadMinima": 15.0, "humedadObjetivo": 30.0})
+
+    def test_el_objetivo_guardado_manda_al_reiniciar(self):
+        ajustes.cambiar_umbral(15, 30)
+        config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO = 35, 60  # "reinicio": los de config.py
+        ajustes.cargar()
+        self.assertEqual((config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO), (15.0, 30.0))
+
+    def test_un_umbral_sin_objetivo_olvida_el_de_especie(self):
+        ajustes.cambiar_umbral(15, 30)
+        ajustes.cambiar_umbral(40)
+        self.assertEqual(self.guardado(), {"humedadMinima": 40.0})
+        config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO = 35, 60
+        ajustes.cargar()
+        self.assertEqual(config.HUMEDAD_MINIMA, 40.0)
+        self.assertGreaterEqual(config.HUMEDAD_OBJETIVO, 50.0)
+
+    def test_objetivo_invalido_no_cambia_nada(self):
+        for minima, objetivo in [(15, 20), (15, 24.9), (50, 95), (15, "x")]:
+            with self.subTest(minima=minima, objetivo=objetivo):
+                with self.assertRaises((ValueError, TypeError)):
+                    ajustes.cambiar_umbral(minima, objetivo)
+        self.assertFalse(os.path.exists(ajustes.RUTA))
+        self.assertEqual(ajustes.cambiar_umbral(15, 25), (15.0, 25.0))  # justo 10 puntos arriba
+
+    def test_objetivo_guardado_invalido_se_ignora(self):
+        with open(ajustes.RUTA, "w", encoding="utf-8") as f:
+            json.dump({"humedadMinima": 15, "humedadObjetivo": 18}, f)
+        antes = (config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO)
+        ajustes.cargar()
+        self.assertEqual((config.HUMEDAD_MINIMA, config.HUMEDAD_OBJETIVO), antes)
+
+    def test_espera_entre_riegos_de_6_horas_para_suculentas(self):
+        self.assertEqual(config.ESPERA_ENTRE_RIEGOS_S, 6 * 3600)
+
     def test_modo_por_defecto_automatico_y_sin_paro(self):
         self.assertEqual(ajustes.modo(), (True, False))
 

@@ -3,6 +3,7 @@ import { FilaAccion } from '@/components/inicio/FilaAccion';
 import { HistorialCard } from '@/components/inicio/HistorialCard';
 import { PrediccionCard } from '@/components/inicio/PrediccionCard';
 import { ResumenDeposito } from '@/components/inicio/ResumenDeposito';
+import { SugerenciaRiegoCard } from '@/components/inicio/SugerenciaRiegoCard';
 import { TarjetaMetrica } from '@/components/inicio/TarjetaMetrica';
 import { Columnas } from '@/components/ui/Columnas';
 import { ErrorConReintento } from '@/components/ui/Estados';
@@ -124,6 +125,8 @@ export default function Inicio() {
         contentContainerStyle={estiloContenido(acomodo, { abajo: ESPACIO_FINAL_PESTANAS })}
         showsVerticalScrollIndicator={false}
       >
+        {/* Solo aparece si la cámara detectó una especie con otro riego (lo confirma una persona) */}
+        <SugerenciaRiegoCard />
         <DiagnosticoCard />
 
         <Text style={s.titulo}>Telemetría</Text>

@@ -53,6 +53,9 @@ public sealed class IoTHubComandos(
         {
             "ventilador" or "lampara" => new { encender = comando.Encender },
             "modo_auto" => new { activo = comando.Activo ?? true },
+            // humedadObjetivo solo si viene (riego por especie): sin él la Raspberry deja el de siempre
+            "umbral" when comando.HumedadObjetivo is not null =>
+                new { humedadMinima = comando.HumedadMinima, humedadObjetivo = comando.HumedadObjetivo },
             "umbral" => new { humedadMinima = comando.HumedadMinima },
             "regar" when comando.VolumenMl is not null => new { volumenMl = comando.VolumenMl },
             "ventilador_umbral" => new { encenderC = comando.EncenderC, apagarC = comando.ApagarC },

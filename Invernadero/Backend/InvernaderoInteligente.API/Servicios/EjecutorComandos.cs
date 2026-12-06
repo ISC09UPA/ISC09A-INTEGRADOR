@@ -41,6 +41,7 @@ public sealed class EjecutorComandos(
     IBitacoraComandos bitacora,
     ComandosOpciones opciones,
     RiegoOpciones riego,
+    SugerenciaRiego sugerencia,
     TimeProvider tiempo,
     ILogger<EjecutorComandos> logger)
 {
@@ -81,13 +82,22 @@ public sealed class EjecutorComandos(
         return new RiegosManualesHoyDto(maximo, hechos, Math.Max(0, maximo - hechos));
     }
 
+    /// <summary>
+    /// "umbral" es de admin, pero un operador puede aplicar exactamente el riego sugerido para la especie que detectó
+    /// la cámara (tarjeta "Ajustar riego" de Inicio): la API lo comprueba con los últimos diagnósticos, no la app.
+    /// </summary>
+    private async Task<bool> UmbralDeEspecieAsync(ComandoDto comando, ClaimsPrincipal usuario, CancellationToken ct) =>
+        comando.Accion == "umbral" && usuario.IsInRole(Roles.Operador) &&
+        await sugerencia.EsElSugeridoAsync(comando, ct);
+
     public async Task<ResultadoComandoDto> EjecutarAsync(
         ComandoDto comando, ClaimsPrincipal usuario, string origen, CancellationToken ct = default)
     {
         // "estado" solo lee y la app lo pide cada pocos segundos: no va a la bitácora
         var registrar = !Politicas.ComandosDeLectura.Contains(comando.Accion);
 
-        if (!(await autorizacion.AuthorizeAsync(usuario, comando, Politicas.EnviarComando)).Succeeded)
+        if (!(await autorizacion.AuthorizeAsync(usuario, comando, Politicas.EnviarComando)).Succeeded &&
+            !await UmbralDeEspecieAsync(comando, usuario, ct))
         {
             var mensaje = MensajeSinPermiso(comando, usuario);
             await RegistrarAsync(comando, usuario, origen, ResultadosComando.SinPermiso, StatusCodes.Status403Forbidden, mensaje);
@@ -222,6 +232,8 @@ public sealed class EjecutorComandos(
             partes.Add($"activo={(activo ? "true" : "false")}");
         if (c.HumedadMinima is { } minima)
             partes.Add($"humedadMinima={minima.ToString(CultureInfo.InvariantCulture)}");
+        if (c.HumedadObjetivo is { } objetivo)
+            partes.Add($"humedadObjetivo={objetivo.ToString(CultureInfo.InvariantCulture)}");
         if (c.EncenderC is { } encenderC)
             partes.Add($"encenderC={encenderC.ToString(CultureInfo.InvariantCulture)}");
         if (c.ApagarC is { } apagarC)
