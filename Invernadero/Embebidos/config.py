@@ -12,8 +12,8 @@ ADS1115_CANAL_HUMEDAD = 0  # el ADS1115 y el BH1750 van por I2C (GPIO 2 y 3)
 ADS1115_CANAL_NIVEL = 1  # sensor de nivel analógico (bornera NIVEL S → ADS A1); None si no hay
 
 # Salidas
-PIN_RELE_BOMBA = 23      # relé 1 (IN1)
-PIN_RELE_VENTILADOR = 24  # relé 2 (IN2)
+PIN_RELE_BOMBA = 24     # relé 1 (IN1)
+PIN_RELE_VENTILADOR = 23  # relé 2 (IN2)
 PIN_RELE_LAMPARA = 27    # relé 3 (IN3), empieza apagada; None si no hay lámpara
 PIN_LED_VERDE = 5
 PIN_LED_ROJO = 6
