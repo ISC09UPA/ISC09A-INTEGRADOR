@@ -12,8 +12,8 @@ ADS1115_CANAL_HUMEDAD = 0  # el ADS1115 y el BH1750 van por I2C (GPIO 2 y 3)
 ADS1115_CANAL_NIVEL = 1  # sensor de nivel analógico (bornera NIVEL S → ADS A1); None si no hay
 
 # Salidas
-PIN_RELE_BOMBA = 23      # relé 1 (IN1)
-PIN_RELE_VENTILADOR = 24  # relé 2 (IN2)
+PIN_RELE_BOMBA = 24     # relé 1 (IN1)
+PIN_RELE_VENTILADOR = 23  # relé 2 (IN2)
 PIN_RELE_LAMPARA = 27    # relé 3 (IN3), empieza apagada; None si no hay lámpara
 PIN_LED_VERDE = 5
 PIN_LED_ROJO = 6
@@ -22,11 +22,11 @@ PIN_LED_AGUA = 13        # LED D8 "AGUA": encendido cuando NO hay agua; None si 
 RELES_ACTIVOS_EN_BAJO = True  # módulo con JD-VCC/optoacoplador: enciende con LOW (confirmar)
 
 # Calibración (voltaje que entrega el sensor al ADS1115)
-HUMEDAD_V_SECO = 2.8     # sensor capacitivo al aire
-HUMEDAD_V_MOJADO = 1.2   # sensor metido en agua
-NIVEL_V_VACIO = 0.0      # calibrar: voltaje del sensor de nivel con el depósito vacío
-NIVEL_V_LLENO = 3.3      # calibrar: voltaje con el depósito lleno
-# Valores de ejemplo de arriba: si siguen así, se avisa al arrancar y "estado" manda nivelCalibrado: false
+HUMEDAD_V_SECO = 3.29    # horquilla resistiva al aire (medido 2026-11-06)
+HUMEDAD_V_MOJADO = 1.5   # PROVISIONAL: medir la horquilla en agua con verificar.py
+NIVEL_V_VACIO = 0.0      # HW-038 fuera del agua
+NIVEL_V_LLENO = 1.25     # HW-038 sumergido (~1.0-1.25 V)
+# Si los voltajes de nivel siguen en el valor de ejemplo, se avisa al arrancar y "estado" manda nivelCalibrado: false
 NIVEL_V_EJEMPLO = (0.0, 3.3)
 
 # Riego (ajustar al calibrar con la planta elegida)
