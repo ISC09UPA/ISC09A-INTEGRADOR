@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Alimentador: Raspberry Pi con cámara, sensor IR y backend .NET.
+Alimentador: Raspberry Pi con sensor IR y cámara propia o de laptop de respaldo.
 
 El sensor inicia cuatro capturas separadas por 0.35 s. No se reinicia el lote
 si se mueve el celular o el animal. El backend consulta Custom Vision y devuelve
@@ -34,6 +34,7 @@ from pathlib import Path
 
 from gpiozero import AngularServo, DistanceSensor, DigitalInputDevice
 from reconocimiento import CLASES, capturar_cuatro, reconocer, reservar_comando
+from camara_remota import reconocer_con_laptop
 
 # ------------------------------------------------------------ Variables de .env
 def cargar_env(ruta: Path) -> None:
@@ -48,7 +49,11 @@ def cargar_env(ruta: Path) -> None:
 
 
 BASE = Path(__file__).resolve().parent
-cargar_env(BASE / ".env")
+# Elegir el respaldo no modifica ni reemplaza el .env original.
+lector_env = argparse.ArgumentParser(add_help=False)
+lector_env.add_argument("--env", default=".env")
+archivo_env, _ = lector_env.parse_known_args()
+cargar_env(BASE / archivo_env.env)
 
 # ---------------------------------------------------------------- Pines (BCM)
 PIN_TRIG = 23
@@ -106,6 +111,9 @@ SB_COLA_COMANDOS = os.environ.get("SERVICEBUS_COMMANDS_QUEUE", "feed-commands")
 SB_COMANDOS_CONN = os.environ.get("SERVICEBUS_COMMANDS_CONNECTION_STRING", "")
 API_URL = os.environ.get("API_URL", "").rstrip("/")
 DEVICE_KEY = os.environ.get("DEVICE_KEY", "")
+FUENTE_CAMARA = os.environ.get("CAMERA_SOURCE", "RASPBERRY").upper()
+CAMARA_LAPTOP_URL = os.environ.get("CAMERA_LAPTOP_URL", "")
+CAMARA_TOKEN = os.environ.get("CAMERA_TOKEN", "")
 TIPO_PRESENCIA = os.environ.get("PRESENCE_SENSOR", "IR").upper()
 PIN_IR = int(os.environ.get("IR_PIN", "17"))
 HABILITAR_DISPENSADOR = os.environ.get("ENABLE_DISPENSER", "false").lower() == "true"
@@ -268,11 +276,16 @@ def iniciar_hardware() -> None:
         hx = None
         print(f"AVISO: HX711 no disponible ({error}). El modo automatico no dispensara.")
 
-    try:
-        camara = Camara()
-    except Exception as error:
+    if FUENTE_CAMARA == "LAPTOP":
+        # El sensor y el motor siguen en la Pi; no se abre Picamera2.
         camara = None
-        print(f"AVISO: camara no disponible ({error}). Se usara identificacion simulada.")
+        print("Respaldo seleccionado: se solicitará la cámara de la laptop por la red local.")
+    else:
+        try:
+            camara = Camara()
+        except Exception:
+            camara = None
+            print("AVISO: cámara Raspberry no disponible. No se identificará automáticamente.")
 
 
 # ------------------------------------------------------------------- Estado
@@ -509,6 +522,8 @@ def procesar_especie(especie: str, confianza: float | None = None,
 
 
 def identificacion_automatica() -> bool:
+    if FUENTE_CAMARA == "LAPTOP":
+        return bool(CAMARA_LAPTOP_URL and CAMARA_TOKEN)
     return camara is not None and bool(API_URL and DEVICE_KEY)
 
 
@@ -516,10 +531,14 @@ def identificar_con_camara(solo_identificar: bool = False) -> None:
     """Captura el lote completo, aunque la imagen o el animal se muevan."""
     global esperando_identificacion, ultimo_ciclo, recognition_id
     try:
-        inicio = time.monotonic()
-        fotos = capturar_cuatro(camara.capturar_jpeg)
-        print(f"4 imágenes capturadas en {time.monotonic() - inicio:.2f} s. Consultando al backend...")
-        resultado = reconocer(API_URL, DEVICE_KEY, DEVICE_ID, fotos)
+        if FUENTE_CAMARA == "LAPTOP":
+            print("Solicitando cuatro fotos a la laptop; el movimiento no reinicia el lote.")
+            resultado = reconocer_con_laptop(CAMARA_LAPTOP_URL, CAMARA_TOKEN, DEVICE_ID)
+        else:
+            inicio = time.monotonic()
+            fotos = capturar_cuatro(camara.capturar_jpeg)
+            print(f"4 imágenes capturadas en {time.monotonic() - inicio:.2f} s. Consultando al backend...")
+            resultado = reconocer(API_URL, DEVICE_KEY, DEVICE_ID, fotos)
         recognition_id = resultado["id"]
         clase = resultado.get("pet")
         confianza = float(resultado.get("confidence", 0))
@@ -532,8 +551,14 @@ def identificar_con_camara(solo_identificar: bool = False) -> None:
         print(f"Mascota confirmada: {clase.replace('_', ' ')} ({confianza:.1%}, {resultado['matches']}/4)")
         if not solo_identificar:
             procesar_especie(especie, confianza, "camara")
+    except RuntimeError as error:
+        # Solo el cliente del respaldo genera estos mensajes fijos, sin datos de conexión.
+        if FUENTE_CAMARA == "LAPTOP":
+            print(str(error))
+        else:
+            print("No se pudo completar el reconocimiento. Revisa cámara y backend.")
     except Exception:
-        # Nunca imprimir la excepción de requests: puede incluir datos de la conexión.
+        # Nunca imprimir excepciones de red: pueden contener datos privados.
         print("No se pudo completar el reconocimiento. Revisa cámara, conexión y configuración del backend.")
     finally:
         with estado_lock:
@@ -816,12 +841,19 @@ def calibrar() -> None:
 # --------------------------------------------------------------------- Main
 def main() -> None:
     parser = argparse.ArgumentParser(description="Alimentador inteligente de mascotas")
+    parser.add_argument("--env", default=".env", help="archivo privado; respaldo: .env.los-temerarios")
     parser.add_argument("--calibrar", action="store_true", help="calibra la celda de carga y termina")
     args = parser.parse_args()
     if args.calibrar:
         calibrar()
         return
 
+    if FUENTE_CAMARA not in ("RASPBERRY", "LAPTOP"):
+        print("CAMERA_SOURCE debe ser RASPBERRY o LAPTOP. No se inició el hardware.")
+        return
+    if FUENTE_CAMARA == "LAPTOP" and not (CAMARA_LAPTOP_URL and CAMARA_TOKEN):
+        print("Falta la configuración de cámara de respaldo. No se inició el hardware.")
+        return
     iniciar_hardware()
     signal.signal(signal.SIGTERM, lambda *_: salir.set())
 

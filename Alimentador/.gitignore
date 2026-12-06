@@ -13,3 +13,10 @@
 
 # La app web se genera en la pipeline, no se guarda compilada en Git.
 Backend/AlimentadorInteligente.API/wwwroot/
+
+# Estado privado y archivos generados del dispositivo y del respaldo.
+**/__pycache__/
+**/.venv/
+**/comandos_procesados.sqlite3*
+**/eventos_pendientes.jsonl
+**/calibracion_peso.json

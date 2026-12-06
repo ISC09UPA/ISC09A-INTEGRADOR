@@ -3,6 +3,11 @@ import time
 from contextlib import closing
 import sqlite3
 
+class ErrorReconocimiento(RuntimeError):
+    """Error HTTP del backend con mensaje fijo que se puede mostrar sin secretos."""
+    pass
+
+
 CLASES = {"perro": "PERRO", "gato": "GATO", "conejo": "CONEJO"}
 
 def capturar_cuatro(capturar, intervalo=0.35, reloj=time.monotonic, esperar=time.sleep):
@@ -23,7 +28,7 @@ def reconocer(api_url, clave, dispositivo, fotos, enviar=None):
     if not respuesta.ok:
         mensajes = {401: "El backend rechazó la clave del dispositivo.", 409: "Vincula el alimentador desde la app.",
                     429: "Hay una identificación en curso. Intenta después.", 503: "Falta configurar un servicio del backend."}
-        raise RuntimeError(mensajes.get(respuesta.status_code, "No se pudo identificar la mascota en el backend."))
+        raise ErrorReconocimiento(mensajes.get(respuesta.status_code, "No se pudo identificar la mascota en el backend."))
     resultado = respuesta.json()
     # El servidor confirma 3/4 con promedio >=90%; si no, pet viene vacío.
     if resultado.get("pet") not in CLASES:
