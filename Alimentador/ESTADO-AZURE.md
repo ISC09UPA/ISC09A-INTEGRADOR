@@ -1,8 +1,26 @@
-# Estado de Azure - 27 de noviembre de 2026
+# Estado de Azure - 5 de diciembre de 2026
 
-## Publicación comprobada
+## Pipeline de despliegue comprobada el 5 de diciembre
 
-Backend .NET 10 publicado por ZIP desde Azure Cloud Shell:
+- Organización privada: `up230562-alimentador`; proyecto `Alimentador`.
+- Pipeline: `Alimentador-Despliegue` (id 1).
+- Ejecución comprobada: `20261206.2` (id 2). Azure numera con fecha UTC; se ejecutó el 5 de diciembre en México.
+- Evidencia: https://dev.azure.com/up230562-alimentador/Alimentador/_build/results?buildId=2
+- Resultado: compilación, 16 comprobaciones, ZIP, artefacto `alimentador-api`, despliegue en App Service y verificación HTTPS correctos.
+- Verificación posterior: `/health` HTTP 200 y `/api/services` HTTP 401 sin clave.
+- Código del backend obtenido de GitHub: rama `carlos/alimentador`, commit `1e8c8ff`.
+- YAML manual: `Alimentador/infra/azure-pipelines-manual.yml`, con copia en el repositorio privado de Azure DevOps, rama `carlos/alimentador`. Solo existe esa rama en ese repositorio nuevo; no se creó ni modificó `main`.
+- Conexión `alimentador-azure`: identidad federada; permisos limitados a `rg-alimentador-2026`; autorizada solo para esta pipeline.
+
+La primera ejecución falló al leer archivos `obj` del repositorio base con marcas de conflicto. Se corrigió regenerando `obj`, `bin` y `.vs` solo en la copia temporal del agente. La segunda ejecución terminó correctamente. No se eliminaron esos archivos del repositorio local o remoto.
+
+La ejecución es **manual**, no automática al hacer push. El asistente de Azure DevOps no muestra el repositorio del grupo con la conexión actual; la cuenta tiene permiso de escritura, pero no de administración. Para activar disparos directos de GitHub queda pendiente la intervención de un administrador de la organización. La pipeline manual obtiene solo la carpeta `Alimentador` desde la rama pública y no cambia el repositorio del grupo.
+
+La publicación cubre el backend Azure preparado en esta rama. El código de Ricardo todavía no se ha fusionado aquí, por lo que no se afirma que la app completa ni el hardware estén desplegados.
+
+## Pruebas iniciales del 27 de noviembre
+
+Backend .NET 10 publicado inicialmente por ZIP desde Azure Cloud Shell y después por la pipeline indicada arriba:
 
 https://alimentador-api-hzrtgt3jmnf64.azurewebsites.net
 
@@ -17,7 +35,7 @@ Se repitieron las 16 comprobaciones del código usando el SDK estable .NET 10.0.
 | Consulta de imagen | GET imagen 0: 200; bytes coinciden con el archivo enviado |
 | Historial | GET: 200; contiene el registro de prueba |
 | Azure Maps | GET mapa: 200, imagen PNG |
-| Azure Email | POST reporte: 202, solicitud aceptada; no acredita entrega al buzón |
+| Azure Email | POST reporte: 202. Entrega confirmada después en el correo escolar: llegó a Spam el 27 de noviembre a las 20:56 de México |
 | Service Bus | Mensaje enviado, recibido y completado en `verification-only`, una cola aislada de diagnóstico |
 
 La imagen artificial comprueba conectividad y recorrido de datos, no la precisión del modelo con mascotas ni la captura con cámara. El registro `45feaba3-b458-4b53-a29d-f6e6bb0027aa` pertenece a esa prueba artificial. No se enviaron órdenes a la cola de alimentación ni se activó hardware. El modelo publicado y el dataset se conservaron.
@@ -57,7 +75,7 @@ La app debe indicarla como referencia aproximada de pruebas y cambiarla cuando e
 1. Conectar las pantallas con las rutas de `CONTRATO-API.md` y probar las acciones desde la app, como exige la rúbrica.
 2. Integrar cámara, infrarrojo y dispensador en Raspberry. El celular sigue mostrando las imágenes de mascotas.
 3. Acordar confirmación física de las órdenes y protección contra reentregas antes de conectar el motor.
-4. Registrar `azure-pipelines.yml` en la organización/proyecto de Azure DevOps del equipo y crear su Service Connection. El archivo está preparado; no se ha activado una pipeline remota. La publicación comprobada fue por ZIP.
-5. Subir los cambios a la rama personal y reunir evidencia de GitHub, dailys y presentación. Estos cambios todavía no están comprometidos ni subidos.
+4. Si se requiere ejecución automática al hacer push, un administrador debe habilitar la conexión directa del repositorio con Azure DevOps. La pipeline manual ya está registrada y probada con despliegue real.
+5. Reunir evidencia de GitHub, dailys y presentación. El backend Azure y la definición de pipeline ya están comprometidos y subidos a `carlos/alimentador`; la integración con el código de Ricardo sigue pendiente.
 
 Los recursos nuevos pueden generar consumo después del 11 de diciembre. No hay apagado o borrado automático programado. Cualquier presupuesto de Azure es una alerta de gasto, no un corte garantizado de consumo.

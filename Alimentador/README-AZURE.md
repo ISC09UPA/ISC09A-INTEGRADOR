@@ -62,15 +62,24 @@ El grupo debe existir previamente. Los nombres llevan un sufijo para evitar coli
 
 ## Pipeline
 
-El YAML está en **Alimentador/azure-pipelines.yml** para respetar el límite de esta carpeta. Azure DevOps permite elegir un YAML en esa ruta; no hace falta modificar `.github` ni `main`.
+La pipeline manual **Alimentador-Despliegue** está registrada en el proyecto privado:
 
-1. Conectar el repositorio con Azure DevOps y crear una pipeline desde ese YAML, usando la rama `carlos/alimentador`.
-2. Crear una Service Connection de Azure Resource Manager, preferentemente con federación, limitada al grupo del proyecto.
-3. Ejecutar primero con `deploy=false`: compila, ejecuta comprobaciones y publica un ZIP.
-4. Cuando existan los recursos, ejecutar con `deploy=true` e indicar el nombre real de la Service Connection y de la Web App obtenido del despliegue Bicep.
-5. Abrir `/health` y probar las funciones con la configuración real. La pipeline despliega el backend; la compilación/despliegue de la app corresponde a su integración con el equipo.
+https://dev.azure.com/up230562-alimentador/Alimentador/_build
 
-La pipeline no se activa en GitHub hasta que se suba la rama y se registre en Azure DevOps. Nunca se ha ejecutado un despliegue remoto solo por agregar el YAML.
+1. Subir el código de `Alimentador` a `carlos/alimentador` en GitHub.
+2. Abrir **Alimentador-Despliegue > Run pipeline** y mantener la rama `carlos/alimentador` del repositorio de Azure DevOps.
+3. Mantener `deploy=true`, conexión `alimentador-azure` y App Service `alimentador-api-hzrtgt3jmnf64`. Con `deploy=false` solo compila, comprueba y genera el paquete.
+4. Esperar a que termine. El despliegue comprueba `/health` con HTTP 200 y una ruta protegida con HTTP 401 sin usar claves de la API.
+
+La definición es `Alimentador/infra/azure-pipelines-manual.yml`. Azure DevOps conserva una copia en su repositorio privado, también en la rama `carlos/alimentador`. El código del backend se descarga desde GitHub al ejecutar; solo se materializa la carpeta `Alimentador`. Si se cambia la definición manual, hay que actualizar también esa copia de Azure DevOps.
+
+La conexión de Azure usa identidad federada y está limitada a `rg-alimentador-2026`; solo esta pipeline tiene permiso para usarla. Las claves de los servicios siguen en App Service y no se pasan al agente.
+
+Se regeneran las carpetas `obj`, `bin` y `.vs` únicamente en la copia temporal del agente porque el repositorio base contiene archivos generados con conflictos. No se eliminan del proyecto local ni de GitHub.
+
+**El despliegue se inicia manualmente: un push de GitHub no lo dispara.** La cuenta puede subir código al repositorio del grupo, pero no administrarlo, y el asistente de Azure DevOps no permite seleccionar ese repositorio con la conexión actual. Un administrador del grupo debe habilitar la integración si se desea el disparo automático. `Alimentador/azure-pipelines.yml` queda preparado para esa conexión directa sin modificar `.github` ni `main`.
+
+La pipeline publica el backend de Azure de esta rama. La unión con el backend y la app de Ricardo sigue pendiente; no despliega código que todavía no se haya integrado en `carlos/alimentador`.
 
 ## Comprobar el código
 
@@ -88,7 +97,7 @@ Las comprobaciones usan respuestas simuladas para revisar el acuerdo de clases, 
 - Equipo de app: conectar las rutas de `CONTRATO-API.md`, mostrar resultados, historial, mapa y correo; completar autenticación de usuarios. `X-Api-Key` sirve para la integración académica privada y debe sustituirse por autenticación de usuarios antes de distribuir una app pública. No incrustar claves de Azure en el frontend.
 - Raspberry: cámara real, sensor infrarrojo, captura de cuatro imágenes sin reinicio y consumidor de la cola. El celular sigue mostrando las imágenes de mascotas. No se ha activado ningún motor con este backend.
 - Hardware: calibrar gramos y límites de alimentación, confirmar ejecución y registrar fallas del dispensador. El máximo de 100 g de la API es un límite de validación de prueba, no una recomendación de alimentación.
-- Cuenta Azure: sesión, suscripción, valores reales, creación de recursos, conexión de pipeline y pruebas de los cinco servicios.
+- Cuenta Azure: mantener la configuración de los recursos y validar el recorrido completo después de integrar el código del equipo. La pipeline manual ya tiene conexión federada al grupo del alimentador.
 - Entrega: dailys propios, evidencia real de aportaciones en GitHub y presentación de cada integrante. Los documentos no sustituyen los commits.
 
 ## Referencias oficiales
