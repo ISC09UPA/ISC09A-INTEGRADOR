@@ -8,9 +8,10 @@ function errorDelServidor(datos: unknown): string | null {
   return typeof error === 'string' && error.trim() ? error : null;
 }
 
-export function mensajeError(e: unknown): string {
+/** `predeterminado` sustituye al mensaje genérico cuando el error no trae uno más específico. */
+export function mensajeError(e: unknown, predeterminado = 'Ocurrió un error inesperado'): string {
   if (!isAxiosError(e)) {
-    return e instanceof Error && e.message ? e.message : 'Ocurrió un error inesperado';
+    return e instanceof Error && e.message ? e.message : predeterminado;
   }
 
   const servidor = errorDelServidor(e.response?.data);
@@ -59,5 +60,5 @@ export function mensajeError(e: unknown): string {
   if (estado === 504) return 'El servidor tardó demasiado en responder. Inténtalo de nuevo.';
   if (estado && estado >= 500) return 'El servidor no pudo procesar la solicitud.';
 
-  return e.message || 'Ocurrió un error inesperado';
+  return e.message || predeterminado;
 }

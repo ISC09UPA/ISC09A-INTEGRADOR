@@ -29,7 +29,9 @@ const CLAVE_TOKEN_FACIAL = 'token_facial';
 let tokenNormalEnMemoria: string | null = null;
 let tokenFacialEnMemoria: string | null = null;
 
-const urlConfigurada = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:5106';
+/** Backend en Azure App Service. Para el backend local define EXPO_PUBLIC_API_URL=http://10.0.2.2:5106 en .env. */
+const URL_AZURE = 'https://locker-backend-n2-hvbkeahdegdbgzd3.centralus-01.azurewebsites.net';
+const urlConfigurada = process.env.EXPO_PUBLIC_API_URL || URL_AZURE;
 
 /**
  * En desarrollo (`npx expo start`) con un celular físico, 10.0.2.2/localhost no llegan a la PC.
