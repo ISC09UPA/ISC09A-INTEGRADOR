@@ -11,8 +11,9 @@
 #     a) OIDC (recomendado): AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
 #     b) Perfil de publicación: AZURE_WEBAPP_PUBLISH_PROFILE
 #   Secreto opcional para la app: EXPO_TOKEN
-#
-# Igual que ci.yml: debe estar en <raíz del repo>/.github/workflows para que GitHub lo ejecute.
+#   Valores actuales: AZURE_WEBAPP_NAME=locker-backend-n2,
+#     API_URL=https://locker-backend-n2-hvbkeahdegdbgzd3.centralus-01.azurewebsites.net
+#   Mientras AZURE_WEBAPP_NAME no exista, el job del backend se omite (no falla).
 name: CD LockerSmart
 
 on:
@@ -60,7 +61,7 @@ jobs:
   backend:
     name: Backend -> Azure App Service
     needs: preparar
-    if: github.event_name != 'workflow_dispatch' || inputs.desplegar_backend
+    if: vars.AZURE_WEBAPP_NAME != '' && (github.event_name != 'workflow_dispatch' || inputs.desplegar_backend)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:

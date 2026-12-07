@@ -31,7 +31,6 @@ Sorpresa/
 │   ├── herramientas/                    utilidades (simular_evento.py)
 │   └── legado/                          programas anteriores (CodigoLocker*, .ino); no se usan
 ├── docs/                            guías (ver abajo) y colección de Postman
-├── .github/workflows/               CI (ci.yml) y CD (cd.yml)
 └── _archivo/                        compilaciones y .zip viejos (ignorada por git; se puede borrar)
 ```
 
@@ -62,7 +61,7 @@ npx expo start            # en el celular usa la IP de tu PC automáticamente
 | Recorrido de celular | `node Frontend/mobile/pruebas/recorrido_celular.mjs <carpeta-capturas>` |
 | App | `cd Frontend/mobile && npx tsc --noEmit && npx expo lint` |
 
-Todo esto corre en el CI (`.github/workflows/ci.yml`).
+Todo esto corre en el CI (`.github/workflows/sorpresa-locker-ci.yml`, en la raíz del repo `ISC09A-INTEGRADOR`). El CD está en `sorpresa-locker-cd.yml`.
 
 ## Documentación
 

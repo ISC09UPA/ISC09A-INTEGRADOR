@@ -386,14 +386,14 @@ Las compilaciones y `.zip` antiguos quedaron en `_archivo/` (ignorada por git). 
 
 ### 8.1 Ubicación de los workflows
 
-GitHub solo ejecuta los workflows que están en `<raíz-del-repo>/.github/workflows`.
+GitHub solo ejecuta los workflows que están en `<raíz-del-repo>/.github/workflows`, por eso viven en la raíz de `ISC09A-INTEGRADOR`:
 
-| Estructura | Qué hacer |
-|---|---|
-| `Sorpresa` es la raíz del repo | Ya funciona: `Sorpresa/.github/workflows/ci.yml` y `cd.yml` |
-| `Sorpresa` es una subcarpeta (repo `ISC09A-INTEGRADOR`) | Copia `ci.yml` y `cd.yml` a `ISC09A-INTEGRADOR/.github/workflows/`. No hay que editarlos: detectan la carpeta `Sorpresa` solos |
+- `.github/workflows/sorpresa-locker-ci.yml` (CI)
+- `.github/workflows/sorpresa-locker-cd.yml` (CD)
 
-### 8.2 Qué hace el CI (`ci.yml`)
+El prefijo `sorpresa-locker-` evita choques con los workflows de otros equipos. El CI solo se dispara con cambios en `Sorpresa/**` o en esos dos archivos.
+
+### 8.2 Qué hace el CI (`sorpresa-locker-ci.yml`)
 
 | Job | Contenido |
 |---|---|
@@ -446,7 +446,7 @@ En *Settings → Secrets and variables → Actions*:
 | Secreto | `AZURE_WEBAPP_PUBLISH_PROFILE` | opción 2 |
 | Secreto | `EXPO_TOKEN` | expo.dev → *Account settings → Access tokens* |
 
-### 8.5 Qué hace el CD (`cd.yml`)
+### 8.5 Qué hace el CD (`sorpresa-locker-cd.yml`)
 
 Se dispara cuando el CI termina **en verde en `main`**. También se puede lanzar a mano en *Actions → CD LockerSmart → Run workflow*.
 

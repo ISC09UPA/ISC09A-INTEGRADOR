@@ -131,7 +131,10 @@ public sealed class AzureServiceBusEventsWorker(
                     throw new JsonException("La confirmación requiere CommandId.");
                 var command = await db.ComandosDispositivo.FirstOrDefaultAsync(
                     x => x.CommandId == evt.CommandId, CancellationToken.None);
-                if (command is null || command.LockerCodigo != evt.LockerCodigo)
+                // Un comando registrado solo lo puede confirmar su propio locker.
+                if (command is not null && command.LockerCodigo != evt.LockerCodigo)
+                    throw new InvalidOperationException("CommandId asociado a otro locker.");
+                if (command is null)
                 {
                     // Puede ser un comando efimero (ej. captura de rostro para login) no persistido en BD.
                     logger.LogWarning("Confirmacion para comando no registrado en BD (posible comando efimero). CommandId={CommandId}", evt.CommandId);

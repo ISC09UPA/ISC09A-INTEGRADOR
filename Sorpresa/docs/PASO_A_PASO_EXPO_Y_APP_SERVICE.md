@@ -151,7 +151,7 @@ Archivos preparados en `backend/herramientas/app_service/`:
 | `configurar_app_service.ps1` | Aplica los ajustes generales y las variables. Puede copiar tus secretos desde User Secrets. |
 | `publicar_app_service.ps1` | Publica a mano: `dotnet publish` + zip deploy + prueba de `/api/salud`. |
 
-Además está el **CD automático** (`.github/workflows/cd.yml`), que publica al hacer push a `main`.
+Además está el **CD automático** (`.github/workflows/sorpresa-locker-cd.yml` en la raíz del repo), que publica cuando el CI pasa en `main`.
 Revisa la [AZURE_PASO_A_PASO.md §8](AZURE_PASO_A_PASO.md).
 
 ### B1. Con la CLI (recomendado: 3 comandos)

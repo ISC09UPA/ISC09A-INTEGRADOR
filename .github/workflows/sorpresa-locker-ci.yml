@@ -1,23 +1,22 @@
 # CI de LockerSmart: backend (.NET), agente Raspberry (Python), integración real
 # backend <-> agente <-> WebSocket, app (Expo) y recorrido de celular con Playwright.
 #
-# IMPORTANTE: GitHub solo ejecuta workflows ubicados en <raíz del repo>/.github/workflows.
-# - Si "Sorpresa" es la raíz del repositorio, este archivo ya funciona.
-# - Si "Sorpresa" es una subcarpeta (repo ISC09A-INTEGRADOR), copia este archivo a
-#   .github/workflows/ en la raíz. El paso "Ubicar proyecto" detecta la carpeta solo.
+# Vive en la raíz del repo (ISC09A-INTEGRADOR), que es donde GitHub busca los workflows.
+# Solo se dispara con cambios en Sorpresa/ o en los workflows del locker, para no correr
+# en los PR de los demás equipos.
 name: CI LockerSmart
 
 on:
   push:
-    branches: [main, locker]
+    branches: [main, locker, locker-develop]
     paths:
       - 'Sorpresa/**'
-      - 'backend/**'
-      - 'raspberry/**'
-      - 'Frontend/**'
-      - '.github/workflows/**'
+      - '.github/workflows/sorpresa-locker-*.yml'
   pull_request:
-    branches: [main, locker]
+    branches: [main, locker, locker-develop]
+    paths:
+      - 'Sorpresa/**'
+      - '.github/workflows/sorpresa-locker-*.yml'
   workflow_dispatch:
 
 permissions:

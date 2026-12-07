@@ -3,7 +3,7 @@
   Publica el backend en Azure App Service a mano: dotnet publish + zip deploy + prueba de humo.
 
 .DESCRIPTION
-  Alternativa sencilla al CD de GitHub Actions (.github/workflows/cd.yml). No sube secretos:
+  Alternativa sencilla al CD de GitHub Actions (.github/workflows/sorpresa-locker-cd.yml). No sube secretos:
   quita appsettings.Development.json y appsettings.Example.json del paquete.
   Al terminar consulta /api/salud (debe decir "ok") y /api/lockers (debe responder 401).
 

@@ -632,8 +632,11 @@ class T13CicloCompletoPiSimuladaTests(unittest.TestCase):
         self.assertEqual(cmd["respuestaDispositivo"], "Apertura confirmada por el sensor de puerta")
         self.assertFalse(http("GET", f"/api/lockers/{renta['lockerId']}", token=tok).json["puertaCerrada"])
 
-        # Con la puerta abierta no se acepta otro comando.
-        self.assertEqual(http("POST", f"/api/dispositivos/rentas/{renta['id']}/abrir", token=facial).status, 409)
+        # Con la puerta abierta se acepta otro comando: el sensor puede no ser confiable y
+        # la Pi decide en el momento (DeviceEndpoints ya no bloquea por PuertaCerrada).
+        otra = http("POST", f"/api/dispositivos/rentas/{renta['id']}/abrir", token=facial)
+        self.assertEqual(otra.status, 202, otra)
+        self.assertIn(self.esperar_comando(tok, otra.json["commandId"])["estado"], ESTADOS_FINALES)
 
         d = http("POST", "/__pi/devolver")
         self.assertEqual(d.status, 200, d)

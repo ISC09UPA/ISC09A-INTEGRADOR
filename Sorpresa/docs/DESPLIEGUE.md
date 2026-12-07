@@ -116,7 +116,7 @@ node Frontend/mobile/pruebas/recorrido_celular.mjs <dir>  # incluye modo sin con
 | Notificaciones | Expo Push al abrir/rechazar/expirar, renta por vencer (30 min), excedida o finalizada; `PUT /api/auth/me/push-token` | registro del token (dispositivo físico), tocar la notificación abre la renta | — |
 | Estado del locker | `Latido` actualiza `UltimoLatidoUtc`; `MonitorLatidosWorker` avisa `LOCKER_SIN_LATIDO`; en producción solo se rentan lockers con latido | "Sin señal del locker" | `HEARTBEAT_SECONDS` (60) |
 | Escala y monitoreo | Redis opcional (idempotencia + difusión WebSocket entre instancias), Application Insights, migraciones automáticas | — | — |
-| CI/CD | `.github/workflows/ci.yml` (build, Pi, integración, app, Playwright) y `cd.yml` (App Service, EAS, paquete Pi) | | |
+| CI/CD | `.github/workflows/sorpresa-locker-ci.yml` (build, Pi, integración, app, Playwright) y `sorpresa-locker-cd.yml` (App Service, EAS, paquete Pi), en la raíz del repo | | |
 
 ```bash
 node --test backend/pruebas/mejoras.test.mjs   # con el host de pruebas en :5106

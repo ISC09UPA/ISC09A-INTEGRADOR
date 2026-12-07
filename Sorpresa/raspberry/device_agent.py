@@ -703,7 +703,7 @@ class DeviceAgent:
         elif accion == "capturarrostro":
             event = self._handle_capture(command)
         elif accion != "abrir":
-            event = self._command_event(command, False, f"Accion no soportada: {command.get('accion')}")
+            event = self._command_event(command, False, f"Acción no soportada: {command.get('accion')}")
         elif self.hw.simulation:
             # En simulación no hubo acción física verificable: no se afirma ejecución.
             event = self._command_event(command, False, "SIMULACIÓN: no se verificó ejecución física")
@@ -726,11 +726,11 @@ class DeviceAgent:
                     else:
                         # Sensor no confiable: se pulso el rele. No se afirma puerta abierta en el evento/cache,
                         # pero SI se marca apertura_confirmada para guardar contexto de renta (devolucion).
-                        event = self._command_event(command, True, "Apertura comandada (sin confirmacion de sensor de puerta)",
+                        event = self._command_event(command, True, "Apertura comandada (sin confirmación de sensor de puerta)",
                                                     puerta_cerrada=_PUERTA_DESDE_CACHE)
                         apertura_confirmada = True
                 else:
-                    event = self._command_event(command, False, "El hardware no confirmo la apertura")
+                    event = self._command_event(command, False, "El hardware no confirmó la apertura")
 
         # Guardar antes de publicar evita repetir la activación si hay redelivery.
         self.store.put(cid, event)
