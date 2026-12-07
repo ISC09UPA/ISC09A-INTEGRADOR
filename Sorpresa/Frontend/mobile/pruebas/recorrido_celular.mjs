@@ -234,7 +234,7 @@ await paso('Detalle: extender +1 h muestra el nuevo costo', async () => {
   rentaSincronizada = renta;
   await page.goto(`${APP}/rentas/${renta.id}`, { waitUntil: 'networkidle' });
   await page.locator('[data-testid=extender-1]:visible').first().click();
-  await page.getByText('Se agregaron 1 h a tu renta.').first().waitFor({ timeout: 8000 });
+  await page.getByText(/Se agregaron 1 h \(\$\d+\.\d{2} MXN\) a tu renta\./).first().waitFor({ timeout: 8000 });
   const despues = (await api('GET', `/api/rentas/${renta.id}`, login.json.token)).json;
   if (!(new Date(despues.fin) > new Date(renta.fin))) throw new Error('fin no cambió');
   if (!(Number(despues.costo) > Number(renta.costo))) throw new Error(`costo ${renta.costo} -> ${despues.costo}`);

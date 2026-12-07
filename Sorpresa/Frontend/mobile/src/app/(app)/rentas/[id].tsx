@@ -20,6 +20,7 @@ import {
   colors, font, pastel, radius, rentaEstadoColor, rentaEstadoTinte,
 } from '@/constants/tokens';
 import { formatearFecha, formatearPeso } from '@/utils/fechas';
+import { formatearDinero } from '@/utils/dinero';
 import type { Renta } from '@/types';
 
 export default function DetalleRenta() {
@@ -102,7 +103,7 @@ export default function DetalleRenta() {
             <RentaDato etiqueta="Fecha de vencimiento" valor={formatearFecha(renta.fin)} />
             <RentaDato etiqueta="Peso declarado" valor={formatearPeso(renta.pesoDeclaradoKg)} />
             {renta.costo !== undefined && renta.costo !== null && (
-              <RentaDato etiqueta="Costo" valor={`$${Number(renta.costo).toFixed(2)} MXN`} />
+              <RentaDato etiqueta="Total" valor={formatearDinero(renta.costo)} />
             )}
             {renta.pesoInicialKg !== null && (
               <RentaDato etiqueta="Peso inicial" valor={formatearPeso(renta.pesoInicialKg)} />

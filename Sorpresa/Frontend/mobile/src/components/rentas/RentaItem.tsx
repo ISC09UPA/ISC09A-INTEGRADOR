@@ -5,6 +5,7 @@ import RentaDato from './RentaDato';
 import { useDiseno } from '@/hooks/useDiseno';
 import { colors, font, pastel, radius, rentaEstadoColor, rentaEstadoTinte } from '@/constants/tokens';
 import { formatearFecha, formatearPeso } from '@/utils/fechas';
+import { formatearDinero } from '@/utils/dinero';
 import type { Locker, Renta } from '@/types';
 
 interface Props {
@@ -38,6 +39,9 @@ export default function RentaItem({ renta, locker, onPress }: Props) {
           <RentaDato etiqueta="Inicio" valor={formatearFecha(renta.inicio)} />
           <RentaDato etiqueta="Vencimiento" valor={formatearFecha(renta.fin)} />
           <RentaDato etiqueta="Peso declarado" valor={formatearPeso(renta.pesoDeclaradoKg)} />
+          {renta.costo !== undefined && renta.costo !== null && (
+            <RentaDato etiqueta="Total" valor={formatearDinero(renta.costo)} />
+          )}
           {renta.pesoInicialKg !== null && (
             <RentaDato etiqueta="Peso inicial" valor={formatearPeso(renta.pesoInicialKg)} />
           )}

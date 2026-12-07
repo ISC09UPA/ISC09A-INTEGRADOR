@@ -9,6 +9,8 @@ import { useConexion } from '@/api/conexion';
 import { useAuth } from '@/context/AuthContext';
 import { colors, font, pastel, radius } from '@/constants/tokens';
 import { confirmar } from '@/utils/confirmar';
+import { formatearDinero } from '@/utils/dinero';
+import { useTarifa } from '@/hooks/useTarifa';
 import type { Renta } from '@/types';
 
 const OPCIONES_HORAS = [1, 2, 4];
@@ -25,6 +27,7 @@ export default function GestionRenta({ renta, onCambio }: Props) {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
+  const tarifa = useTarifa();
 
   const esDueno = usuario?.id === renta.usuarioId;
   const esAdmin = usuario?.rol === 'Administrador';
@@ -47,7 +50,8 @@ export default function GestionRenta({ renta, onCambio }: Props) {
   };
 
   const extender = (horas: number) =>
-    ejecutar(`ext-${horas}`, () => extenderRenta(renta.id, horas), `Se agregaron ${horas} h a tu renta.`);
+    ejecutar(`ext-${horas}`, () => extenderRenta(renta.id, horas),
+      `Se agregaron ${horas} h (${formatearDinero(tarifa * horas)}) a tu renta.`);
 
   const cancelar = async () => {
     if (!(await confirmar('Cancelar renta', 'El locker se liberará y la renta no tendrá costo. ¿Continuar?', 'Cancelar renta'))) return;
@@ -76,8 +80,8 @@ export default function GestionRenta({ renta, onCambio }: Props) {
           {OPCIONES_HORAS.map((h) => (
             <View key={h} style={s.opcion}>
               <Boton
-                titulo={`+${h} h`}
-                etiqueta={`Extender ${h} horas`}
+                titulo={`+${h} h · $${(tarifa * h).toFixed(0)}`}
+                etiqueta={`Extender ${h} horas por ${formatearDinero(tarifa * h)}`}
                 testID={`extender-${h}`}
                 variante="claro"
                 onPress={() => void extender(h)}

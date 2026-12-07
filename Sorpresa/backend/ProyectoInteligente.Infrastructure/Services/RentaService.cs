@@ -11,10 +11,15 @@ public class RentaService(AppDbContext db, IConfiguration? cfg = null) : IRentaS
 {
     public const int MaxHorasExtension = 72;
 
-    /// <summary>Tarifa por hora (MXN). Configurable en Rentas:TarifaPorHora.</summary>
-    private decimal TarifaPorHora =>
-        decimal.TryParse(cfg?["Rentas:TarifaPorHora"], System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var t) && t >= 0 ? t : 15m;
+    /// <summary>Tarifa por hora predeterminada (MXN) si Rentas:TarifaPorHora no está configurada.</summary>
+    public const decimal TarifaPorHoraPredeterminada = 15m;
+
+    /// <summary>Tarifa por hora (MXN) configurada en Rentas:TarifaPorHora; nunca es 0 ni negativa.</summary>
+    public static decimal LeerTarifaPorHora(IConfiguration? configuracion) =>
+        decimal.TryParse(configuracion?["Rentas:TarifaPorHora"], System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var t) && t > 0 ? t : TarifaPorHoraPredeterminada;
+
+    private decimal TarifaPorHora => LeerTarifaPorHora(cfg);
 
     /// <summary>Si es true, solo se asignan lockers cuya Raspberry envió latido reciente.</summary>
     private bool ExigirLatido => string.Equals(cfg?["Dispositivos:ExigirLatidoParaRentar"], "true",

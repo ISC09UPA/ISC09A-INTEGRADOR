@@ -47,6 +47,13 @@ public static class RentaEndpoints
     {
         var g = app.MapGroup("/api/rentas").RequireAuthorization();
 
+        // Precio vigente para que la app muestre el total antes de crear la renta.
+        g.MapGet("/tarifa", (IConfiguration configuracion) => Results.Ok(new
+        {
+            tarifaPorHora = LockerSmart.Infrastructure.Services.RentaService.LeerTarifaPorHora(configuracion),
+            moneda = "MXN"
+        }));
+
         // Crear una renta para el usuario autenticado.
         // Si la app envía "Idempotency-Key" (p. ej. al reenviar una renta creada sin conexión),
         // un reintento con la misma clave devuelve la renta ya creada en lugar de duplicarla.

@@ -17,6 +17,8 @@ import { useLockers } from '@/hooks/useLockers';
 import { useDiseno } from '@/hooks/useDiseno';
 import { colors, font, pastel } from '@/constants/tokens';
 import { formatearPeso } from '@/utils/fechas';
+import { formatearDinero } from '@/utils/dinero';
+import { useTarifa } from '@/hooks/useTarifa';
 import type { Renta } from '@/types';
 
 export default function NuevaRenta() {
@@ -30,6 +32,11 @@ export default function NuevaRenta() {
   const [enviando, setEnviando] = useState(false);
   const [creada, setCreada] = useState<Renta | null>(null);
   const [encolada, setEncolada] = useState(false);
+  const tarifa = useTarifa();
+  const horasCapturadas = Number(duracion);
+  const totalEstimado = Number.isInteger(horasCapturadas) && horasCapturadas > 0
+    ? tarifa * horasCapturadas
+    : null;
 
   const locker = useMemo(
     () => lockers.lockers.find((l) => l.id === creada?.lockerId),
@@ -110,6 +117,17 @@ export default function NuevaRenta() {
           onChangeText={(texto) => { setDuracion(texto); setCreada(null); }}
         />
 
+        <Vidrio tinte={pastel.cielo} style={s.precio}>
+          <Text style={[s.precioTexto, { fontSize: d.texto }]}>
+            Precio: {formatearDinero(tarifa)} por hora
+          </Text>
+          <Text style={[s.precioTotal, { fontSize: d.estrecho ? 15 : 17 }]} testID="total-estimado">
+            {totalEstimado === null
+              ? 'Escribe las horas para ver el total'
+              : `Total: ${formatearDinero(totalEstimado)} (${horasCapturadas} h)`}
+          </Text>
+        </Vidrio>
+
         {(!!error || modoVista) && (
           <Vidrio tinte={pastel.rosa} style={s.error}>
             <Text style={s.errorTexto}>{modoVista ? MENSAJE_RENTAS_DEMO : error}</Text>
@@ -152,6 +170,9 @@ export default function NuevaRenta() {
           <Text style={[s.confirmacionTexto, { fontSize: d.texto }]}>
             Peso declarado: {formatearPeso(creada.pesoDeclaradoKg)}
           </Text>
+          <Text style={[s.confirmacionTitulo, { fontSize: d.texto }]}>
+            Total a pagar: {formatearDinero(creada.costo)}
+          </Text>
           <Boton
             titulo="Ver detalle de la renta"
             icono="arrow-right"
@@ -185,6 +206,9 @@ const s = StyleSheet.create({
   forma: { gap: 14 },
   error: { padding: 12 },
   errorTexto: { fontFamily: font.regular, fontSize: 13, color: colors.alerta },
+  precio: { padding: 12, gap: 2 },
+  precioTexto: { fontFamily: font.regular, color: colors.textoSuave },
+  precioTotal: { fontFamily: font.bold, color: colors.texto },
   confirmacion: { gap: 10 },
   confirmacionTitulo: { fontFamily: font.bold, color: colors.texto },
   confirmacionTexto: { fontFamily: font.regular, color: colors.textoSuave },

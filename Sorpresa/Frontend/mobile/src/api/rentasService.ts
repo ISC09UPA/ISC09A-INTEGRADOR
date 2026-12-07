@@ -11,6 +11,14 @@ export function crearRenta(datos: CrearRentaRequest, claveIdempotencia: string):
     .then((r) => r.data);
 }
 
+export interface Tarifa {
+  tarifaPorHora: number;
+  moneda: string;
+}
+
+/** Precio vigente por hora (lo define el backend en Rentas:TarifaPorHora). */
+export const obtenerTarifa = () => client.get<Tarifa>('/api/rentas/tarifa').then((r) => r.data);
+
 export interface PaginaRentas {
   rentas: Renta[];
   total: number;
