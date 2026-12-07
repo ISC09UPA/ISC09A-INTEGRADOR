@@ -11,7 +11,7 @@
       },
       "env": {
         "EXPO_PUBLIC_MODO_VISTA": "0",
-        "EXPO_PUBLIC_API_URL": "https://REEMPLAZAR-con-tu-app.azurewebsites.net"
+        "EXPO_PUBLIC_API_URL": "https://locker-backend-n2-hvbkeahdegdbgzd3.centralus-01.azurewebsites.net"
       },
       "channel": "preview"
     },
@@ -19,7 +19,7 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_MODO_VISTA": "0",
-        "EXPO_PUBLIC_API_URL": "https://REEMPLAZAR-con-tu-app.azurewebsites.net"
+        "EXPO_PUBLIC_API_URL": "https://locker-backend-n2-hvbkeahdegdbgzd3.centralus-01.azurewebsites.net"
       },
       "channel": "production"
     }
