@@ -159,7 +159,7 @@ function crearEstilos({ ancho, alto, margen, anchoContenido, espacio, compacto }
 }
 
 export default function Login() {
-  const { iniciarSesion, iniciarSesionFacial, avisoSesion, limpiarAviso } = useAuth();
+  const { iniciarSesion, iniciarSesionFacial, iniciarSesionFacialConLocker, avisoSesion, limpiarAviso } = useAuth();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const claveRef = useRef<TextInput>(null);
@@ -168,6 +168,8 @@ export default function Login() {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
   const [modoFacial, setModoFacial] = useState(false);
+  const [usarCamaraLocker, setUsarCamaraLocker] = useState(false);
+  const [codigoLocker, setCodigoLocker] = useState('L-01');
   const [foto, setFoto] = useState<FotoAdjunto | null>(null);
   const [cargandoFacial, setCargandoFacial] = useState(false);
   const [verClave, setVerClave] = useState(false);
@@ -214,18 +216,35 @@ export default function Login() {
   };
 
   const entrarConRostro = async () => {
-    setError('');
-    limpiarAviso();
-    if (!foto) {
-      setError('La fotografía es obligatoria para iniciar sesión con el rostro.');
+    if (usarCamaraLocker) {
+      const codigo = codigoLocker.trim();
+      if (!codigo) {
+        setError('Indica el código del locker (ej. L-01).');
+        return;
+      }
+      setError('');
+      limpiarAviso();
+      setCargandoFacial(true);
+      try {
+        await iniciarSesionFacialConLocker(codigo);
+      } catch (e) {
+        setError(mensajeError(e, 'No se pudo validar tu rostro con la cámara del locker.'));
+      } finally {
+        setCargandoFacial(false);
+      }
       return;
     }
+    if (!foto) {
+      setError('Toma o selecciona una fotografía para validar tu rostro.');
+      return;
+    }
+    setError('');
+    limpiarAviso();
     setCargandoFacial(true);
     try {
       await iniciarSesionFacial(foto);
     } catch (e) {
-      setModoFacial(true);
-      setError(mensajeError(e));
+      setError(mensajeError(e, 'No se pudo validar tu rostro.'));
     } finally {
       setCargandoFacial(false);
     }
@@ -401,22 +420,57 @@ export default function Login() {
               </Vidrio>
             </Pressable>
 
-            {modoFacial && (
+                        {modoFacial && (
               <View style={s.facial}>
                 <Text style={s.facialTitulo}>Validación facial</Text>
                 <Text style={s.facialTexto}>
                   La fotografía es obligatoria. El token facial dura 10 minutos; si vence,
                   vuelve a validar tu rostro para abrir el locker.
                 </Text>
-                <SelectorFoto
-                  titulo="Foto del rostro"
-                  descripcion="Usa la cámara frontal o una foto reciente en la que se vea tu rostro."
-                  obligatoria
-                  camaraFrontal
-                  foto={foto}
-                  onCambiar={setFoto}
-                />
+
                 <Pressable
+                  onPress={() => { setUsarCamaraLocker((v) => !v); setError(''); limpiarAviso(); }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [s.botonSecundario, pressed && s.botonPresionado]}
+                >
+                  <Vidrio style={s.botonVidrioSecundario} tinte={pastel.menta} estilo="clear" interactivo>
+                    <Feather name={usarCamaraLocker ? 'smartphone' : 'video'} size={icono} color={colors.verdeOscuro} />
+                    <Text style={s.botonTexto}>
+                      {usarCamaraLocker ? 'Usar foto del teléfono' : 'Usar cámara del locker (Raspberry)'}
+                    </Text>
+                  </Vidrio>
+                </Pressable>
+
+                {usarCamaraLocker ? (
+                  <View style={{ gap: 8 }}>
+                    <Text style={s.facialTexto}>
+                      Mira a la cámara conectada al locker y presiona el botón. La Pi tomará la foto y el sistema la validará.
+                    </Text>
+                    <Text style={s.etiquetaCampo}>Código del locker</Text>
+                    <Vidrio style={[s.campo]} tinte={colors.superficie} estilo="clear">
+                      <Feather name="box" size={icono} color={colors.textoSuave} />
+                      <TextInput
+                        style={s.input}
+                        placeholder="L-01"
+                        placeholderTextColor={colors.textoSuave}
+                        autoCapitalize="characters"
+                        value={codigoLocker}
+                        onChangeText={setCodigoLocker}
+                      />
+                    </Vidrio>
+                  </View>
+                ) : (
+                  <SelectorFoto
+                    titulo="Foto del rostro"
+                    descripcion="Usa la cámara frontal o una foto reciente en la que se vea tu rostro."
+                    obligatoria
+                    camaraFrontal
+                    foto={foto}
+                    onCambiar={setFoto}
+                  />
+                )}
+
+<Pressable
                   disabled={cargandoFacial}
                   onPress={entrarConRostro}
                   accessibilityRole="button"

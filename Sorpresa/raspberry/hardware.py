@@ -33,6 +33,25 @@ def _env_int(name, default):
         raise HardwareError(f"{name} debe ser entero") from exc
 
 
+def _parse_weight_presets(texto):
+    """WEIGHT_PRESETS="maleta:2.5,cuaderno:0.6" -> {"maleta": 2.5, "cuaderno": 0.6}."""
+    presets = {}
+    for trozo in (texto or "").split(","):
+        if ":" not in trozo:
+            continue
+        nombre, valor = trozo.split(":", 1)
+        nombre = nombre.strip().lower()
+        if not nombre:
+            continue
+        try:
+            kg = float(valor)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(kg) and kg > 0:
+            presets[nombre] = round(kg, 3)
+    return presets
+
+
 class _HX711Adapter:
     """Adaptador pasivo del HX711; el muestreo lo ejecuta `_SensorSampler`."""
 
@@ -306,18 +325,27 @@ class _PresenceTracker:
 
     No consulta GPIO: recibe las cachés ya muestreadas. Mantiene separados el
     estado confirmado (histéresis) y el estado de la lectura actual.
+
+    ``require_weight=False`` (PRESENCE_REQUIRE_WEIGHT=false) sirve para plantas
+    donde el HX711 es inestable: la presencia se decide con distancia + puerta y
+    el peso solo se reporta como dato informativo/respaldo.
     """
 
-    def __init__(self, weight_threshold_kg, distance_cm, confirm_samples):
+    def __init__(self, weight_threshold_kg, distance_cm, confirm_samples, *,
+                 require_weight=True, weight_max_kg=10.0):
         if not math.isfinite(weight_threshold_kg) or weight_threshold_kg <= 0:
             raise HardwareError("PRESENCE_WEIGHT_THRESHOLD_KG debe ser mayor que cero")
         if not math.isfinite(distance_cm) or distance_cm <= 0:
             raise HardwareError("PRESENCE_DISTANCE_CM debe ser mayor que cero")
         if confirm_samples < 1:
             raise HardwareError("PRESENCE_CONFIRM_SAMPLES debe ser al menos 1")
+        if not math.isfinite(weight_max_kg) or weight_max_kg <= weight_threshold_kg:
+            raise HardwareError("WEIGHT_MAX_KG debe ser mayor que PRESENCE_WEIGHT_THRESHOLD_KG")
         self.weight_threshold_kg = weight_threshold_kg
+        self.weight_max_kg = weight_max_kg
         self.distance_cm = distance_cm
         self.confirm_samples = confirm_samples
+        self.require_weight = bool(require_weight)
 
         self._lock = threading.Lock()
         self._confirmed_state = PRESENCE_INDETERMINADO
@@ -327,31 +355,53 @@ class _PresenceTracker:
         self._detail = "sin_lecturas"
         self._snapshot = self._build_snapshot(None, None, None)
 
-    @staticmethod
-    def _is_usable_weight(weight):
-        return (weight is not None and math.isfinite(weight) and weight >= 0.0)
+    def _is_usable_weight(self, weight):
+        # Fuera de [0, WEIGHT_MAX_KG] la lectura es implausible (HX711 con
+        # descalibración/ruido eléctrico): se descarta, no se publica ni cuenta.
+        return (weight is not None and math.isfinite(weight)
+                and 0.0 <= weight <= self.weight_max_kg)
 
     @staticmethod
     def _is_usable_distance(distance):
         return distance is not None and math.isfinite(distance) and distance >= 0.0
 
-    def _build_snapshot(self, weight, distance, door_closed):
+    def _build_snapshot(self, weight, distance, door_closed, weight_source=None):
         detected = (False if self._confirmed_state == PRESENCE_EMPTY else
                     True if self._confirmed_state == PRESENCE_OCCUPIED else None)
         return {
             "pesoKg": weight,
+            # "sensor" = lectura real del HX711; "respaldo" = peso configurado por objeto.
+            "pesoFuente": weight_source,
             "distanciaCm": distance,
             "puertaCerrada": door_closed,
             "estadoPresencia": self._confirmed_state,
             "presenciaDetectada": detected,
             "lecturasValidas": {
-                "peso": self._is_usable_weight(weight),
+                "peso": self._is_usable_weight(weight) and weight_source != "respaldo",
                 "distancia": self._is_usable_distance(distance),
                 "puerta": door_closed is not None,
             },
             "estadoLectura": self._current_state,
             "detalle": self._detail,
         }
+
+    def _resolve_reported_weight(self, weight, state, fallback_kg):
+        """Peso que se publica: el real si es coherente; si no, el de respaldo.
+
+        Devuelve (peso, fuente). En modo con peso no confiable, mientras hay
+        objeto se publica el peso configurado para ese objeto cuando el sensor
+        no alcanza el umbral (lectura inestable), y el real en caso contrario.
+        """
+        tiene_respaldo = (fallback_kg is not None and math.isfinite(fallback_kg)
+                          and fallback_kg > 0)
+        if self._is_usable_weight(weight):
+            if not self.require_weight and state == PRESENCE_OCCUPIED and tiene_respaldo \
+                    and weight < self.weight_threshold_kg:
+                return fallback_kg, "respaldo"
+            return weight, "sensor"
+        if state == PRESENCE_OCCUPIED and tiene_respaldo:
+            return fallback_kg, "respaldo"
+        return None, None
 
     def _evaluate(self, weight, distance, door_closed):
         """Clasifica una lectura. No modifica estado; devuelve (estado, detalle)."""
@@ -365,6 +415,18 @@ class _PresenceTracker:
 
         peso_ocupado = peso_valido and weight >= self.weight_threshold_kg
         dist_ocupado = dist_valida and distance <= self.distance_cm
+
+        if not self.require_weight:
+            # HX711 no confiable: la distancia manda y el peso no se contradice.
+            if dist_valida:
+                if dist_ocupado:
+                    return PRESENCE_OCCUPIED, "distancia_confirma_objeto"
+                return PRESENCE_EMPTY, "distancia_confirma_vacio"
+            if peso_ocupado:
+                return PRESENCE_OCCUPIED, "peso_confirma_objeto"
+            if peso_valido:
+                return PRESENCE_EMPTY, "peso_confirma_vacio"
+            return PRESENCE_INDETERMINADO, "sin_lecturas"
 
         # Conflicto entre sensores: nunca se usa para confirmar una devolución.
         if peso_ocupado and dist_valida and not dist_ocupado:
@@ -388,9 +450,11 @@ class _PresenceTracker:
             return PRESENCE_INDETERMINADO, "peso_no_disponible"
         return PRESENCE_INDETERMINADO, "distancia_no_disponible"
 
-    def update(self, weight, distance, door_closed):
+    def update(self, weight, distance, door_closed, weight_fallback=None):
         """Actualiza el estado confirmado con una nueva lectura del muestreador."""
         state, detail = self._evaluate(weight, distance, door_closed)
+        peso_publicado, peso_fuente = self._resolve_reported_weight(
+            weight, state, weight_fallback)
         with self._lock:
             self._current_state = state
             self._detail = detail
@@ -407,7 +471,8 @@ class _PresenceTracker:
             if (self._candidate_count >= self.confirm_samples and
                     self._candidate_state is not None):
                 self._confirmed_state = self._candidate_state
-            self._snapshot = self._build_snapshot(weight, distance, door_closed)
+            self._snapshot = self._build_snapshot(
+                peso_publicado, distance, door_closed, peso_fuente)
         return state
 
     def state(self):
@@ -431,7 +496,7 @@ class _SensorSampler:
     """Único hilo de muestreo para HX711, HC-SR04 y estado de presencia."""
 
     def __init__(self, hx711, ultrasonic, interval_seconds, *, door_reader=None,
-                 state_updater=None):
+                 state_updater=None, weight_fallback=None):
         if interval_seconds <= 0:
             raise HardwareError("El intervalo de muestreo debe ser mayor que cero")
         self.hx711 = hx711
@@ -439,6 +504,8 @@ class _SensorSampler:
         self.interval_seconds = interval_seconds
         self.door_reader = door_reader
         self.state_updater = state_updater
+        # Proveedor del peso de respaldo (None = no usar respaldo).
+        self.weight_fallback = weight_fallback
         self._stop = threading.Event()
         self._thread = None
         self._closed = False
@@ -486,12 +553,19 @@ class _SensorSampler:
         except Exception:
             door_closed = None
         try:
+            respaldo = None
+            if self.weight_fallback is not None:
+                try:
+                    respaldo = self.weight_fallback()
+                except Exception:
+                    respaldo = None
             # Se usan las cachés ya actualizadas en este ciclo; no se hace GPIO
             # desde los métodos consultados por el agente.
             self.state_updater(
                 self.hx711.weight_kg(),
                 self.ultrasonic.distance_cm(),
                 door_closed,
+                weight_fallback=respaldo,
             )
         except Exception:
             # Un fallo al derivar el estado no debe detener el muestreo.
@@ -513,10 +587,25 @@ class LockerHardware:
         self.simulation = os.getenv("SIMULATION_MODE", "true").lower() == "true"
         self.relay = self.door = self.presence = None
         self.hx711 = self.ultrasonic = self._sampler = None
+        # Contingencia para HX711 inestable: 'auto' usa el sensor y cae al peso
+        # configurado, 'real' solo el sensor, 'preset' siempre el respaldo.
+        self.weight_sensor_mode = os.getenv("WEIGHT_SENSOR_MODE", "auto").strip().lower()
+        if self.weight_sensor_mode not in ("auto", "real", "preset"):
+            raise HardwareError("WEIGHT_SENSOR_MODE debe ser auto, real o preset")
+        self.weight_presets = _parse_weight_presets(os.getenv("WEIGHT_PRESETS", ""))
+        self.weight_preset_default_kg = _env_float("WEIGHT_PRESET_DEFAULT_KG", 0.8)
+        self._preset_lock = threading.Lock()
+        self._peso_respaldo_kg = self.weight_preset_default_kg
+        require_weight = os.getenv("PRESENCE_REQUIRE_WEIGHT", "true").lower() == "true"
+        if self.weight_sensor_mode == "preset":
+            # Sin lectura real no hay peso en el que confiar.
+            require_weight = False
         self._presence_tracker = _PresenceTracker(
             weight_threshold_kg=_env_float("PRESENCE_WEIGHT_THRESHOLD_KG", 0.5),
             distance_cm=_env_float("PRESENCE_DISTANCE_CM", 25.0),
             confirm_samples=_env_int("PRESENCE_CONFIRM_SAMPLES", 3),
+            require_weight=require_weight,
+            weight_max_kg=_env_float("WEIGHT_MAX_KG", 10.0),
         )
         if self.simulation:
             return
@@ -584,20 +673,62 @@ class LockerHardware:
             self._sampler = _SensorSampler(
                 self.hx711, self.ultrasonic,
                 _env_float("HX711_SAMPLE_INTERVAL_SECONDS", 0.5),
-                door_reader=lambda: bool(self.door.is_active) if self.door else None,
+                door_reader=lambda: self.door_closed(),
                 state_updater=self._presence_tracker.update,
+                weight_fallback=(None if self.weight_sensor_mode == "real"
+                                 else self.weight_preset_kg),
             )
             self._sampler.start()
         except Exception as exc:
-            # Una inicialización parcial no debe dejar dispositivos GPIO ni hilos abiertos.
+            # Una inicializacion parcial no debe dejar dispositivos GPIO ni hilos abiertos.
             try:
                 self.close()
             except Exception:
                 pass
+            # Si el GPIO quedo ocupado (caso visto en campo), liberar como en PruebaTODO.py.
+            self._cleanup_gpio_best_effort()
             raise HardwareError(f"No se pudo inicializar GPIO: {exc}") from exc
 
+    def weight_preset_kg(self):
+        """Peso de respaldo vigente para el objeto en curso."""
+        with self._preset_lock:
+            return self._peso_respaldo_kg
+
+    def set_weight_preset(self, objeto=None, peso_kg=None):
+        """Fija el peso de respaldo: explícito (peso_kg) o por objeto (WEIGHT_PRESETS).
+
+        Devuelve el peso aplicado. Se puede cambiar en caliente desde un comando
+        (Datos["objeto"] o Datos["pesoKg"]) sin reiniciar el agente.
+        """
+        kg = None
+        if peso_kg is not None:
+            try:
+                kg = float(peso_kg)
+            except (TypeError, ValueError):
+                kg = None
+        if kg is None or not math.isfinite(kg) or kg <= 0:
+            nombre = str(objeto).strip().lower() if objeto is not None else ""
+            kg = self.weight_presets.get(nombre, self.weight_preset_default_kg)
+        kg = round(float(kg), 3)
+        with self._preset_lock:
+            self._peso_respaldo_kg = kg
+        return kg
+
+    def door_closed_real(self):
+        """Lectura real del sensor magnetico (sin forzar)."""
+        if self.simulation:
+            return True
+        if not self.door:
+            return True
+        return bool(self.door.is_active)
+
     def door_closed(self):
-        return True if self.simulation else bool(self.door.is_active)
+        """Estado reportado. DOOR_FORCE_CLOSED evita que un sensor inestable trabe el sistema."""
+        if self.simulation:
+            return True
+        if os.getenv("DOOR_FORCE_CLOSED", "false").lower() == "true":
+            return True
+        return bool(self.door.is_active)
 
     def presence_state(self):
         """Estado confirmado: VACIO, OCUPADO o INDETERMINADO."""
@@ -619,6 +750,7 @@ class LockerHardware:
         if self.simulation or self._presence_tracker is None:
             return {
                 "pesoKg": None,
+                "pesoFuente": None,
                 "distanciaCm": None,
                 "puertaCerrada": None,
                 "estadoPresencia": PRESENCE_INDETERMINADO,
@@ -643,10 +775,10 @@ class LockerHardware:
 
     def open_locker(self):
         if self.simulation:
-            print("[SIMULACIÓN] Activación lógica de apertura")
+            print("[SIMULACION] Activacion logica de apertura")
             return True
-        if not self.door_closed():
-            raise HardwareError("El sensor indica que la puerta ya está abierta")
+        # Siempre se envia la señal al rele (a peticion del flujo de operacion).
+        # El sensor magnetico puede leerse en logs, pero no bloquea la apertura.
         pulse = float(os.getenv("RELAY_PULSE_SECONDS", "1.0"))
         if not 0.1 <= pulse <= 3.0:
             raise HardwareError("RELAY_PULSE_SECONDS debe estar entre 0.1 y 3 segundos")
@@ -655,13 +787,28 @@ class LockerHardware:
             time.sleep(pulse)
         finally:
             self.relay.off()
+        # Con sensor no confiable se omite confirmacion post-apertura.
+        if os.getenv("REQUIRE_DOOR_CONFIRMATION", "true").lower() != "true":
+            return True
         deadline = time.monotonic() + float(os.getenv("DOOR_CONFIRM_TIMEOUT_SECONDS", "5"))
         while time.monotonic() < deadline:
-            if not self.door_closed():
+            if not self.door_closed_real():
                 return True
             time.sleep(0.1)
-        raise HardwareError("No se confirmó la apertura mediante el sensor de puerta")
+        raise HardwareError("No se confirmo la apertura mediante el sensor de puerta")
 
+    def _cleanup_gpio_best_effort(self):
+        """Libera GPIOs (equivalente a GPIO.cleanup() de PruebaTODO.py) sin tumbar el agente."""
+        try:
+            import RPi.GPIO as GPIO
+            GPIO.setwarnings(False)
+            try:
+                GPIO.setmode(GPIO.BCM)
+            except Exception:
+                pass
+            GPIO.cleanup()
+        except Exception:
+            pass
     def close(self):
         try:
             if self.relay:
@@ -683,5 +830,6 @@ class LockerHardware:
                     try:
                         device.close()
                     except Exception:
-                        # Se continúa con el resto de dispositivos aunque uno falle.
                         pass
+            # Liberar GPIO al cerrar (evita "GPIO busy" en el siguiente arranque, como PruebaTODO.py).
+            self._cleanup_gpio_best_effort()

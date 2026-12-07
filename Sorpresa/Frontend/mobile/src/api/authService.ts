@@ -34,6 +34,33 @@ export const me = () => client.get<Usuario>('/api/auth/me').then((r) => r.data);
 /** Emite un token nuevo antes de que venza el actual. */
 export const renovar = () => client.post<AuthResponse>('/api/auth/renovar').then((r) => r.data);
 
+export interface CapturaRostroEstado {
+  commandId: string;
+  estado: string;
+  auth?: AuthResponse | null;
+  error?: string | null;
+}
+
+export const solicitarCapturaRostro = (codigoLocker: string) =>
+  client.post<{ commandId: string; estado: string }>(`/api/dispositivos/lockers/${encodeURIComponent(codigoLocker)}/capturar-rostro`).then(r => r.data);
+
+export const consultarCapturaRostro = (commandId: string) =>
+  client.get<CapturaRostroEstado>(`/api/dispositivos/capturas/${encodeURIComponent(commandId)}`).then(r => r.data);
+
+export async function loginConRostroCamaraLocker(codigoLocker: string, opts?: { timeoutMs?: number; intervalMs?: number }): Promise<AuthResponse> {
+  const timeoutMs = opts?.timeoutMs ?? 45000;
+  const intervalMs = opts?.intervalMs ?? 2000;
+  const inicio = await solicitarCapturaRostro(codigoLocker);
+  const limite = Date.now() + timeoutMs;
+  while (Date.now() < limite) {
+    await new Promise(r => setTimeout(r, intervalMs));
+    const estado = await consultarCapturaRostro(inicio.commandId);
+    if (estado.estado === 'Completado' && estado.auth) return estado.auth;
+    if (estado.estado === 'Error') throw new Error(estado.error || 'No se pudo validar el rostro con la cámara del locker.');
+  }
+  throw new Error('La cámara del locker no respondió a tiempo. Verifica que el locker esté en línea e inténtalo de nuevo.');
+}
+
 export const solicitarRecuperacion = (email: string) =>
   client.post<{ mensaje: string }>('/api/auth/recuperar', { email: email.trim() }).then((r) => r.data);
 

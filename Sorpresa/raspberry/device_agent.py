@@ -583,15 +583,80 @@ class DeviceAgent:
             event["detalle"] = detail
         return event
 
-    def _command_event(self, command, success, detail):
+    def _command_event(self, command, success, detail, puerta_cerrada=_PUERTA_SIN_OVERRIDE):
         command = command if isinstance(command, dict) else {}
+        if puerta_cerrada is _PUERTA_SIN_OVERRIDE:
+            require_confirm = os.getenv("REQUIRE_DOOR_CONFIRMATION", "true").lower() == "true"
+            if success is True and not require_confirm:
+                # Sensor no confiable: no afirmar puerta abierta (evita bloquear siguientes aperturas).
+                puerta_cerrada = _PUERTA_DESDE_CACHE
+            else:
+                puerta_cerrada = False if success is True else _PUERTA_DESDE_CACHE
         return self._build_event(
             "ComandoEjecutado" if success is True else "ComandoRechazado",
             command_id=command.get("commandId"),
             renta_id=command.get("rentaId"),
             detalle=detail,
-            puerta_cerrada=False if success is True else _PUERTA_DESDE_CACHE,
+            puerta_cerrada=puerta_cerrada,
         )
+
+    def _capture_photo_bytes(self):
+        import tempfile, subprocess, shutil
+        fd, path = tempfile.mkstemp(suffix=".jpg")
+        os.close(fd)
+        cmds = [
+            ["rpicam-still", "-o", path, "-t", "700", "--nopreview", "--width", "1280", "--height", "720"],
+            ["libcamera-still", "-o", path, "-t", "700", "--nopreview", "--width", "1280", "--height", "720"],
+            ["fswebcam", "-r", "1280x720", "--no-banner", path],
+        ]
+        try:
+            for cmd in cmds:
+                if shutil.which(cmd[0]) is None:
+                    continue
+                try:
+                    res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12)
+                except Exception:
+                    continue
+                if res.returncode == 0 and os.path.exists(path) and os.path.getsize(path) > 1000:
+                    with open(path, "rb") as f:
+                        return f.read()
+            raise HardwareError("No se pudo capturar foto (camara no disponible en la Pi)")
+        finally:
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+            except Exception:
+                pass
+
+    def _handle_capture(self, command):
+        cid = command.get("commandId")
+        datos = command.get("datos") if isinstance(command.get("datos"), dict) else {}
+        upload_url = datos.get("uploadUrl")
+        if not upload_url:
+            base = os.getenv("API_BASE_URL", "").rstrip("/")
+            if base:
+                upload_url = base + f"/api/dispositivos/capturas/{cid}/rostro"
+        if not upload_url:
+            return self._command_event(command, False, "No hay uploadUrl configurado para la captura")
+        try:
+            foto = self._capture_photo_bytes()
+        except Exception as exc:
+            # Informar al backend para que la UI no quede esperando.
+            try:
+                import requests
+                requests.post(upload_url, data={"error": str(exc)}, timeout=10)
+            except Exception:
+                pass
+            return self._command_event(command, False, f"No se pudo capturar la foto: {exc}")
+        try:
+            import requests
+            resp = requests.post(upload_url, files={"Foto": ("rostro.jpg", foto, "image/jpeg")}, timeout=25)
+            if 200 <= resp.status_code < 300:
+                return self._command_event(command, True, "Foto capturada y enviada para verificacion")
+            body = resp.text[:500]
+            return self._command_event(command, False, f"Error subiendo foto ({resp.status_code}): {body}")
+        except Exception as exc:
+            return self._command_event(command, False, f"No se pudo enviar la foto al backend: {exc}")
 
     def handle(self, message):
         recibido = time.monotonic()
@@ -635,26 +700,37 @@ class DeviceAgent:
             # Seguridad: no abrir una puerta pedida hace minutos (Pi sin red, cola atrasada).
             event = self._command_event(
                 command, False, "Comando vencido (%.0f s); no se abrió por seguridad" % edad)
+        elif accion == "capturarrostro":
+            event = self._handle_capture(command)
         elif accion != "abrir":
-            event = self._command_event(command, False, f"Acción no soportada: {command['accion']}")
+            event = self._command_event(command, False, f"Accion no soportada: {command.get('accion')}")
         elif self.hw.simulation:
             # En simulación no hubo acción física verificable: no se afirma ejecución.
             event = self._command_event(command, False, "SIMULACIÓN: no se verificó ejecución física")
         else:
+            self._apply_weight_preset(command)
             try:
                 executed = self.hw.open_locker()
             except HardwareError as exc:
                 event = self._command_event(command, False, str(exc))
             else:
                 if executed is True:
-                    # H-03: la apertura confirmada se asocia al commandId y
-                    # prevalece sobre la caché hasta su reconciliación.
-                    self._puerta_abierta_command_id = cid
-                    self.store.set_value(self._door_key(), cid)
-                    event = self._command_event(command, True, "Apertura confirmada por el sensor de puerta")
-                    apertura_confirmada = True
+                    require_door_confirm = os.getenv("REQUIRE_DOOR_CONFIRMATION", "true").lower() == "true"
+                    if require_door_confirm:
+                        # H-03: la apertura confirmada se asocia al commandId y
+                        # prevalece sobre la cache hasta su reconciliacion.
+                        self._puerta_abierta_command_id = cid
+                        self.store.set_value(self._door_key(), cid)
+                        event = self._command_event(command, True, "Apertura confirmada por el sensor de puerta")
+                        apertura_confirmada = True
+                    else:
+                        # Sensor no confiable: se pulso el rele. No se afirma puerta abierta en el evento/cache,
+                        # pero SI se marca apertura_confirmada para guardar contexto de renta (devolucion).
+                        event = self._command_event(command, True, "Apertura comandada (sin confirmacion de sensor de puerta)",
+                                                    puerta_cerrada=_PUERTA_DESDE_CACHE)
+                        apertura_confirmada = True
                 else:
-                    event = self._command_event(command, False, "El hardware no confirmó la apertura")
+                    event = self._command_event(command, False, "El hardware no confirmo la apertura")
 
         # Guardar antes de publicar evita repetir la activación si hay redelivery.
         self.store.put(cid, event)
@@ -682,6 +758,29 @@ class DeviceAgent:
         self.publish(event)
         self.store.set_value(self._presence_key(), hardware.PRESENCE_OCCUPIED)
 
+    @staticmethod
+    def _require_weight():
+        """False cuando el HX711 no es confiable (PRESENCE_REQUIRE_WEIGHT=false)."""
+        return os.getenv("PRESENCE_REQUIRE_WEIGHT", "true").lower() == "true"
+
+    def _apply_weight_preset(self, command):
+        """Fija el peso de respaldo según el objeto del comando (Datos).
+
+        Permite que cada apertura informe un peso esperado distinto sin depender
+        del HX711: Datos["pesoKg"] explícito o Datos["objeto"] contra WEIGHT_PRESETS.
+        """
+        setter = getattr(self.hw, "set_weight_preset", None)
+        if setter is None:
+            return
+        datos = command.get("datos") if isinstance(command.get("datos"), dict) else {}
+        if not datos.get("objeto") and datos.get("pesoKg") is None:
+            return
+        try:
+            aplicado = setter(objeto=datos.get("objeto"), peso_kg=datos.get("pesoKg"))
+            log.info("Peso de respaldo para el objeto %r: %.3f kg", datos.get("objeto"), aplicado)
+        except Exception as exc:
+            log.warning("No se pudo aplicar el peso de respaldo: %s", exc)
+
     def _return_readings_valid(self, snap):
         # H-03: una apertura confirmada aún no reconciliada bloquea cualquier
         # devolución, aunque la caché todavía diga puerta cerrada.
@@ -698,9 +797,14 @@ class DeviceAgent:
         valid = snap.get("lecturasValidas")
         if not isinstance(valid, dict):
             return False
-        if any(valid.get(k) is not True for k in ("peso", "distancia", "puerta")):
+        if self._require_weight():
+            if any(valid.get(k) is not True for k in ("peso", "distancia", "puerta")):
+                return False
+            return self._valid_weight(snap.get("pesoKg"))
+        # Peso no confiable: la devolución se valida con distancia + puerta.
+        if any(valid.get(k) is not True for k in ("distancia", "puerta")):
             return False
-        return self._valid_weight(snap.get("pesoKg"))
+        return True
 
     def _check_return(self, snap):
         if not self._return_readings_valid(snap):
@@ -813,11 +917,12 @@ class DeviceAgent:
                         except Exception as exc2:
                             log.warning("Reconexión fallida: %s", exc2)
                         continue
-                self._safe_poll()
+                # Heartbeat primero: mantiene "en linea" aunque la lectura de sensores se bloquee.
                 if HEARTBEAT_SECONDS > 0 and (
                         ultimo_latido is None or time.monotonic() - ultimo_latido >= HEARTBEAT_SECONDS):
                     ultimo_latido = time.monotonic()
                     self.send_heartbeat()
+                self._safe_poll()
                 if time.monotonic() - ultimo_flush >= OUTBOX_FLUSH_SECONDS:
                     ultimo_flush = time.monotonic()
                     self.flush_outbox()

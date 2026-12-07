@@ -247,6 +247,7 @@ app.MapAuthEndpoints();
 app.MapLockerEndpoints();
 app.MapRentaEndpoints();
 app.MapDeviceEndpoints();
+app.MapDeviceCaptureEndpoints();
 app.MapSaludEndpoints();
 app.MapActividadEndpoints();
 

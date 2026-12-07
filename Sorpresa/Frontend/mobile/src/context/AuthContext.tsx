@@ -30,6 +30,7 @@ interface AuthCtx {
   avisoSesion: string;
   iniciarSesion: (email: string, password: string) => Promise<void>;
   iniciarSesionFacial: (foto: FotoAdjunto) => Promise<void>;
+  iniciarSesionFacialConLocker: (codigoLocker: string) => Promise<void>;
   registrarse: (nombre: string, email: string, password: string, foto?: FotoAdjunto | null) => Promise<void>;
   /** Acepta un aviso opcional; se ignora cualquier otro argumento (p. ej. el evento de onPress). */
   cerrarSesion: (mensaje?: unknown) => Promise<void>;
@@ -182,23 +183,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await guardar(await authApi.login(email, password));
   }, [guardar]);
 
-  const iniciarSesionFacial = useCallback(async (foto: FotoAdjunto) => {
-    if (modoVista) {
-      setAvisoSesion('');
-      return;
-    }
-    const respuesta = await authApi.loginConRostro(foto);
-    if (!respuesta.token) throw new Error('La respuesta del servidor no es válida');
+  const aplicarRespuestaFacial = useCallback(async (respuesta: AuthResponse) => {
+    if (!respuesta.token) throw new Error('La respuesta del servidor no es valida');
 
     await guardarTokenFacial(respuesta.token);
 
-    // Si no hay sesión normal previa (login facial desde la pantalla de acceso),
+    // Si no hay sesion normal previa (login facial desde la pantalla de acceso),
     // se autentica la interfaz con el usuario devuelto. El token facial queda en
-    // su almacén independiente y se usa como token de sesión solo mientras no
-    // exista uno normal. Si ya hay sesión normal, se conserva intacta.
+    // su almacen independiente y se usa como token de sesion solo mientras no
+    // exista uno normal. Si ya hay sesion normal, se conserva intacta.
     const normalExistente = await leerToken().catch(() => null);
     if (!normalExistente && respuesta.tokenSesion) {
-      // Sesión normal (8 h, renovable): la app sigue abierta aunque venza la validación facial.
+      // Sesion normal (8 h, renovable): la app sigue abierta aunque venza la validacion facial.
       await guardarToken(respuesta.tokenSesion);
     }
     if (!normalExistente) {
@@ -207,6 +203,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setAvisoSesion('');
   }, []);
+
+  const iniciarSesionFacial = useCallback(async (foto: FotoAdjunto) => {
+    if (modoVista) {
+      setAvisoSesion('');
+      return;
+    }
+    const respuesta = await authApi.loginConRostro(foto);
+    await aplicarRespuestaFacial(respuesta);
+  }, [aplicarRespuestaFacial]);
+
+  const iniciarSesionFacialConLocker = useCallback(async (codigoLocker: string) => {
+    if (modoVista) {
+      setAvisoSesion('');
+      return;
+    }
+    const respuesta = await authApi.loginConRostroCamaraLocker(codigoLocker);
+    await aplicarRespuestaFacial(respuesta);
+  }, [aplicarRespuestaFacial]);
 
   const registrarse = useCallback(async (
     nombre: string,
@@ -229,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       avisoSesion,
       iniciarSesion,
       iniciarSesionFacial,
+      iniciarSesionFacialConLocker,
       registrarse,
       cerrarSesion,
       limpiarAviso,

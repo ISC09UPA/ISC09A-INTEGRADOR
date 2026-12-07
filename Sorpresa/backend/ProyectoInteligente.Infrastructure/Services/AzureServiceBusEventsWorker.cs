@@ -132,7 +132,18 @@ public sealed class AzureServiceBusEventsWorker(
                 var command = await db.ComandosDispositivo.FirstOrDefaultAsync(
                     x => x.CommandId == evt.CommandId, CancellationToken.None);
                 if (command is null || command.LockerCodigo != evt.LockerCodigo)
-                    throw new InvalidOperationException("CommandId inexistente o asociado a otro locker.");
+                {
+                    // Puede ser un comando efimero (ej. captura de rostro para login) no persistido en BD.
+                    logger.LogWarning("Confirmacion para comando no registrado en BD (posible comando efimero). CommandId={CommandId}", evt.CommandId);
+                    db.EventosDispositivo.Add(new LockerSmart.Domain.Entities.EventoDispositivo
+                    {
+                        EventId = evt.EventId, LockerCodigo = evt.LockerCodigo, Tipo = evt.Tipo,
+                        PayloadJson = args.Message.Body.ToString(), RecibidoUtc = DateTime.UtcNow
+                    });
+                    await db.SaveChangesAsync();
+                    await args.CompleteMessageAsync(args.Message);
+                    return;
+                }
                 if (command.Estado is ComandoEstado.Ejecutado or ComandoEstado.Rechazado)
                 {
                     // La confirmación repetida con otro EventId no debe revertir el resultado original.

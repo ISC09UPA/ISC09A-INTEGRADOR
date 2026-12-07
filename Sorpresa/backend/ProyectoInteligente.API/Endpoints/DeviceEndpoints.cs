@@ -38,8 +38,8 @@ public static class DeviceEndpoints
             if (locker is null) return Results.NotFound(new { error = "No existe el locker asignado." });
             if (locker.Estado == LockerEstado.Mantenimiento)
                 return Results.Conflict(new { error = "El locker está en mantenimiento y no puede abrirse." });
-            if (!locker.PuertaCerrada)
-                return Results.Conflict(new { error = "La puerta ya aparece abierta; verifica el estado físico antes de enviar otro comando." });
+            // Nota: no se bloquea por PuertaCerrada reportada porque el sensor de puerta puede ser no confiable.
+            // El agente en la Pi decide en el momento (y siempre pulsa el rele).
 
             var comandoActivo = await db.ComandosDispositivo.AsNoTracking()
                 .Where(x => x.RentaId == renta.Id &&
@@ -192,8 +192,104 @@ public static class DeviceEndpoints
             commandId = comando.CommandId,
             locker = comando.LockerCodigo,
             status = comando.Estado.ToString(),
-            message = "El envío no confirma que la Raspberry Pi haya ejecutado la apertura."
+            message = "El env\u00edo no confirma que la Raspberry Pi haya ejecutado la apertura."
         });
+
+    // --- Captura de rostro con la camara de la Raspberry (opcion 1) ---
+    public static void MapDeviceCaptureEndpoints(this WebApplication app)
+    {
+        // Endpoint que la Pi llama para subir la foto capturada (sin auth de usuario; lo protege el commandId opaco)
+        app.MapPost("/api/dispositivos/capturas/{commandId}/rostro", async (
+            string commandId,
+            HttpRequest request,
+            IAuthService authService,
+            Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
+            CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+            {
+                Guardar(cache, commandId, new CapturaRostroEstadoResponse(commandId, "Error", null, "Se esperaba multipart/form-data."));
+                return Results.BadRequest(new { error = "Se esperaba multipart/form-data." });
+            }
+            var form = await request.ReadFormAsync(ct);
+
+            // El agente puede reportar un fallo de captura (ej. camara no disponible).
+            var errorReportado = form["error"].ToString();
+            if (!string.IsNullOrWhiteSpace(errorReportado))
+            {
+                Guardar(cache, commandId, new CapturaRostroEstadoResponse(commandId, "Error", null, errorReportado));
+                return Results.Ok(new { ok = false, error = errorReportado });
+            }
+
+            var archivo = form.Files.GetFile("Foto");
+            if (archivo is null || archivo.Length == 0)
+            {
+                Guardar(cache, commandId, new CapturaRostroEstadoResponse(commandId, "Error", null, "No se recibio la foto."));
+                return Results.BadRequest(new { error = "No se recibio la foto." });
+            }
+            await using var ms = new MemoryStream();
+            await archivo.CopyToAsync(ms, ct);
+            var bytes = ms.ToArray();
+            var result = await authService.LoginConRostroAsync(bytes, ct);
+            if (result.Respuesta is not null)
+            {
+                Guardar(cache, commandId, new CapturaRostroEstadoResponse(commandId, "Completado", result.Respuesta, null));
+                return Results.Ok(new { ok = true });
+            }
+            Guardar(cache, commandId, new CapturaRostroEstadoResponse(commandId, "Error", null, result.Error ?? "No se reconocio el rostro."));
+            return Results.Ok(new { ok = false, error = result.Error });
+        }).DisableAntiforgery();
+
+        // Anonimos (se usan desde la pantalla de login, sin sesion) + rate limit
+        var capture = app.MapGroup("/api/dispositivos").RequireRateLimiting("auth");
+
+        capture.MapPost("/lockers/{codigo}/capturar-rostro", async (
+            string codigo,
+            AppDbContext db,
+            IDeviceMessagingService messaging,
+            Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
+            IConfiguration cfg,
+            CancellationToken ct) =>
+        {
+            var locker = await db.Lockers.AsNoTracking().FirstOrDefaultAsync(l => l.Codigo == codigo, ct);
+            if (locker is null) return Results.NotFound(new { error = "No existe el locker." });
+
+            var commandId = Guid.NewGuid().ToString("N");
+            var baseUrl = (cfg["Dispositivos:PublicBaseUrl"] ?? "").Trim().TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                baseUrl = "http://192.168.137.1:5106";
+            var uploadUrl = $"{baseUrl}/api/dispositivos/capturas/{commandId}/rostro";
+            var now = DateTime.UtcNow;
+            var command = new DeviceCommandMessage(
+                commandId, "CapturarRostro", locker.Codigo, null, 0,
+                now, "Login facial usando camara del locker",
+                new Dictionary<string, string> { ["uploadUrl"] = uploadUrl });
+
+            Guardar(cache, commandId, new CapturaRostroEstadoResponse(commandId, "Pendiente", null, null));
+            await messaging.EnviarComandoAsync(command, ct);
+            return Results.Accepted($"/api/dispositivos/capturas/{commandId}", new { commandId, estado = "Pendiente" });
+        });
+
+        capture.MapGet("/capturas/{commandId}", (
+            string commandId,
+            Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
+        {
+            if (cache.TryGetValue(CacheKey(commandId), out var raw) && raw is CapturaRostroEstadoResponse estado)
+                return Results.Ok(estado);
+            return Results.NotFound(new { error = "Captura no encontrada o expirada." });
+        });
+
+        static string CacheKey(string commandId) => $"captura-rostro:{commandId}";
+        static void Guardar(Microsoft.Extensions.Caching.Memory.IMemoryCache cache, string commandId, CapturaRostroEstadoResponse estado)
+        {
+            var options = new Microsoft.Extensions.Caching.Memory.MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5)
+            };
+            Microsoft.Extensions.Caching.Memory.CacheExtensions.Set(cache, CacheKey(commandId), estado, options);
+        }
+    }
+
 
     private static bool EsConflictoDeComandoActivo(DbUpdateException exception)
     {

@@ -21,6 +21,10 @@ public sealed record DeviceCommandMessage(
     int? RentaId,
     int UsuarioId,
     DateTime CreadoUtc,
-    string? Motivo = null);
+    string? Motivo = null,
+    Dictionary<string, string>? Datos = null);
 
 public sealed record EnviarComandoRequest(string Accion, string? Motivo);
+
+public sealed record CapturaRostroRequest(string? LockerCodigo);
+public sealed record CapturaRostroEstadoResponse(string CommandId, string Estado, AuthResponse? Auth = null, string? Error = null);

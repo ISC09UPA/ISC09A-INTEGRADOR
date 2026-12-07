@@ -22,6 +22,11 @@ __pycache__/
 Thumbs.db
 desktop.ini
 /opencode.json
+/imagenes/
+/Imagenes.zip
+/pasos.txt
+/.freebuff/
+**/dist-check/
 
 # Compilaciones y paquetes antiguos (copia local, no se versionan)
 _archivo/
