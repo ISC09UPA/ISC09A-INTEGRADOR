@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
 
 import { api } from '@/api';
-import { confirmar } from '@/dialogs';
+import ConfirmButton from '@/components/confirm-button';
 import { Button, Chips, ErrorText, Field } from '@/components/ui';
 import { colors } from '@/config';
 import { useApp } from '@/context/app-context';
@@ -91,17 +91,11 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
     }
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!pet) return;
-    confirmar('Eliminar mascota', `¿Seguro que quieres eliminar a ${pet.name} y todo su historial?`, 'Eliminar', async () => {
-      try {
-        await api.deletePet(pet.id);
-        await loadPets();
-        onSaved?.(null);
-      } catch (e) {
-        setError((e as Error).message);
-      }
-    });
+    await api.deletePet(pet.id);
+    await loadPets();
+    onSaved?.(null);
   };
 
   return (
@@ -165,7 +159,14 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
         />
         <Button title={pet ? 'Guardar cambios' : 'Guardar mascota'} onPress={save} loading={loading} />
         {onCancel ? <Button title="Cancelar" variant="ghost" style={{ marginTop: 12 }} onPress={onCancel} /> : null}
-        {pet ? <Button title="Eliminar mascota" variant="danger" style={{ marginTop: 12 }} onPress={remove} /> : null}
+        {pet ? (
+          <ConfirmButton
+            title="Eliminar mascota"
+            message={`¿Seguro que quieres eliminar a ${pet.name} y todo su historial?`}
+            actionLabel="Sí, eliminar mascota"
+            onConfirm={remove}
+          />
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
