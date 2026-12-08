@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import { avisar } from '@/dialogs';
 import PetSwitcher from '@/components/pet-switcher';
 import { Button, Card } from '@/components/ui';
 import { colors } from '@/config';
@@ -75,10 +76,10 @@ export default function HomeScreen() {
     setFeeding(true);
     try {
       const res = await api.feed(activePet.id);
-      Alert.alert('Orden enviada', res.mensaje);
+      avisar('Orden enviada', res.mensaje);
       setTimeout(load, 6000); // da tiempo a que llegue el ciclo por Service Bus
     } catch (e) {
-      Alert.alert('Error', (e as Error).message);
+      avisar('Error', (e as Error).message);
     } finally {
       setFeeding(false);
     }

@@ -1,11 +1,19 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
 
 import { api } from '@/api';
+import { confirmar } from '@/dialogs';
 import { Button, Chips, ErrorText, Field } from '@/components/ui';
 import { colors } from '@/config';
 import { useApp } from '@/context/app-context';
 import type { Pet, PetInput, Species } from '@/types';
+
+// 2023-02-30 cumple el formato pero no existe: el backend (DateOnly) lo rechazaría sin mensaje.
+function fechaExiste(texto: string) {
+  const [a, m, d] = texto.split('-').map(Number);
+  const fecha = new Date(Date.UTC(a, m - 1, d));
+  return fecha.getUTCFullYear() === a && fecha.getUTCMonth() === m - 1 && fecha.getUTCDate() === d;
+}
 
 // Las mismas especies que identifica la cámara de la Raspberry (Custom Vision)
 const SPECIES: { label: string; value: Species }[] = [
@@ -50,6 +58,9 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
     if (!f.name.trim()) return setError('El nombre es obligatorio');
     if (f.birth_date && !/^\d{4}-\d{2}-\d{2}$/.test(f.birth_date))
       return setError('La fecha debe ser AAAA-MM-DD (ej. 2022-05-14)');
+    if (f.birth_date && !fechaExiste(f.birth_date)) return setError('Esa fecha no existe en el calendario');
+    if (f.birth_date && f.birth_date > new Date().toISOString().slice(0, 10))
+      return setError('La fecha de nacimiento no puede ser futura');
     const weight = f.weight_kg ? Number(f.weight_kg.replace(',', '.')) : null;
     const goal = Number(f.daily_goal_g);
     if (f.weight_kg && (weight === null || isNaN(weight) || weight <= 0)) return setError('Peso inválido');
@@ -82,22 +93,15 @@ export default function PetForm({ pet, onSaved, onCancel }: Props) {
 
   const remove = () => {
     if (!pet) return;
-    Alert.alert('Eliminar mascota', `¿Seguro que quieres eliminar a ${pet.name} y todo su historial?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.deletePet(pet.id);
-            await loadPets();
-            onSaved?.(null);
-          } catch (e) {
-            setError((e as Error).message);
-          }
-        },
-      },
-    ]);
+    confirmar('Eliminar mascota', `¿Seguro que quieres eliminar a ${pet.name} y todo su historial?`, 'Eliminar', async () => {
+      try {
+        await api.deletePet(pet.id);
+        await loadPets();
+        onSaved?.(null);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    });
   };
 
   return (
