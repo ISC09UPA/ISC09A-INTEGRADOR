@@ -55,7 +55,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && token && onUnauthorized) onUnauthorized();
-    throw new Error(data.error || 'Ocurrió un error');
+    // Sin "error": ASP.NET rechazó el cuerpo antes del controlador (dato con formato inválido).
+    if (data.error) throw new Error(data.error);
+    if (res.status === 400) throw new Error('Algún dato tiene un formato inválido. Revisa fecha, peso y meta diaria.');
+    throw new Error(`Ocurrió un error (código ${res.status}). Intenta de nuevo.`);
   }
   return data as T;
 }

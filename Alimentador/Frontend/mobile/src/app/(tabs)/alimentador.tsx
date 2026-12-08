@@ -1,8 +1,9 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import { confirmar } from '@/dialogs';
 import FeedingRow from '@/components/feeding-row';
 import { Button, Card, ErrorText, Field } from '@/components/ui';
 import { colors } from '@/config';
@@ -63,23 +64,16 @@ export default function DeviceScreen() {
   };
 
   const unlink = () =>
-    Alert.alert('Desvincular alimentador', 'Los ciclos nuevos ya no se anotarán a tus mascotas.', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Desvincular',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.unlinkDevice();
-            setDevice(null);
-            setLevels([]);
-            setCycles([]);
-          } catch (e) {
-            setError((e as Error).message);
-          }
-        },
-      },
-    ]);
+    confirmar('Desvincular alimentador', 'Los ciclos nuevos ya no se anotarán a tus mascotas.', 'Desvincular', async () => {
+      try {
+        await api.unlinkDevice();
+        setDevice(null);
+        setLevels([]);
+        setCycles([]);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    });
 
   if (device === undefined && !error) {
     return (
