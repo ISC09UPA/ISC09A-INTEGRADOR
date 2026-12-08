@@ -8,6 +8,7 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type TextInputInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -162,7 +163,7 @@ export default function Login() {
   const { iniciarSesion, iniciarSesionFacial, iniciarSesionFacialConLocker, avisoSesion, limpiarAviso } = useAuth();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
-  const claveRef = useRef<TextInput>(null);
+  const claveRef = useRef<TextInputInstance>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');

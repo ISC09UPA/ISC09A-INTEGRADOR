@@ -65,7 +65,7 @@ dotnet tool install --global dotnet-ef --version 10.0.14
 ### Frontend
 
 - **Node.js** y **npm**. En el equipo de trabajo se verificó Node `v24.14.0` y npm `11.9.0`.
-- El proyecto usa Expo SDK 57 (`expo ~57.0.34`), React 19.2.3 y React Native 0.86.3.
+- El proyecto usa Expo SDK 58 (`expo ~58.1.1`), React 19.3.0 y React Native 0.88.1.
 - No hay `bun.lock`, por lo que se usa `npx`, no `bunx`.
 - El frontend no fue modificado en esta etapa.
 

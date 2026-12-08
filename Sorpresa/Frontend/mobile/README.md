@@ -1,4 +1,4 @@
-# LockerSmart: app móvil (Expo SDK 57)
+# LockerSmart: app móvil (Expo SDK 58)
 
 ```bash
 npm install

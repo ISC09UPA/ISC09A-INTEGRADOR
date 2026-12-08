@@ -5,6 +5,7 @@ import Constants from 'expo-constants';
 import { isRunningInExpoGo } from 'expo';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { guardarPushToken } from '@/api/authService';
 
 /**
@@ -50,7 +51,7 @@ export async function registrarPush(): Promise<string | null> {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'LockerSmart',
-        importance: Notifications.AndroidImportance.HIGH,
+        importance: AndroidImportance.HIGH,
       });
     }
 
