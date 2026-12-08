@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { api } from '@/api';
-import { confirmar } from '@/dialogs';
+import ConfirmButton from '@/components/confirm-button';
 import FeedingRow from '@/components/feeding-row';
 import { Button, Card, ErrorText, Field } from '@/components/ui';
 import { colors } from '@/config';
@@ -63,17 +63,12 @@ export default function DeviceScreen() {
     }
   };
 
-  const unlink = () =>
-    confirmar('Desvincular alimentador', 'Los ciclos nuevos ya no se anotarán a tus mascotas.', 'Desvincular', async () => {
-      try {
-        await api.unlinkDevice();
-        setDevice(null);
-        setLevels([]);
-        setCycles([]);
-      } catch (e) {
-        setError((e as Error).message);
-      }
-    });
+  const unlink = async () => {
+    await api.unlinkDevice();
+    setDevice(null);
+    setLevels([]);
+    setCycles([]);
+  };
 
   if (device === undefined && !error) {
     return (
@@ -198,7 +193,12 @@ export default function DeviceScreen() {
         cycles.map((c) => <FeedingRow key={c.id} item={c} />)
       )}
 
-      <Button title="Desvincular alimentador" variant="danger" style={{ marginTop: 16 }} onPress={unlink} />
+      <ConfirmButton
+        title="Desvincular alimentador"
+        message="Los ciclos nuevos ya no se anotarán a tus mascotas."
+        actionLabel="Sí, desvincular alimentador"
+        onConfirm={unlink}
+      />
     </ScrollView>
   );
 }
