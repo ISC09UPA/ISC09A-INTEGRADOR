@@ -1,6 +1,150 @@
-@InvernaderoInteligente.API_HostAddress = http://localhost:5010
+@host = http://localhost:5010
 
-GET {{InvernaderoInteligente.API_HostAddress}}/weatherforecast/
+### 1) Registrar una lectura → 201 Created
+POST {{host}}/api/Lecturas
+Content-Type: application/json
+
+{
+  "sensorId": "SUELO-01",
+  "tipo": "humedad_suelo",
+  "valor": 34.0,
+  "unidad": "%",
+  "invernaderoId": 1,
+  "fechaHora": "2026-11-06T18:00:00Z"
+}
+
+### 2) Repetir exactamente la misma lectura → 409 Conflict
+POST {{host}}/api/Lecturas
+Content-Type: application/json
+
+{
+  "sensorId": "SUELO-01",
+  "tipo": "humedad_suelo",
+  "valor": 34.0,
+  "unidad": "%",
+  "invernaderoId": 1,
+  "fechaHora": "2026-11-06T18:00:00Z"
+}
+
+### 3) Lectura inválida (falta valor) → 400 Bad Request
+POST {{host}}/api/Lecturas
+Content-Type: application/json
+
+{
+  "sensorId": "SUELO-01",
+  "tipo": "humedad_suelo",
+  "unidad": "%"
+}
+
+### 4) Consultar las últimas lecturas de humedad de suelo
+GET {{host}}/api/Lecturas?tipo=humedad_suelo&limite=10
 Accept: application/json
 
-###
+### 5) Exportar el historial de lecturas a CSV
+GET {{host}}/api/Lecturas/exportar.csv?tipo=humedad_suelo
+Accept: text/csv
+
+### 6) Consultar una lectura por Id
+GET {{host}}/api/Lecturas/1
+Accept: application/json
+
+### 7) Registrar un riego automático con volumen → 201 Created
+POST {{host}}/api/Riegos
+Content-Type: application/json
+
+{
+  "invernaderoId": 1,
+  "zona": "Zona A",
+  "fechaHoraInicio": "2026-11-06T18:01:00Z",
+  "duracionSegundos": 45,
+  "volumenMl": 250,
+  "origen": "automatico",
+  "humedadDetectada": 28.5,
+  "umbral": 30.0
+}
+
+### 8) Repetir el mismo riego → 409 Conflict
+POST {{host}}/api/Riegos
+Content-Type: application/json
+
+{
+  "invernaderoId": 1,
+  "zona": "Zona A",
+  "fechaHoraInicio": "2026-11-06T18:01:00Z",
+  "duracionSegundos": 45,
+  "volumenMl": 250,
+  "origen": "automatico"
+}
+
+### 9) Consultar historial de riegos
+GET {{host}}/api/Riegos?invernaderoId=1&limite=20
+Accept: application/json
+
+### Diagnóstico con Custom Vision (sube una foto de la planta)
+POST {{host}}/api/Diagnosticos
+Content-Type: multipart/form-data; boundary=limite
+
+--limite
+Content-Disposition: form-data; name="invernaderoId"
+
+1
+--limite
+Content-Disposition: form-data; name="foto"; filename="planta.jpg"
+Content-Type: image/jpeg
+
+< ./planta.jpg
+--limite--
+
+### Último diagnóstico
+GET {{host}}/api/Diagnosticos/ultimo?invernaderoId=1
+
+### Comandos a la Raspberry (necesita IoTHub__Key y la Raspberry conectada; si no, 503)
+POST {{host}}/api/Comandos
+Content-Type: application/json
+
+{ "accion": "estado" }
+
+### Riego manual desde la app
+POST {{host}}/api/Comandos
+Content-Type: application/json
+
+{ "accion": "regar" }
+
+### Ventilador: true enciende, false apaga, null vuelve a automático
+POST {{host}}/api/Comandos
+Content-Type: application/json
+
+{ "accion": "ventilador", "encender": true }
+
+### ¿Está configurado Azure ML?
+GET {{host}}/api/Predicciones/estado
+
+### Predicción (la API agrega lecturas y riegos de los últimos 10 días; 422 si faltan datos)
+POST {{host}}/api/Predicciones
+Content-Type: application/json
+
+{
+  "invernaderoId": 1,
+  "mediciones": [
+    { "fecha": "2026-11-18", "alturaCm": 31.5, "hojas": 38 },
+    { "fecha": "2026-11-25", "alturaCm": 34.0, "hojas": 44 }
+  ]
+}
+
+### Salud (público): solo ok / degradado / error. 200 si la API sirve, 503 si falta algo obligatorio o no hay base de datos
+GET {{host}}/salud
+
+### Iniciar sesión como admin (copia el "token" de la respuesta en @tokenAdmin)
+# @name login
+POST {{host}}/api/Auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@riegosmart.app",
+  "password": "<contraseña del admin>"
+}
+
+### Salud con detalle (solo admin): qué servicios funcionan y qué variables de App Service faltan
+@tokenAdmin = {{login.response.body.token}}
+GET {{host}}/api/Salud
+Authorization: Bearer {{tokenAdmin}}

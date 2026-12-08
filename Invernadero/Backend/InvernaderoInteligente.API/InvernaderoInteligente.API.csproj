@@ -7,7 +7,32 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
+  </ItemGroup>
+
+  <!-- Historial de demostración para la predicción (se publica junto a la API en DatosDemo/) -->
+  <ItemGroup>
+    <Content Include="..\..\ML\datos\lecturas.csv;..\..\ML\datos\riegos.csv;..\..\ML\datos\mediciones.csv">
+      <Link>DatosDemo\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!-- Modelo de predicción en ONNX (ML/exportar_onnx.py): la API predice sin el endpoint de Azure ML -->
+  <ItemGroup>
+    <Content Include="..\..\ML\modelos\onnx\*.onnx;..\..\ML\modelos\onnx\modelo.json">
+      <Link>ModeloPrediccion\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>
